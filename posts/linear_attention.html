@@ -6,8 +6,8 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="dcterms.date" content="2026-11-20">
-<meta name="description" content="Remove the softmax and the KV cache becomes one small matrix. Each token reads it, then updates it with a gradient step.">
+<meta name="dcterms.date" content="2026-01-10">
+<meta name="description" content="Remove the softmax and the KV cache becomes one small matrix. Each token updates it with a gradient step, then reads it.">
 
 <title>Linear attention: a memory that is learned – Tinkerings</title>
 <style>
@@ -337,7 +337,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    Remove the softmax and the KV cache becomes one small matrix. Each token reads it, then updates it with a gradient step.
+    Remove the softmax and the KV cache becomes one small matrix. Each token updates it with a gradient step, then reads it.
   </div>
 </div>
 
@@ -348,7 +348,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">November 20, 2026</p>
+      <p class="date">January 10, 2026</p>
     </div>
   </div>
   
@@ -360,37 +360,24 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<div class="callout callout-style-default callout-note callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
-</div>
-<div class="callout-title-container flex-fill">
-Note
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>This is a draft. It can change.</p>
-</div>
-</div>
-<p>Linear attention replaces the growing KV cache with one small matrix of fixed size. Each token reads the matrix, then updates it with one gradient step. Memory and compute stop growing with the length of the context. The price is that recall is less exact.</p>
-<p>This post shows the idea with small matrices and a few lines of Python. Shapes are written in brackets, like <code>[T, dk]</code>: T rows, dk columns.</p>
+<p>Linear attention swaps the growing KV cache for one matrix of fixed size. Each token updates the matrix with one gradient step, then reads it. Per-token memory and compute stay fixed as the context grows, and exact recall gets worse.</p>
+<p>Below is the derivation with small matrices and a few lines of Python. Shapes are in brackets.</p>
 <section id="what-softmax-attention-keeps" class="level2">
 <h2 class="anchored" data-anchor-id="what-softmax-attention-keeps">What softmax attention keeps</h2>
-<p>Take one attention head. A new token arrives with a query <code>q</code>, shape <code>[1, dk]</code>. The past is two matrices with one row per earlier token: keys <code>K</code> <code>[T, dk]</code> and values <code>V</code> <code>[T, dv]</code>.</p>
+<p>Take one attention head. A new token comes in with a query <code>q</code> <code>[1, dk]</code>. The past is two matrices, one row per earlier token: keys <code>K</code> <code>[T, dk]</code> and values <code>V</code> <code>[T, dv]</code>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>p <span class="op">=</span> softmax(q <span class="op">@</span> K.T)      <span class="co"># [1, dk] @ [dk, T] -&gt; [1, T]    one weight per past token</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> p <span class="op">@</span> V                 <span class="co"># [1, T]  @ [T, dv] -&gt; [1, dv]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>q</code> has to touch every row of <code>K</code>, and the softmax needs all T scores at the same time. So the model keeps every past key and value. This is the KV cache. It grows by one row per token, and every new token reads all of it again.</p>
+<p><code>q</code> has to touch every row of <code>K</code>, and the softmax needs all T scores at once to normalize them. So the KV cache holds every past key and value. It grows by one row per token, and every new token reads all of it again.</p>
 </section>
-<section id="remove-the-softmax" class="level2">
-<h2 class="anchored" data-anchor-id="remove-the-softmax">Remove the softmax</h2>
-<p>Without the softmax, the output is two matrix products. We can move the brackets:</p>
+<section id="drop-the-softmax" class="level2">
+<h2 class="anchored" data-anchor-id="drop-the-softmax">Drop the softmax</h2>
+<p>Without the softmax the output is two matrix products, and you can move the brackets:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> (q <span class="op">@</span> K.T) <span class="op">@</span> V   <span class="op">=</span>   q <span class="op">@</span> (K.T <span class="op">@</span> V)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Look at <code>K.T @ V</code>. Its shape is <code>[dk, T] @ [T, dv] -&gt; [dk, dv]</code>. There is no T in the result, and there is no <code>q</code> in it. Call it <code>S</code>. It is built from the past only, so it exists before the new token arrives. The new token only does <code>q @ S</code>.</p>
+<p><code>K.T @ V</code> is <code>[dk, T] @ [T, dv] -&gt; [dk, dv]</code>. T is gone from the shape, and <code>q</code> is not in it. Call it <code>S</code>. It depends only on the past, so it is ready before the new token shows up, and the new token only computes <code>q @ S</code>.</p>
 </section>
 <section id="the-loop" class="level2">
 <h2 class="anchored" data-anchor-id="the-loop">The loop</h2>
-<p><code>K.T @ V</code> is a sum with one term per token. The term for one token is the outer product of its key and its value. So we can build <code>S</code> one token at a time:</p>
+<p><code>K.T @ V</code> is a sum over tokens: one outer product of key and value per token. So you can build <code>S</code> one token at a time:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> zeros(dk, dv)                 <span class="co"># [dk, dv], never grows</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each new token:</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    S <span class="op">+=</span> outer(k, v)              <span class="co"># [dk] x [dv] -&gt; [dk, dv]    write</span></span>
@@ -404,13 +391,13 @@ Note
 after token 0:  S = [[10, 1], [ 0, 0]]
 after token 1:  S = [[10, 1], [20, 2]]
 after token 2:  S = [[40, 4], [50, 5]]</code></pre>
-<p>Token 1 has <code>q = [1, 1]</code>. It reads <code>q @ S = [30, 3]</code>. Softmax-free attention over tokens 0 and 1 gives the same answer: <code>(q @ K[:2].T) @ V[:2] = [30, 3]</code>.</p>
-<p>Each token reads <code>S</code> right after its own write. At that moment <code>S</code> holds tokens 0 to t and nothing later. That is how the loop stays causal without a mask.</p>
+<p>Token 1 has <code>q = [1, 1]</code> and reads <code>q @ S = [30, 3]</code>. Softmax-free attention over tokens 0 and 1 gives the same thing: <code>(q @ K[:2].T) @ V[:2] = [30, 3]</code>.</p>
+<p>Each token reads <code>S</code> right after its own write, when <code>S</code> holds tokens 0 to t and nothing later. That keeps the loop causal without a mask.</p>
 </section>
 <section id="what-it-saves" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-saves">What it saves</h2>
-<p>There is no KV cache. The only state is <code>S</code>, and it has the same size at token 10 and at token 1,000,000.</p>
-<p>For one head with dk = dv = d, and one new token:</p>
+<p>There is no KV cache. The only state is <code>S</code>, and it is the same size at token 10 and at token 1,000,000.</p>
+<p>One head with dk = dv = d, one new token:</p>
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -437,89 +424,89 @@ after token 2:  S = [[40, 4], [50, 5]]</code></pre>
 </tr>
 </tbody>
 </table>
-<p>With d = 128 and T = 32,000, softmax reads about 8 million numbers per token. Linear attention reads 16,384. That is about 500 times less.</p>
-<p>For a full prompt of T tokens, softmax attention builds a <code>[T, T]</code> matrix of scores and costs 4·T²·d FLOPs. Linear attention costs 4·T·d². The cost grows in a straight line with T. That is where the name comes from.</p>
+<p>At d = 128 and T = 32,000, softmax reads about 8 million numbers per token and linear attention reads 16,384, about 500 times less.</p>
+<p>Over a full prompt of T tokens, softmax attention builds a <code>[T, T]</code> score matrix and costs 4·T²·d FLOPs. Linear attention costs 4·T·d², linear in T.</p>
 </section>
 <section id="what-it-costs" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-costs">What it costs</h2>
-<p>Softmax makes the weights sharp. A score that is 3 higher gets about 20 times the weight (e³), not 3 times. Without it, picking one token out of thousands is less exact.</p>
-<p><code>S</code> is also small. It can hold about dk key-value pairs before they mix. Schlag, Irie and Schmidhuber (2021) measured this: with keys of 64 numbers, reads start to fail at 60 or more stored pairs.</p>
-<p>There is a second problem. Writing twice under the same key does not replace the old value. It adds to it.</p>
+<p>Softmax makes the weights sharp: a score that is 3 higher gets about 20 times the weight (e³), not 3 times. Without the softmax, a read meant for one token out of thousands mixes in the values of the others.</p>
+<p><code>S</code> is also small. It holds about dk key-value pairs before they start to mix. Schlag, Irie and Schmidhuber (2021) measured this: with keys of 64 numbers, reads start to fail at 60 or more stored pairs.</p>
+<p>And writing twice under the same key does not replace the old value. It adds to it:</p>
 <pre><code>k = [0.6, 0.8]
 write (k, [10, 1]):   k @ S = [10, 1]
 write (k, [30, 3]):   k @ S = [40, 4]     we wanted [30, 3]</code></pre>
 </section>
 <section id="the-delta-rule" class="level2">
 <h2 class="anchored" data-anchor-id="the-delta-rule">The delta rule</h2>
-<p><code>S</code> is a key-value store. So one thing must be true: after we store <code>(k, v)</code>, reading with <code>k</code> returns <code>v</code>.</p>
+<p><code>S</code> is a key-value store, so one thing should hold: after you store <code>(k, v)</code>, reading with <code>k</code> gives back <code>v</code>.</p>
 <pre><code>k @ S_new = v</code></pre>
-<p>Everything in this section comes from that one equation.</p>
-<p>Every write in linear attention has the form <code>S + outer(k, c)</code>, where <code>c</code> is the vector written under <code>k</code>:</p>
+<p>Every write in linear attention has the form <code>S + outer(k, c)</code>, where <code>c</code> is the vector you write under <code>k</code>:</p>
 <pre><code>S_new = S + outer(k, c)</code></pre>
 <p>Read the new memory with <code>k</code>:</p>
 <pre><code>k @ S_new = k @ S + k @ outer(k, c)</code></pre>
-<p>The second term is <code>(k·k) * c</code>. If <code>k</code> is normalized, <code>k·k = 1</code>, so <code>k @ outer(k, c) = c</code>.</p>
+<p>The second term is <code>(k·k) * c</code>. If <code>k</code> is normalized, <code>k·k = 1</code> and the term is just <code>c</code>:</p>
 <pre><code>k = [0.6, 0.8]    c = [10, 1]
 outer(k, c)     = [[6, 0.6], [8, 0.8]]
 k @ outer(k, c) = [0.6*6 + 0.8*8, 0.6*0.6 + 0.8*0.8] = [10, 1] = c</code></pre>
-<p>So the read is <code>k @ S + c</code>. We want the read to be <code>v</code>:</p>
+<p>So the read is <code>k @ S + c</code>, and you want it to be <code>v</code>:</p>
 <pre><code>v = k @ S + c
 c = v - k @ S</code></pre>
 <p>Put <code>c</code> back into the write:</p>
 <pre><code>S_new = S + outer(k, v - k @ S)</code></pre>
-<p>So the fix is one changed line in the loop:</p>
+<p>The fix is one changed line in the loop:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb12"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>S <span class="op">+=</span> outer(k, v)                  <span class="co"># before</span></span>
 <span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>S <span class="op">+=</span> outer(k, v <span class="op">-</span> k <span class="op">@</span> S)          <span class="co"># after</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>In two steps:</p>
+<p>Or in two steps:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb13"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a>pred <span class="op">=</span> k <span class="op">@</span> S                      <span class="co"># [dk] @ [dk, dv] -&gt; [dv]    what S returns for this key now</span></span>
 <span id="cb13-2"><a href="#cb13-2" aria-hidden="true" tabindex="-1"></a>err  <span class="op">=</span> v <span class="op">-</span> pred                   <span class="co"># [dv]                       the gap to the new value</span></span>
 <span id="cb13-3"><a href="#cb13-3" aria-hidden="true" tabindex="-1"></a>S   <span class="op">+=</span> outer(k, err)              <span class="co"># write the gap, not the value</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><code>c</code> is <code>err</code>. Now the second write from the example above works:</p>
+<p><code>c</code> is <code>err</code>. Now the second write from the example above lands where it should:</p>
 <pre><code>S = [[6, 0.6], [8, 0.8]]          k @ S = [10, 1]
 new v = [30, 3]                   c = [20, 2]
 S_new = [[18, 1.8], [24, 2.4]]    k @ S_new = [30, 3] = v</code></pre>
-<p>This only works if the keys have length 1. So these models normalize each key before the write: <code>k = k / k.norm()</code>.</p>
+<p>The overwrite is exact only when <code>k·k = 1</code>. Gated DeltaNet L2-normalizes <code>q</code> and <code>k</code>, which it says is for training stability.</p>
 </section>
 <section id="it-is-a-gradient-step" class="level2">
 <h2 class="anchored" data-anchor-id="it-is-a-gradient-step">It is a gradient step</h2>
-<p>The delta rule is one step of gradient descent on the loss <code>½ ||k @ S - v||²</code>, taken with respect to <code>S</code> (Gated DeltaNet, section 3.1). The step size is 1 in the code above.</p>
-<p>So <code>S</code> is not only a cache. It is a small weight matrix, and the model trains it on its own context, one token at a time, during the forward pass. No backprop is running. The rule is written in closed form.</p>
+<p>The delta rule is one step of gradient descent on the loss <code>½ ||k @ S - v||²</code> with respect to <code>S</code> (Gated DeltaNet, section 3.1), with step size 1 in the code above.</p>
+<p><code>S</code> is a weight matrix that the model trains on its own context, one gradient step per token, inside the forward pass. No backprop runs here; the update is written in closed form.</p>
 </section>
 <section id="two-gates" class="level2">
 <h2 class="anchored" data-anchor-id="two-gates">Two gates</h2>
-<p>Real layers add two learned numbers per token.</p>
+<p>Gated DeltaNet adds two learned numbers per token:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb15"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(T):</span>
-<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    S    <span class="op">=</span> alpha[t][:, <span class="va">None</span>] <span class="op">*</span> S          <span class="co"># [dk, 1] * [dk, dv]   forget: shrink every row a little</span></span>
+<span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a>    S    <span class="op">=</span> alpha[t] <span class="op">*</span> S                   <span class="co"># scalar * [dk, dv]    forget: shrink the whole memory a little</span></span>
 <span id="cb15-3"><a href="#cb15-3" aria-hidden="true" tabindex="-1"></a>    pred <span class="op">=</span> k[t] <span class="op">@</span> S                       <span class="co"># [dv]</span></span>
 <span id="cb15-4"><a href="#cb15-4" aria-hidden="true" tabindex="-1"></a>    err  <span class="op">=</span> v[t] <span class="op">-</span> pred                    <span class="co"># [dv]</span></span>
 <span id="cb15-5"><a href="#cb15-5" aria-hidden="true" tabindex="-1"></a>    S   <span class="op">+=</span> beta[t] <span class="op">*</span> outer(k[t], err)     <span class="co"># write the gap, with strength beta</span></span>
 <span id="cb15-6"><a href="#cb15-6" aria-hidden="true" tabindex="-1"></a>    o[t] <span class="op">=</span> q[t] <span class="op">@</span> S                       <span class="co"># [dv]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <ul>
-<li><code>alpha</code> is the forget gate, shape <code>[T, dk]</code>. Near 0 clears the memory.</li>
+<li><code>alpha</code> is the forget gate, shape <code>[T]</code>. Near 0 clears the memory.</li>
 <li><code>beta</code> is the step size, shape <code>[T]</code>. Near 0 skips the token.</li>
 </ul>
-<p>Both come from the token itself through trained weights and a sigmoid, so they are between 0 and 1.</p>
+<p>Both come from a linear projection of the token and lie between 0 and 1. Gated DeltaNet uses Mamba2’s parameterization for <code>alpha</code>; a sigmoid is the simple choice for <code>beta</code>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb16"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>q <span class="op">=</span> x <span class="op">@</span> Wq                                  <span class="co"># [T, dk]</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>k <span class="op">=</span> F.normalize(x <span class="op">@</span> Wk, dim<span class="op">=-</span><span class="dv">1</span>)             <span class="co"># [T, dk]   length 1, so k·k = 1</span></span>
 <span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>v <span class="op">=</span> x <span class="op">@</span> Wv                                  <span class="co"># [T, dv]</span></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>alpha <span class="op">=</span> torch.sigmoid(x <span class="op">@</span> Wa)               <span class="co"># [T, dk]</span></span>
-<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>beta  <span class="op">=</span> torch.sigmoid(x <span class="op">@</span> Wb).squeeze(<span class="op">-</span><span class="dv">1</span>)   <span class="co"># [T]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>So two things are learned, at two speeds.</p>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>alpha <span class="op">=</span> decay(x <span class="op">@</span> Wa).squeeze(<span class="op">-</span><span class="dv">1</span>)           <span class="co"># [T]   in (0, 1), Mamba2's parameterization</span></span>
+<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>beta  <span class="op">=</span> torch.sigmoid(x <span class="op">@</span> Wb).squeeze(<span class="op">-</span><span class="dv">1</span>)   <span class="co"># [T]   in (0, 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>GLA uses a different forget gate: one decay rate per row of <code>S</code>, so <code>alpha</code> has shape <code>[T, dk]</code>.</p>
+<p>The model learns at two speeds:</p>
 <ul>
-<li>Training learns <code>Wa</code> and <code>Wb</code> by backprop, together with <code>Wq</code>, <code>Wk</code>, <code>Wv</code>. This is where the model learns when to forget and how strongly to write.</li>
-<li>At inference those weights are frozen. <code>S</code> is learned from the context, one token at a time, with <code>alpha</code> and <code>beta</code> deciding each step.</li>
+<li>In training, backprop learns <code>Wa</code> and <code>Wb</code> together with <code>Wq</code>, <code>Wk</code>, <code>Wv</code>. This is where the model learns when to forget and how hard to write.</li>
+<li>At inference those weights are frozen, and <code>S</code> does the learning, from the context, one token at a time, with <code>alpha</code> and <code>beta</code> setting each step.</li>
 </ul>
 </section>
 <section id="fast-weights-and-the-link-to-continual-learning" class="level2">
 <h2 class="anchored" data-anchor-id="fast-weights-and-the-link-to-continual-learning">Fast weights, and the link to continual learning</h2>
-<p>This idea is from 1992. Schmidhuber described two networks: a slow network with trained weights, and a fast network whose weights the slow network rewrites at every step. In 2021, Schlag, Irie and Schmidhuber showed that linear attention is this scheme. <code>Wq</code>, <code>Wk</code>, <code>Wv</code>, <code>Wa</code>, <code>Wb</code> are the slow weights. They are trained by backprop and then frozen. <code>S</code> is the fast weight matrix. It changes at every token.</p>
-<p>A 2025 primer by Irie and Gershman puts RetNet, Mamba2, GLA and DeltaNet in one family. They differ only in the write line, and each write line is one gradient step on a small local loss.</p>
-<p>So here is a model that learns after training has ended. That is why people who work on continual learning look at it. But there is a limit. <code>S</code> is set to zero at the start of every sequence. The model learns inside one context and forgets it at the end. The 2021 paper and the primer do not study forgetting across sessions.</p>
+<p>The idea goes back to 1991. Schmidhuber described two networks: a slow one with trained weights, and a fast one whose weights the slow one rewrites at every step. Schlag, Irie and Schmidhuber (2021) showed that linear attention is this scheme. In the layer above, <code>Wq</code>, <code>Wk</code>, <code>Wv</code>, <code>Wa</code>, <code>Wb</code> are the slow weights, trained by backprop and then frozen, and <code>S</code> is the fast weight matrix that changes at every token.</p>
+<p>Irie and Gershman’s 2025 primer writes RetNet, Mamba2, GLA and DeltaNet as fast weight update rules, each one gradient step on a small local loss. Many of them differ only in how the matrix decays: a constant scalar (RetNet), a per-token scalar (Mamba2), or one rate per row (GLA).</p>
+<p>So the model keeps learning after training ends, but only within one context. In standard use, <code>S</code> starts at zero for every sequence and is gone when the context ends. Neither the 2021 paper nor the primer studies forgetting across sessions.</p>
 </section>
 <section id="papers" class="level2">
 <h2 class="anchored" data-anchor-id="papers">Papers</h2>
 <ul>
-<li>Schmidhuber, “Learning to Control Fast-Weight Memories”, Neural Computation 4(1), 1992.</li>
+<li>Schmidhuber, “Learning to Control Fast-Weight Memories: An Alternative to Dynamic Recurrent Networks”, Neural Computation 4(1):131–139, 1992. Tech report FKI-147-91, 1991.</li>
 <li>Schlag, Irie, Schmidhuber, “Linear Transformers Are Secretly Fast Weight Programmers”, <a href="https://arxiv.org/abs/2102.11174">arXiv 2102.11174</a>, 2021.</li>
 <li>Yang, Kautz, Hatamizadeh, “Gated Delta Networks: Improving Mamba2 with Delta Rule”, <a href="https://arxiv.org/abs/2412.06464">arXiv 2412.06464</a>, 2024.</li>
 <li>Irie, Gershman, “Fast weight programming and linear transformers: from machine learning to neurobiology”, <a href="https://arxiv.org/abs/2508.08435">arXiv 2508.08435</a>, 2025.</li>
