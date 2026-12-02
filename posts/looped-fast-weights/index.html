@@ -352,7 +352,10 @@ div.csl-indent {
   <ul class="collapse">
   <li><a href="#how-state-s-differs-from-mesh" id="toc-how-state-s-differs-from-mesh" class="nav-link" data-scroll-target="#how-state-s-differs-from-mesh">How State <code>S</code> Differs from MeSH</a></li>
   </ul></li>
-  <li><a href="#ablations-under-a-flop-budget" id="toc-ablations-under-a-flop-budget" class="nav-link" data-scroll-target="#ablations-under-a-flop-budget">Ablations Under a FLOP Budget</a></li>
+  <li><a href="#ablations-under-a-flop-budget" id="toc-ablations-under-a-flop-budget" class="nav-link" data-scroll-target="#ablations-under-a-flop-budget">Ablations Under a FLOP Budget</a>
+  <ul class="collapse">
+  <li><a href="#deeper-training-loops-n_train-12-24-36" id="toc-deeper-training-loops-n_train-12-24-36" class="nav-link" data-scroll-target="#deeper-training-loops-n_train-12-24-36">Deeper Training Loops (<code>N_train = 12 → 24 → 36</code>)</a></li>
+  </ul></li>
   <li><a href="#next-ablations" id="toc-next-ablations" class="nav-link" data-scroll-target="#next-ablations">Next Ablations</a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
@@ -410,7 +413,7 @@ div.csl-indent {
 <li><strong>Signal washout.</strong> Overwriting <code>1</code> vector forgets intermediate steps. Storing all past passes blows up memory (<code>14 MB → 1,098 MB</code> at <code>160</code> segments).</li>
 <li><strong>Latent overthinking.</strong> All tokens loop together. Extra passes keep editing tokens that already finished, flipping right answers to wrong.</li>
 </ol>
-<p>We hold <code>InfiLoop</code>’s <code>2</code>-layer core fixed on <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[8]</a></span> (<code>12</code> train segments → <code>160</code> test segments) and swap only the loop state. Replacing a 1-vector running average (<code>21.04%</code>) with two per-token <code>fp32</code> state matrices (<code>S_attn</code>, <code>S_mlp</code>) updated inside every layer by the delta rule (<code>v - k @ S</code>) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span> <strong>doubles solve rate to <code>42.63%</code></strong> (<code>+1.9%</code> FLOPs/pass). It reaches <code>33.64%</code> at <strong><code>39×</code> fewer FLOPs</strong> (<code>4</code> segments vs <code>160</code>) and loses <strong><code>0.00%</code></strong> of solved boards.</p>
+<p>We hold <code>InfiLoop</code>’s <code>2</code>-layer core fixed on <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[8]</a></span> (<code>12</code> train segments → <code>160</code> test segments) and swap only the loop state. Replacing a 1-vector running average (<code>21.04%</code>) with two per-token <code>fp32</code> state matrices (<code>S_attn</code>, <code>S_mlp</code>) updated inside every layer by the delta rule (<code>v - k @ S</code>) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span> <strong>doubles solve rate to <code>42.63%</code></strong> (<code>+1.9%</code> FLOPs/pass), reaches <code>33.64%</code> at <strong><code>39×</code> fewer FLOPs</strong> (<code>4</code> segments vs <code>160</code>), and loses <strong><code>0.00%</code></strong> of solved boards. When trained at <code>N_train = 24</code> segments (<code>1,200</code> puzzle batches) and rolled out to <code>320</code> segments (<code>13,440</code> layer visits), solve rate climbs <strong><code>+14.3</code> points at test time (<code>40.53% → 54.83%</code>)</strong> with <code>0.00%</code> lost boards.</p>
 </section>
 <section id="information-flow-vertical-vs.-horizontal" class="level2">
 <h2 class="anchored" data-anchor-id="information-flow-vertical-vs.-horizontal">Information Flow: Vertical vs.&nbsp;Horizontal</h2>
@@ -1434,7 +1437,8 @@ body.quarto-dark .lfw-res-widget {
 <div class="lfw-res-widget" id="lfwResWidget">
   <div class="lfw-rbar">
     <div class="lfw-rrounds">
-      <button class="lfw-rround active" data-r="v2">Controlled Ablation (B0–A4)</button>
+      <button class="lfw-rround active" data-r="v2">State-Flow Ablation (B0–A4)</button>
+      <button class="lfw-rround" data-r="v3">Deeper Training Loops (N=24, 36)</button>
       <button class="lfw-rround" data-r="v1">7-Method Baseline Survey</button>
     </div>
     <div class="lfw-rtabs">
@@ -1460,9 +1464,35 @@ body.quarto-dark .lfw-res-widget {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.getElementById("lfwResSvg");
   const SEGS = [1, 2, 4, 8, 12, 16, 24, 36, 48, 72, 96, 128, 160];
+  const SEGS_DEEP = [1, 2, 4, 8, 12, 16, 24, 36, 48, 72, 96, 128, 160, 240, 320];
   const MSEGS = [1, 4, 12, 24, 48, 96, 160];
 
   const ROUNDS = {
+    v3: {
+      segs: SEGS_DEEP,
+      trainSeg: 24,
+      series: [
+        { key: "a3_s24",   label: "A3 (N_train=24, 28.8k)",       color: "var(--rc-a3)",   w: 3.3 },
+        { key: "a3_s36",   label: "A3 (N_train=36, 43.2k)",       color: "var(--rc-a4)",   w: 2.8 },
+        { key: "infi_s36", label: "InfiLoop (N_train=36, 43.2k)", color: "var(--rc-a2)",   w: 2.5 },
+        { key: "infi_s24", label: "InfiLoop (N_train=24, 28.8k)", color: "var(--rc-infi)", w: 2.5 },
+        { key: "a3_14k",   label: "A3 (N_train=24, 14.4k half-data)", color: "var(--rc-a1)", w: 2.0 }
+      ],
+      data: {
+        a3_s24:   { exact:[0.73,2.83,16.16,30.71,34.18,36.04,40.53,44.09,47.22,50.49,51.95,52.93,53.81,54.30,54.83], lost:[98.19,93.01,60.12,24.22,15.66,11.08,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,5.99,11.25,16.75,19.21,20.85,22.33,23.15,24.06], cell:[65.72,71.92,76.75,78.62,79.13,79.33,79.92,80.72,81.66,82.57,83.14,83.51,83.67,83.91,83.85], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        a3_s36:   { exact:[1.66,5.76,27.15,38.33,42.09,44.73,47.41,50.10,51.27,52.69,53.37,53.66,53.91,54.44,54.59], lost:[96.69,88.50,45.81,23.49,15.98,10.72,5.36,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,0,2.35,5.19,6.56,7.14,7.63,8.71,9.00], cell:[66.83,73.67,78.94,80.69,81.28,81.85,82.36,82.94,83.22,83.56,83.76,83.85,83.75,84.03,84.02], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        infi_s36: { exact:[0.24,2.59,10.45,22.22,26.51,29.54,34.96,38.13,39.79,41.11,41.65,42.19,42.77,43.12,43.31], lost:[99.36,93.21,72.60,41.74,30.47,22.66,8.32,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.08,0,0,2.68,4.81,5.68,6.55,7.50,8.05,8.37], cell:[65.41,69.71,74.14,76.96,77.27,77.86,78.72,79.15,79.46,79.77,79.90,79.89,80.10,80.27,80.11], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        infi_s24: { exact:[0.05,2.59,12.65,23.97,27.10,29.35,31.25,32.57,33.01,33.35,33.50,33.50,33.54,33.64,33.64], lost:[99.84,91.72,59.53,23.28,13.28,6.09,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,1.92,2.56,3.05,3.27,3.27,3.34,3.48,3.48], cell:[64.93,69.94,74.37,76.77,77.26,77.53,77.86,77.94,78.00,78.05,78.07,78.07,78.07,78.07,78.03], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        a3_14k:   { exact:[0.68,2.59,8.74,18.02,20.07,20.80,21.58,21.83,22.12,22.27,22.41,22.46,22.46,22.51,22.51], lost:[96.83,88.01,59.50,16.52,7.01,3.62,0,0.23,0.23,0.23,0.23,0.23,0.23,0.23,0.23], gained:[0,0,0,0,0,0,0,0.37,0.75,0.93,1.12,1.18,1.18,1.25,1.25], cell:[65.64,69.58,72.30,73.46,73.63,73.70,73.72,73.75,73.77,73.75,73.81,73.81,73.86,73.77,73.80], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] }
+      },
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 58, u: "%", cap: "Deeper training loops (evaluated out to 320 segments = 9.3 TFLOPs, 13,440 layer visits): A3 trained at N=24 climbs +14.30 points at test time (40.53% → 54.83%), beating InfiLoop trained 1.5× longer at N=36 (43.31%) by +11.5 points." },
+        lost:   { s0: 6, ymin: 0, ymax: 6, u: "%", cap: "Lost@R past N_train (segments 24..320): All matched-batch deeper runs hold 0.00% lost boards all the way to 320 segments (13,440 layer visits)." },
+        gained: { s0: 6, ymin: 0, ymax: 26, u: "%", cap: "Gained@R (segments 24..320): A3 (N_train=24) newly solves 24.06% of remaining hard boards at test time — 6.9× InfiLoop's 3.48%." },
+        cell:   { s0: 4, ymin: 71, ymax: 85, u: "%", cap: "Square accuracy up to 320 segments: A3 climbs smoothly past 84.0% across squares." },
+        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "State memory stays strictly constant (103 MB for fp32 S_attn + S_mlp, 12 MB for InfiLoop) regardless of loop depth." }
+      }
+    },
     v2: {
       series: [
         { key: "gd_dual_layer",      label: "A3: per-layer S_attn+S_mlp", color: "var(--rc-a3)",   w: 3.2, gf: 29.09 },
@@ -1515,7 +1545,7 @@ body.quarto-dark .lfw-res-widget {
     }
   };
   const FULL_MEM = [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07];
-  const TICK_SEGS = new Set([1, 4, 12, 24, 48, 96, 160]);
+  const TICK_SEGS = new Set([1, 4, 12, 24, 48, 96, 160, 320]);
 
   let curR = "v2", curM = "exact", hIdx = null;
   function el(t, a = {}, txt = null) {
@@ -1535,7 +1565,9 @@ body.quarto-dark .lfw-res-widget {
     svg.innerHTML = "";
     const R = ROUNDS[curR];
     const c = R.cfg[curM];
-    const xs = c.isMem ? MSEGS : SEGS.slice(c.s0);
+    const baseSegs = R.segs || SEGS;
+    const tSeg = R.trainSeg || 12;
+    const xs = c.isMem ? MSEGS : baseSegs.slice(c.s0);
     const pL = 56, pR = 26, pT = 22, pB = 54;
     const W = 920 - pL - pR, H = 420 - pT - pB;
     const l0 = Math.log2(xs[0]), l1 = Math.log2(xs[xs.length - 1]);
@@ -1572,8 +1604,8 @@ body.quarto-dark .lfw-res-widget {
       style: "font:500 11.8px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
     }, "Test-Time Compute Budget per Puzzle (FLOPs, log scale · 12 segs = 345 GFLOPs training budget)"));
 
-    if (xs[0] <= 12) {
-      const tx = xp(12);
+    if (xs[0] <= tSeg && !c.isMem) {
+      const tx = xp(tSeg);
       svg.appendChild(el("line", {
         x1: tx, y1: pT, x2: tx, y2: pT + H,
         style: "stroke:var(--r-muted);stroke-width:1.4;stroke-dasharray:5 4"
@@ -1581,7 +1613,7 @@ body.quarto-dark .lfw-res-widget {
       svg.appendChild(el("text", {
         x: tx + 6, y: pT + 14, "text-anchor": "start",
         style: "font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
-      }, "Train budget (345G)"));
+      }, `Train N=${tSeg} (${fmtFlops(tSeg)})`));
     }
 
     const idx = (hIdx !== null && hIdx < xs.length) ? hIdx : xs.length - 1;
@@ -1631,7 +1663,7 @@ body.quarto-dark .lfw-res-widget {
     const seg = xs[idx];
     const gflops = Math.round(seg * 28.8);
     document.getElementById("lfwResHdr").textContent =
-      `Selected Budget: ~${gflops.toLocaleString()} GFLOPs/board · ${seg} segments (${(seg / 12).toFixed(seg >= 12 ? 1 : 2)}× training depth)`;
+      `Selected Budget: ~${gflops.toLocaleString()} GFLOPs/board · ${seg} segments (${(seg / tSeg).toFixed(seg >= tSeg ? 1 : 2)}× N_train=${tSeg})`;
     const rows = [];
     if (c.isMem) rows.push({ label: "full_attn (all passes)", color: "var(--rc-full)", val: FULL_MEM[idx] });
     R.series.forEach(sObj => {
@@ -1760,6 +1792,120 @@ body.quarto-dark .lfw-res-widget {
 <li><strong><code>A3</code> (<code>42.63%</code>, <code>0</code> extra params over <code>A2</code>) unlocks within-pass reads:</strong> Layer 1 reads Layer 0’s write right away, hitting <code>33.64%</code> at <code>116 GFLOPs</code> (<code>39×</code> less compute than <code>B0</code> at <code>4.6 TFLOPs</code>) with <code>0.00%</code> lost boards.</li>
 <li><strong><code>A4</code> (<code>39.11%</code>) shows <code>v - k @ S</code> is enough:</strong> an extra <code>- pred @ w_p</code> brake in <code>beta</code> keeps <code>Lost@160 = 0.00%</code>, but slows late gains (<code>2.35%</code> vs <code>3.77%</code>).</li>
 </ul>
+<section id="deeper-training-loops-n_train-12-24-36" class="level3">
+<h3 class="anchored" data-anchor-id="deeper-training-loops-n_train-12-24-36">Deeper Training Loops (<code>N_train = 12 → 24 → 36</code>)</h3>
+<p>At <code>N_train = 12</code>, test-time rollout (<code>12 → 160</code> segments) only added <code>+2.25</code> points (<code>40.38% → 42.63%</code>) because training never supervised chains longer than <code>12</code> segments. Next we trained <code>B0 (InfiLoop)</code> and <code>A3</code> at <code>N_train = 24</code> and <code>36</code>, and rolled every checkpoint out to <strong><code>320</code> segments (<code>13,440</code> layer visits = <code>9.3 TFLOPs/board</code>)</strong> (toggle <strong>Deeper Training Loops</strong> in the chart above):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 8%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;"><code>N_train</code></th>
+<th style="text-align: right;">Puzzle Batches (<code>steps</code>)</th>
+<th>Method</th>
+<th style="text-align: right;"><code>1×</code> (<code>N_train</code>)</th>
+<th style="text-align: right;"><code>160</code> segs</th>
+<th style="text-align: right;"><code>320</code> segs (<code>13,440</code>L)</th>
+<th style="text-align: right;">Test Gain (<code>320 − 1×</code>)</th>
+<th style="text-align: right;"><code>Lost@320</code> ↓</th>
+<th style="text-align: right;"><code>Gained@320</code> ↑</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;"><code>12</code></td>
+<td style="text-align: right;"><code>1,200</code> (<code>14.4k</code>)</td>
+<td><code>B0: InfiLoop</code></td>
+<td style="text-align: right;"><code>20.07%</code></td>
+<td style="text-align: right;"><code>21.04%</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>+0.97%</code> <em>(to 160)</em></td>
+<td style="text-align: right;"><code>3.41%</code></td>
+<td style="text-align: right;"><code>2.08%</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>12</code></td>
+<td style="text-align: right;"><code>1,200</code> (<code>14.4k</code>)</td>
+<td><strong><code>A3</code> (Ours)</strong></td>
+<td style="text-align: right;"><code>40.38%</code></td>
+<td style="text-align: right;"><code>42.63%</code></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>+2.25%</code> <em>(to 160)</em></td>
+<td style="text-align: right;"><strong>0.00%</strong></td>
+<td style="text-align: right;"><code>3.77%</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><code>24</code></td>
+<td style="text-align: right;"><code>600</code> (<code>14.4k</code> <em>half-data</em>)</td>
+<td><code>B0</code> / <strong><code>A3</code></strong></td>
+<td style="text-align: right;"><code>18.80%</code> / <code>21.58%</code></td>
+<td style="text-align: right;"><code>19.53%</code> / <code>22.46%</code></td>
+<td style="text-align: right;"><code>19.53%</code> / <code>22.51%</code></td>
+<td style="text-align: right;"><code>+0.73%</code> / <code>+0.93%</code></td>
+<td style="text-align: right;"><code>0.00%</code> / <code>0.23%</code></td>
+<td style="text-align: right;"><code>0.90%</code> / <code>1.25%</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>24</code></td>
+<td style="text-align: right;"><code>1,200</code> (<code>28.8k</code>)</td>
+<td><code>B0: InfiLoop</code></td>
+<td style="text-align: right;"><code>31.25%</code></td>
+<td style="text-align: right;"><code>33.54%</code></td>
+<td style="text-align: right;"><code>33.64%</code></td>
+<td style="text-align: right;"><code>+2.39%</code></td>
+<td style="text-align: right;"><strong>0.00%</strong></td>
+<td style="text-align: right;"><code>3.48%</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><strong><code>24</code></strong></td>
+<td style="text-align: right;"><strong><code>1,200</code> (<code>28.8k</code>)</strong></td>
+<td><strong><code>A3</code> (Ours)</strong></td>
+<td style="text-align: right;"><strong>40.53%</strong></td>
+<td style="text-align: right;"><strong>53.81%</strong></td>
+<td style="text-align: right;"><strong>54.83%</strong></td>
+<td style="text-align: right;"><strong>+14.30%</strong></td>
+<td style="text-align: right;"><strong>0.00%</strong></td>
+<td style="text-align: right;"><strong>24.06%</strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>36</code></td>
+<td style="text-align: right;"><code>1,200</code> (<code>43.2k</code>)</td>
+<td><code>B0: InfiLoop</code></td>
+<td style="text-align: right;"><code>38.13%</code></td>
+<td style="text-align: right;"><code>42.77%</code></td>
+<td style="text-align: right;"><code>43.31%</code></td>
+<td style="text-align: right;"><code>+5.18%</code></td>
+<td style="text-align: right;"><strong>0.00%</strong></td>
+<td style="text-align: right;"><code>8.37%</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><strong><code>36</code></strong></td>
+<td style="text-align: right;"><strong><code>1,200</code> (<code>43.2k</code>)</strong></td>
+<td><strong><code>A3</code> (Ours)</strong></td>
+<td style="text-align: right;"><strong>50.10%</strong></td>
+<td style="text-align: right;"><strong>53.91%</strong></td>
+<td style="text-align: right;"><strong>54.59%</strong></td>
+<td style="text-align: right;"><code>+4.49%</code></td>
+<td style="text-align: right;"><strong>0.00%</strong></td>
+<td style="text-align: right;"><code>9.00%</code></td>
+</tr>
+</tbody>
+</table>
+<p>Three clear takeaways:</p>
+<ul>
+<li><strong>Deeper training loops unlock <code>6×</code> larger test-time scaling on <code>A3</code>:</strong> moving from <code>N_train = 12</code> to <code>24</code> (at <code>1,200</code> puzzle batches) jumps <code>A3</code>’s test-time gain from <code>+2.25</code> points to <strong><code>+14.30</code> points (<code>40.53% → 54.83%</code>)</strong> — newly solving <strong><code>24.06%</code></strong> (nearly <code>1</code> in <code>4</code>) of remaining hard puzzles out to <code>320</code> segments with <strong><code>0.00%</code> lost boards</strong> (<code>6.9×</code> <code>InfiLoop</code>’s <code>3.48%</code> gain).</li>
+<li><strong><code>A3</code> stays <code>+11</code> to <code>+21</code> points ahead at every depth:</strong> <code>A3</code> trained at <code>N_train = 12</code> (<code>42.63%</code>, <code>14.4k</code> steps) already matches <code>InfiLoop</code> trained <code>3×</code> longer at <code>N_train = 36</code> (<code>43.31%</code>, <code>43.2k</code> steps), while <code>A3</code> at <code>N_train = 24</code> (<code>54.83%</code>) beats <code>InfiLoop</code> at <code>N_train = 36</code> by <code>+11.5</code> points.</li>
+<li><strong>Do not starve batch diversity (<code>14.4k</code> half-data row):</strong> doubling <code>N_train</code> (<code>12 → 24</code>) while keeping <code>14,400</code> total optimizer steps cuts puzzle batches in half (<code>1,200 → 600</code>) and hurts both methods (<code>22.51%</code>). Deeper training loops require maintaining the number of puzzle batches seen.</li>
+</ul>
 <p>Before <code>B0–A4</code>, our Round 1 baseline survey exposed a critical precision bug:</p>
 <table class="caption-top table">
 <colgroup>
@@ -1850,11 +1996,12 @@ body.quarto-dark .lfw-res-widget {
 </table>
 <p>In <code>kda_loop (v1)</code>, <code>S</code> was stored in <code>bfloat16</code>, where the step size near <code>1.0</code> is <code>2^-7 ≈ 0.0078</code>. Whenever <code>beta * err</code> fell below <code>0.004</code>, <code>bfloat16</code> rounded <code>S + step</code> right back to <code>S</code> and froze <code>66%–97%</code> of updates. Keeping <code>S</code> in <code>float32</code> (<code>+305 MB</code> GPU RAM) let small multi-pass refinements accumulate cleanly across <code>6,720</code> layer visits.</p>
 </section>
+</section>
 <section id="next-ablations" class="level2">
 <h2 class="anchored" data-anchor-id="next-ablations">Next Ablations</h2>
 <ol type="1">
 <li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[12]</a></span>).</strong> In <code>MoR</code>, a router lets easy tokens stop looping early while hard tokens keep looping. That stops overthinking on easy tokens, but raises an attention problem on puzzle boards. If solved squares drop out of attention, hard empty squares can no longer see them; if they freeze at Pass-0 keys and values, hard squares miss neighbor digits solved on Pass 1+. We have not ablated <code>MoR</code> here yet — testing <code>MoR</code> while keeping solved tokens in KV (skipping only their MLP and state writes) is a direct next experiment.</li>
-<li><strong>Training with more loops (<code>N_train = 24, 36</code>).</strong> Every arm here was trained at <code>12</code> segments (<code>504</code> layer visits). Training at deeper loop budgets tests whether <code>A3</code> scales toward <code>80%–90%+</code> solve rates.</li>
+<li><strong>Full puzzle-epoch budget (<code>78k</code> steps, <code>batch = 768</code>).</strong> Both <code>N_train = 24</code> and <code>N_train = 36</code> hit the same <code>~54.8%</code> ceiling at <code>1,200</code> puzzle batches; scaling puzzle-batch exposure to <code>InfiLoop</code>’s full <code>78,125</code>-step schedule (<code>batch = 768</code>) tests how close <code>A3</code> pushes toward <code>100%</code> at half the layer evaluations.</li>
 <li><strong>State capacity and multi-head layout.</strong> Sweeping <code>dk = 1, 4, 8, 16, 32</code> and testing multi-head <code>S</code> (<code>[H, dh, dh]</code>) will map how much per-token capacity multi-step deduction needs.</li>
 </ol>
 </section>
