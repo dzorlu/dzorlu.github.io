@@ -7,9 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-01">
-<meta name="description" content="Ablations on how a small 2-layer looped Transformer carries state across passes — and how an editable state matrix S doubles Sudoku-Extreme accuracy (21.0% → 42.6%) under the same FLOP budget.">
+<meta name="description" content="Giving looped Transformers an editable fast-weight scratchpad across passes to stop signal washout and latent overthinking.">
 
-<title>Information Flow in Looped Transformers – Tinkerings</title>
+<title>Fast weights on the loop axis – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -57,27 +57,7 @@ div.sourceCode
 @media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
-/* CSS for citations */
-div.csl-bib-body { }
-div.csl-entry {
-  clear: both;
-  margin-bottom: 0em;
-}
-.hanging-indent div.csl-entry {
-  margin-left:2em;
-  text-indent:-2em;
-}
-div.csl-left-margin {
-  min-width:2em;
-  float:left;
-}
-div.csl-right-inline {
-  margin-left:2em;
-  padding-left:1em;
-}
-div.csl-indent {
-  margin-left: 2em;
-}</style>
+</style>
 
 
 <script src="../site_libs/quarto-nav/quarto-nav.js"></script>
@@ -99,9 +79,9 @@ div.csl-indent {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-944799f9c40ceea54d6fb82fd4fec591.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-11753be238a3374aa5f856a34500c8fb.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-944799f9c40ceea54d6fb82fd4fec591.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-6b9a51a2b45e3cdcbe2c7e38e74e136d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-2350739ba8b67feaf9f6be142ad4becf.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-6b9a51a2b45e3cdcbe2c7e38e74e136d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -138,7 +118,6 @@ div.csl-indent {
 </script>
 
 
-<link rel="stylesheet" href="rl-training-data.css">
 </head>
 
 <body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
@@ -347,32 +326,20 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
-  <li><a href="#why-loop-a-small-reasoning-core" id="toc-why-loop-a-small-reasoning-core" class="nav-link" data-scroll-target="#why-loop-a-small-reasoning-core">Why Loop a Small Reasoning Core?</a>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#loop-architectures-on-one-m-n-map" id="toc-loop-architectures-on-one-m-n-map" class="nav-link" data-scroll-target="#loop-architectures-on-one-m-n-map">Loop Architectures on One <code>M × N</code> Map</a>
   <ul class="collapse">
-  <li><a href="#the-curse-of-depth-in-deep-transformers" id="toc-the-curse-of-depth-in-deep-transformers" class="nav-link" data-scroll-target="#the-curse-of-depth-in-deep-transformers">1. The Curse of Depth in Deep Transformers</a></li>
-  <li><a href="#looping-as-reasoning-under-a-flop-budget" id="toc-looping-as-reasoning-under-a-flop-budget" class="nav-link" data-scroll-target="#looping-as-reasoning-under-a-flop-budget">2. Looping as Reasoning Under a FLOP Budget</a></li>
-  <li><a href="#attention-residuals-vertical-vs.-loop-state-horizontal-how-they-complement-each-other" id="toc-attention-residuals-vertical-vs.-loop-state-horizontal-how-they-complement-each-other" class="nav-link" data-scroll-target="#attention-residuals-vertical-vs.-loop-state-horizontal-how-they-complement-each-other">3. Attention Residuals (Vertical) vs.&nbsp;Loop State (Horizontal): How They Complement Each Other</a></li>
-  <li><a href="#can-token-early-exit-mor-avoid-overthinking-instead" id="toc-can-token-early-exit-mor-avoid-overthinking-instead" class="nav-link" data-scroll-target="#can-token-early-exit-mor-avoid-overthinking-instead">4. Can Token Early-Exit (<code>MoR</code>) Avoid Overthinking Instead?</a></li>
+  <li><a href="#the-loop-gated-delta-cell-in-python" id="toc-the-loop-gated-delta-cell-in-python" class="nav-link" data-scroll-target="#the-loop-gated-delta-cell-in-python">The Loop Gated-Delta Cell in Python</a></li>
+  <li><a href="#why-beta-compares-v-against-pred-a-4-number-trace" id="toc-why-beta-compares-v-against-pred-a-4-number-trace" class="nav-link" data-scroll-target="#why-beta-compares-v-against-pred-a-4-number-trace">Why <code>beta</code> Compares <code>v</code> Against <code>pred</code> (A 4-Number Trace)</a></li>
+  <li><a href="#flops-and-state-size" id="toc-flops-and-state-size" class="nav-link" data-scroll-target="#flops-and-state-size">FLOPs and State Size</a></li>
   </ul></li>
-  <li><a href="#information-flow-across-loop-passes" id="toc-information-flow-across-loop-passes" class="nav-link" data-scroll-target="#information-flow-across-loop-passes">Information Flow Across Loop Passes</a>
+  <li><a href="#experiments-ablations-on-sudoku-extreme" id="toc-experiments-ablations-on-sudoku-extreme" class="nav-link" data-scroll-target="#experiments-ablations-on-sudoku-extreme">Experiments &amp; Ablations on Sudoku-Extreme</a>
   <ul class="collapse">
-  <li><a href="#interactive-m-n-information-flow" id="toc-interactive-m-n-information-flow" class="nav-link" data-scroll-target="#interactive-m-n-information-flow">Interactive <code>M × N</code> Information Flow</a></li>
-  <li><a href="#our-proposal-maintaining-state-s-across-passes" id="toc-our-proposal-maintaining-state-s-across-passes" class="nav-link" data-scroll-target="#our-proposal-maintaining-state-s-across-passes">Our Proposal: Maintaining State <code>S</code> Across Passes</a></li>
-  <li><a href="#how-state-s-differs-from-mesh" id="toc-how-state-s-differs-from-mesh" class="nav-link" data-scroll-target="#how-state-s-differs-from-mesh">How State <code>S</code> Differs from MeSH</a></li>
+  <li><a href="#why-sudoku-extreme-is-a-clean-microscope" id="toc-why-sudoku-extreme-is-a-clean-microscope" class="nav-link" data-scroll-target="#why-sudoku-extreme-is-a-clean-microscope">Why Sudoku-Extreme Is a Clean Microscope</a></li>
+  <li><a href="#round-1-surveying-7-cross-loop-memory-designs-1-..-160-segments" id="toc-round-1-surveying-7-cross-loop-memory-designs-1-..-160-segments" class="nav-link" data-scroll-target="#round-1-surveying-7-cross-loop-memory-designs-1-..-160-segments">Round 1: Surveying 7 Cross-Loop Memory Designs (<code>1 .. 160</code> Segments)</a></li>
+  <li><a href="#round-2-clean-5-step-gated-delta-ablation-ladder" id="toc-round-2-clean-5-step-gated-delta-ablation-ladder" class="nav-link" data-scroll-target="#round-2-clean-5-step-gated-delta-ablation-ladder">Round 2: Clean 5-Step Gated-Delta Ablation Ladder</a></li>
   </ul></li>
-  <li><a href="#experimental-setup-and-flop-budget" id="toc-experimental-setup-and-flop-budget" class="nav-link" data-scroll-target="#experimental-setup-and-flop-budget">Experimental Setup and FLOP Budget</a>
-  <ul class="collapse">
-  <li><a href="#methodology-and-dataset-sudoku-extreme" id="toc-methodology-and-dataset-sudoku-extreme" class="nav-link" data-scroll-target="#methodology-and-dataset-sudoku-extreme">Methodology and Dataset (<code>Sudoku-Extreme</code>)</a></li>
-  <li><a href="#counting-matrix-multiply-flops-per-pass" id="toc-counting-matrix-multiply-flops-per-pass" class="nav-link" data-scroll-target="#counting-matrix-multiply-flops-per-pass">Counting Matrix-Multiply FLOPs per Pass</a></li>
-  </ul></li>
-  <li><a href="#ablation-results" id="toc-ablation-results" class="nav-link" data-scroll-target="#ablation-results">Ablation Results</a>
-  <ul class="collapse">
-  <li><a href="#accuracy-under-matched-flop-budgets" id="toc-accuracy-under-matched-flop-budgets" class="nav-link" data-scroll-target="#accuracy-under-matched-flop-budgets">1. Accuracy Under Matched FLOP Budgets</a></li>
-  <li><a href="#controlled-5-arm-state-flow-ablation-b0-a4" id="toc-controlled-5-arm-state-flow-ablation-b0-a4" class="nav-link" data-scroll-target="#controlled-5-arm-state-flow-ablation-b0-a4">2. Controlled 5-Arm State-Flow Ablation (<code>B0 → A4</code>)</a></li>
-  <li><a href="#earlier-7-method-baseline-survey-precision-lesson" id="toc-earlier-7-method-baseline-survey-precision-lesson" class="nav-link" data-scroll-target="#earlier-7-method-baseline-survey-precision-lesson">3. Earlier 7-Method Baseline Survey &amp; Precision Lesson</a></li>
-  </ul></li>
-  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  <li><a href="#papers" id="toc-papers" class="nav-link" data-scroll-target="#papers">Papers</a></li>
   </ul>
 </nav>
 </nav>
@@ -386,17 +353,17 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Information Flow in Looped Transformers</h1>
+<h1 class="title">Fast weights on the loop axis</h1>
   <div class="quarto-categories">
+    <div class="quarto-category">attention</div>
     <div class="quarto-category">reasoning</div>
-    <div class="quarto-category">architecture</div>
     <div class="quarto-category">looped-transformers</div>
   </div>
   </div>
 
 <div>
   <div class="description">
-    Ablations on how a small 2-layer looped Transformer carries state across passes — and how an editable state matrix S doubles Sudoku-Extreme accuracy (21.0% → 42.6%) under the same FLOP budget.
+    Giving looped Transformers an editable fast-weight scratchpad across passes to stop signal washout and latent overthinking.
   </div>
 </div>
 
@@ -419,88 +386,43 @@ div.csl-indent {
 </header>
 
 
-<section id="overview" class="level2">
-<h2 class="anchored" data-anchor-id="overview">Overview</h2>
-<p>This note started from Shiwei Liu’s blog post, <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/"><em>From Model Compression to Looped Transformers</em></a> <span class="citation" data-cites="liu2026blog"><a href="#ref-liu2026blog" role="doc-biblioref">[1]</a></span>, and Thinking Machines Lab’s release of <a href="https://thinkingmachines.ai/news/inkling-2-mini/"><em>Inkling 2 Mini</em></a> on Tinker <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span>. Pruning studies show that many deep layers in large language models barely change the hidden state (<strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[3]</a></span>). <em>Inkling 2 Mini</em> loops its middle <code>12</code> layers <code>3</code> times to get <code>48</code>-layer depth in half the weights.</p>
-<p>The direction we care about here pushes that idea much further — <strong>a tiny core reasoning model (<code>2</code> layers, <code>~7M</code> parameters) that runs hundreds or thousands of loops at test time</strong>, spending extra FLOPs only when a problem is hard <span class="citation" data-cites="saunshi2025looped geiping2025huginn li2026infiloop"><a href="#ref-saunshi2025looped" role="doc-biblioref">[4]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[5]</a>, <a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>. That is the exact regime studied in <a href="https://arxiv.org/pdf/2610.11570"><em>Scaling to Tens of Thousands of Test-Time Iterations with Loop-Native Attention Residuals</em> (<code>InfiLoop</code>)</a> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>, whose architecture, training setup, and ablation design on <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[7]</a></span> we directly build on.</p>
-<p>As mapped out in <a href="https://arxiv.org/abs/2611.35712"><em>Looped Transformers: Architecture, Training, and Inference</em></a> <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[8]</a></span> and <code>InfiLoop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>, two things break when you push a tiny core to very high loop counts (<code>N_test &gt;&gt; N_train</code>):</p>
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>A looped Transformer runs the same small block of layers <code>N</code> times on one input before reading out an answer. Instead of spelling out <code>N</code> chain-of-thought tokens in text and growing the sequence KV cache, each pass refines the hidden state <code>[B, T, D]</code> in place — one loop pass per reasoning step (Saunshi et al., 2025; Geiping et al., 2025; Zhu et al., 2025).</p>
+<p>The catch shows up at test time when you push <code>N</code> well past the loop count used during training (<code>N_test &gt;&gt; N_train</code>). A recent survey by Le et al.&nbsp;(2026) groups the failures into two buckets:</p>
 <ol type="1">
-<li><strong>Signal washout vs.&nbsp;memory growth.</strong> Overwriting a single hidden vector <code>h</code> on every pass erases useful intermediate steps. Keeping <em>all</em> past passes in memory for softmax attention fixes recall, but memory grows linearly with loop count (<code>14 MB → 1,098 MB</code> at <code>160</code> segments).</li>
-<li><strong>Latent overthinking.</strong> All <code>T</code> tokens in an input loop through the shared layers together. Easy tokens finish early; hard tokens need many passes. Extra passes keep editing tokens that were already right, flipping solved answers back to wrong.</li>
+<li><strong>Signal washout and the memory bottleneck.</strong> Carrying only the latest vector <code>h</code> <code>[B, T, D]</code> overwrites earlier hypotheses on every pass. Keeping <em>all</em> past passes on a shelf for softmax attention fixes recall at <code>N = 3</code>, and blows up linearly in memory at <code>N = 160</code> (<code>13.6 MB → 1,098 MB</code> in our A100 benchmark).</li>
+<li><strong>Latent overthinking.</strong> All <code>T</code> tokens in a sequence loop through the shared layers together. Easy tokens finish at Pass 8; hard multi-hop tokens need Pass 90. Because the weights only saw unfinished inputs during training (<code>N = 12</code>), they learned <em>“always make another edit.”</em> Dragged through 150 extra passes, already-solved tokens drift or absorb small errors until right answers flip back to wrong.</li>
 </ol>
-<p>Both failures come down to <strong>information flow</strong>: what state crosses from Pass <code>p-1</code> to Pass <code>p</code>, and how each pass updates that state. Following <code>InfiLoop</code>’s ablation methodology <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>, we hold the <code>2</code>-layer core (<code>6.8M</code> parameters, trained for <code>12</code> segments = <code>504</code> layer visits) completely fixed, roll it out to <code>160</code> segments (<code>6,720</code> layer visits = <code>13.3×</code> training depth), and change <strong>only</strong> the cross-loop state mechanism.</p>
-<p><strong>Summary of what we found:</strong> replacing a single running-average vector (<code>InfiLoop</code>, <code>21.04%</code>) with a small <code>float32</code> state matrix <code>S</code> (<code>[dk, D]</code>), split into <code>S_attn</code> and <code>S_mlp</code> and updated inside every layer by the delta rule (<code>v - k @ S</code>) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span>:</p>
+<p><strong>Hypothesis.</strong> In <a href="../posts/linear_attention.html">Linear attention: a memory that is learned</a>, we replaced a growing token KV cache with a fixed-size fast-weight matrix <code>S</code> <code>[dk, dv]</code> updated by the <strong>delta rule</strong>, <code>S += beta * outer(k, v - k @ S)</code>. Dropping softmax across <em>tokens</em> hurt exact sequence recall. Here we leave Softmax Attention across tokens <code>T</code> completely alone, and put <code>S</code> <code>[dk, D]</code> <strong>on the loop axis <code>N</code></strong> instead:</p>
 <ul>
-<li><strong>Doubles exact puzzle accuracy</strong> at full compute (<code>21.04% → 42.63%</code>), while adding only <strong><code>+1.9%</code> FLOPs per pass</strong>.</li>
-<li><strong>Uses <code>39×</code> fewer FLOPs to beat the baseline ceiling:</strong> at <code>116 GFLOPs/board</code> (<code>4</code> segments), our model already solves <strong><code>33.64%</code></strong> of boards, beating <code>InfiLoop</code> at <code>4,566 GFLOPs/board</code> (<code>21.04%</code>).</li>
-<li><strong>Stops latent overthinking (<code>Lost@160 = 0.00%</code>):</strong> out of <code>827</code> boards solved at training depth, <strong><code>0</code> boards break</strong> when looped <code>13.3×</code> longer (<code>6,720</code> layer visits).</li>
+<li><strong>Across tokens (<code>T</code>):</strong> ordinary Softmax Attention — tokens talk to their neighbors sharply.</li>
+<li><strong>Across loop passes (<code>N</code>):</strong> each token maintains its own fast-weight scratchpad (<code>S_attn</code> for attention routing, <code>S_mlp</code> for local deduction), updated at every layer by the delta rule with a state-comparing gate <code>beta</code> that locks solved tokens in place.</li>
 </ul>
+<div class="callout callout-style-simple callout-note no-icon">
+<div class="callout-body d-flex">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-body-container">
+<p><strong>Fixed <code>[B, T, D]</code> looping (not MoR) and Prefill vs.&nbsp;AR Decode:</strong></p>
+<ul>
+<li><strong>Sequence-level loop count (<code>[B, T, D]</code> all at once), not token-dropping MoR.</strong> Unlike Mixture-of-Recursions (Bae et al., 2025), which physically routes easy tokens out of the batch early so different tokens run different loop counts, <strong>both our Sudoku model and Inkling-2 Mini loop the entire <code>[B, T, D]</code> sequence together for a fixed <code>N</code> passes.</strong> Why keep solved tokens in the tensor? On a board (or prompt), unfinished hard tokens at Pass 90 still need to attend to the already-solved easy tokens! Instead of dropping tokens, <code>beta -&gt; 0</code> <strong>soft-locks</strong> their <code>S</code> state in place while leaving their key/value features live for neighbors.</li>
+<li><strong>Sudoku (bidirectional “prefill-only”) vs.&nbsp;Inkling-2 Mini (causal prefill + AR decode).</strong> Sudoku has no autoregressive token-by-token generation: all <code>T = 81</code> squares enter at once, attend bidirectionally, loop <code>N</code> times together, and emit all <code>81</code> digits in parallel — functionally pure prefill. <strong>Inkling-2 Mini</strong> is a causal LM: during prefill/training it also loops <code>[B, T, D]</code> across <code>N = 3</code> passes all at once (with a causal mask), while during autoregressive decoding (<code>T = 1</code> per step) its 12 looped Core layers keep <code>3</code> KV caches (<code>1</code> per pass) for sequence attention, whereas the cross-pass scratchpad (<code>bank</code> in Inkling-2, <code>S</code> <code>[B, 1, dk, D]</code> in ours) lives only across Pass <code>0 .. N-1</code> of the current token and is thrown away once that token emits (<code>0</code> bytes added to long-context KV cache).</li>
+</ul>
+</div>
+</div>
+</div>
 <hr>
 </section>
-<section id="why-loop-a-small-reasoning-core" class="level2">
-<h2 class="anchored" data-anchor-id="why-loop-a-small-reasoning-core">Why Loop a Small Reasoning Core?</h2>
-<section id="the-curse-of-depth-in-deep-transformers" class="level3">
-<h3 class="anchored" data-anchor-id="the-curse-of-depth-in-deep-transformers">1. The Curse of Depth in Deep Transformers</h3>
-<p>In a standard <code>Pre-LN</code> Transformer, every layer normalizes its own input, runs Attention and MLP, and adds the result back onto the unnormalized residual stream <code>x</code> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[3]</a></span>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># x: [B, T, D] residual stream at layer l</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>h      <span class="op">=</span> rms_norm(x)     <span class="co"># [B, T, D] scaled back to ~1</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>delta  <span class="op">=</span> block(h)        <span class="co"># [B, T, D] update of size ~1</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>x_next <span class="op">=</span> x <span class="op">+</span> delta       <span class="co"># [B, T, D] x grows larger at every layer!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>By layer <code>40</code>, <code>x</code> can have a scale of <code>100</code> while <code>delta</code> still has a scale of <code>1</code>. Adding <code>1</code> onto <code>100</code> barely moves <code>x</code>. Deep layers turn into near no-ops, wasting both parameter memory and FLOPs <span class="citation" data-cites="liu2026blog sun2025cod"><a href="#ref-liu2026blog" role="doc-biblioref">[1]</a>, <a href="#ref-sun2025cod" role="doc-biblioref">[3]</a></span>. <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[10]</a></span> fix this along physical depth by normalizing earlier depth chunks first and taking a learned softmax average over them.</p>
-</section>
-<section id="looping-as-reasoning-under-a-flop-budget" class="level3">
-<h3 class="anchored" data-anchor-id="looping-as-reasoning-under-a-flop-budget">2. Looping as Reasoning Under a FLOP Budget</h3>
-<p>Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[4]</a></span> show that a small looped Transformer running <code>N</code> iterations can reproduce <code>N</code> steps of chain-of-thought reasoning directly inside its <code>[B, T, D]</code> hidden state, without emitting intermediate text tokens. Under a fixed <strong>FLOP budget</strong>, looping gives two advantages:</p>
-<ul>
-<li><strong>Tiny weight footprint:</strong> a <code>2</code>-layer core looped <code>24</code> times performs <code>48</code> layer visits with <code>24×</code> fewer layer weights than a <code>48</code>-layer model.</li>
-<li><strong>Test-time compute scaling:</strong> easy inputs can stop after a few passes (<code>~100 GFLOPs</code>), while hard multi-step inputs can run <code>100+</code> passes (<code>~4,500 GFLOPs</code>) using the exact same weights <span class="citation" data-cites="geiping2025huginn li2026infiloop"><a href="#ref-geiping2025huginn" role="doc-biblioref">[5]</a>, <a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>.</li>
-</ul>
-</section>
-<section id="attention-residuals-vertical-vs.-loop-state-horizontal-how-they-complement-each-other" class="level3">
-<h3 class="anchored" data-anchor-id="attention-residuals-vertical-vs.-loop-state-horizontal-how-they-complement-each-other">3. Attention Residuals (Vertical) vs.&nbsp;Loop State (Horizontal): How They Complement Each Other</h3>
-<p>A looped model has two different depth axes, and they need different mechanisms:</p>
-<ul>
-<li><p><strong>Vertical axis (<code>m = 0 .. M-1</code>, inside one pass) — Attention Residuals <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[10]</a></span>:</strong> Instead of adding every layer onto one unnormalized sum <code>x</code>, each layer normalizes earlier depth blocks first and mixes them with a learned softmax query:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># V: [num_blocks, B, T, D] earlier depth blocks inside the current pass</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>K    <span class="op">=</span> rms_norm(V)                                    <span class="co"># equal scale per depth block</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>p    <span class="op">=</span> F.softmax(einsum(<span class="st">'nbtd,d-&gt;btn'</span>, K, query), <span class="op">-</span><span class="dv">1</span>) <span class="co"># [B, T, num_blocks]</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>x_in <span class="op">=</span> einsum(<span class="st">'btn,nbtd-&gt;btd'</span>, p, K)                  <span class="co"># [B, T, D] bounded input!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>This stops the Curse of Depth inside a deep block (for example, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span> groups its <code>12</code> Core layers into two <code>6</code>-layer buckets with Attention Residuals).</p></li>
-<li><p><strong>Horizontal axis (<code>p = 0 .. N-1</code>, across passes) — Loop State:</strong> You cannot simply run Attention Residuals across <em>all</em> <code>N = 160</code> passes (<code>6,720</code> layer visits), because storing every past pass on a shelf grows GPU memory linearly (<code>14 MB → 1,098 MB</code> in our A100 benchmark) and turns compute quadratic (<code>O(N²)</code>). Across passes, you need a <strong>fixed-size state</strong> that carries forward useful steps and edits out wrong ones.</p></li>
-</ul>
-<p>The two ideas are <strong>complementary, not competing</strong>: Attention Residuals keep a deep <code>M</code>-layer core well-scaled <em>vertically</em>, while loop state carries reasoning <em>horizontally</em> across <code>N</code> passes in <code>O(1)</code> memory. Because our testbed uses a tiny <code>M = 2</code>-layer core (too shallow for vertical variance blowup), plain vertical residuals (<code>x = rms_norm(x + u)</code>) are enough vertically — letting us isolate <strong>100% of our ablation on horizontal information flow</strong>.</p>
-</section>
-<section id="can-token-early-exit-mor-avoid-overthinking-instead" class="level3">
-<h3 class="anchored" data-anchor-id="can-token-early-exit-mor-avoid-overthinking-instead">4. Can Token Early-Exit (<code>MoR</code>) Avoid Overthinking Instead?</h3>
-<p>One natural question is: <em>if latent overthinking happens because easy tokens keep looping after they are already solved, why not just stop looping easy tokens early — as in <strong>Mixture-of-Recursions (<code>MoR</code>)</strong> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[11]</a></span>?</em></p>
-<p>Early-exiting <strong>does</strong> protect the exited tokens from later edits, because a router physically drops them out of the active tensor (<code>[B, 8, D] → [B, 4, D] → [B, 2, D]</code>):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Inkling 2 Mini / Ours: ALL T=8 tokens loop together on every pass</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">0</span>: x <span class="kw">is</span> [B, <span class="dv">8</span>, D]  <span class="op">--&gt;</span> Q, K, V are [B, <span class="dv">8</span>, D]  (every token sees <span class="bu">all</span> <span class="dv">8</span> tokens)</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">1</span>: x <span class="kw">is</span> [B, <span class="dv">8</span>, D]  <span class="op">--&gt;</span> Q, K, V are [B, <span class="dv">8</span>, D]  (every token sees updated K, V of <span class="bu">all</span> <span class="dv">8</span>)</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">2</span>: x <span class="kw">is</span> [B, <span class="dv">8</span>, D]  <span class="op">--&gt;</span> Q, K, V are [B, <span class="dv">8</span>, D]</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Mixture-of-Recursions (MoR): active token count shrinks each pass</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">0</span>: active <span class="op">=</span> [<span class="fl">0..7</span>]     <span class="op">--&gt;</span> Q <span class="kw">is</span> [B, <span class="dv">8</span>, D]     <span class="co"># router keeps 4 hardest tokens</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">1</span>: active <span class="op">=</span> [<span class="dv">2</span>,<span class="dv">5</span>,<span class="dv">6</span>,<span class="dv">7</span>]  <span class="op">--&gt;</span> Q <span class="kw">is</span> [B, <span class="dv">4</span>, D]     <span class="co"># tokens [0,1,3,4] exited!</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>Pass <span class="dv">2</span>: active <span class="op">=</span> [<span class="dv">5</span>,<span class="dv">7</span>]      <span class="op">--&gt;</span> Q <span class="kw">is</span> [B, <span class="dv">2</span>, D]     <span class="co"># only [5,7] still run!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Look at what the <code>2</code> remaining hard tokens <code>[5, 7]</code> (<code>Q</code> <code>[B, 2, D]</code>) see inside Softmax Attention on Pass 2 <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[11]</a></span>:</p>
+<section id="loop-architectures-on-one-m-n-map" class="level2">
+<h2 class="anchored" data-anchor-id="loop-architectures-on-one-m-n-map">Loop Architectures on One <code>M × N</code> Map</h2>
+<p>Every looped model has to answer two separate routing questions:</p>
 <ol type="1">
-<li><strong>Recursion-wise KV (<code>K, V</code> is <code>[B, 2, D]</code>):</strong> Tokens <code>[5, 7]</code> can only attend to <code>[5, 7]</code> — the <code>6</code> already-solved tokens (<code>[0, 1, 2, 3, 4, 6]</code>) are <strong>invisible</strong>! On a Sudoku board, hard empty squares would lose sight of the clues and solved neighbors they depend on.</li>
-<li><strong>First-pass KV sharing (<code>K_0, V_0</code> is <code>[B, 8, D]</code>):</strong> Tokens <code>[5, 7]</code> attend to Pass 0’s frozen <code>K_0, V_0</code> — so if neighbor square <code>6</code> was solved on Pass 1, square <code>7</code> on Pass 2 still sees square <code>6</code> as blank (<code>Pass 0</code>).</li>
-<li><strong>Test-time depth scaling (<code>N = 160</code>):</strong> <code>MoR</code> trains a fixed router per pass (<code>router[0 .. N_train-1]</code>), which does not extend to <code>160</code> test segments, and the hard tokens <code>[5, 7]</code> that stay in the loop still need a non-washing-out state across passes.</li>
+<li><strong>Vertical (<code>m = 0 .. M-1</code>, within one pass):</strong> how do layers inside a single pass pass activations downward?</li>
+<li><strong>Horizontal (<code>p = 0 .. N-1</code>, across passes):</strong> what state crosses from Pass <code>p-1</code> into Pass <code>p</code>?</li>
 </ol>
-<p>Keeping all <code>T</code> tokens in <code>[B, T, D]</code> while updating state <code>S</code> by the delta rule (<code>err = v - k @ S</code>) gives both benefits at once: hard tokens keep seeing freshly updated neighbors on every pass, while already-solved tokens hit <code>err = 0</code> so their stored state stays locked (<code>Lost@160 = 0.00%</code>).</p>
-<hr>
-</section>
-</section>
-<section id="information-flow-across-loop-passes" class="level2">
-<h2 class="anchored" data-anchor-id="information-flow-across-loop-passes">Information Flow Across Loop Passes</h2>
-<p>Every looped Transformer has two information pathways:</p>
-<ol type="1">
-<li><strong>Vertical flow (<code>m = 0 .. M-1</code>, inside one pass):</strong> how layers pass activations downward inside a single pass.</li>
-<li><strong>Horizontal flow (<code>p = 0 .. N-1</code>, across passes):</strong> what state carries forward from Pass <code>p-1</code> into Pass <code>p</code>.</li>
-</ol>
-<p>Recent architectures make very different choices on the horizontal axis:</p>
+<p>Keeping both axes in one shape convention — <code>[Slots, B, T, D]</code> — makes the design space much easier to read:</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 25%">
@@ -510,48 +432,46 @@ div.csl-indent {
 </colgroup>
 <thead>
 <tr class="header">
-<th>Architecture</th>
-<th>Cross-pass state per token</th>
-<th>How Pass <code>p</code> updates state</th>
-<th>What happens when <code>N</code> is large (<code>N = 160</code>)</th>
+<th>Design</th>
+<th>Cross-pass state</th>
+<th>How it writes at pass <code>p</code></th>
+<th>What happens at <code>N = 160</code> (<code>13×</code> train depth)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[5]</a></span></td>
-<td><code>1</code> vector <code>[1, D]</code></td>
+<td><strong>Huginn / Carry-last</strong> (Geiping et al., 2025)</td>
+<td><code>[1, B, T, D]</code></td>
 <td>Overwrites <code>h &lt;- Block(h + x0)</code></td>
-<td>Input <code>x0</code> stays sharp, but intermediate drafts from earlier passes are overwritten.</td>
+<td>Prompt <code>x0</code> stays sharp, but intermediate branches from Pass <code>0..p-2</code> are overwritten.</td>
 </tr>
 <tr class="even">
-<td><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span> <em>(AttnRes + 1-Pass Bank)</em></td>
-<td><code>2</code> vectors <code>[2, D]</code></td>
-<td>Resets to Prelude; passes <code>bank = [B2, B3]</code> from Pass <code>p-1</code> via <code>4</code> gated controllers (<code>Q, K, V, MoE</code>)</td>
-<td>Clean separate gating for Attention and MoE at <code>N = 3</code>, <strong>but</strong> overwrites <code>bank</code> every pass (<code>Pass 0</code> is gone by <code>Pass 2</code>).</td>
+<td><strong>MeSH</strong> (Yu et al., 2026)</td>
+<td><code>[K, B, T, D]</code></td>
+<td>Step-indexed router <code>W[p]</code>, additive <code>M += w * h</code></td>
+<td><code>W[p]</code> is undefined for <code>p &gt;= N_train</code>; <code>+ w * h</code> piles up without bound (<code>10×</code> state drift).</td>
 </tr>
 <tr class="odd">
-<td><strong>Step-Indexed Highway (<code>MeSH</code>)</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[12]</a></span></td>
-<td><code>K</code> slots <code>[K, D]</code></td>
-<td>Learned router <code>W[p]</code> per pass, adds <code>M += w * h</code></td>
-<td><code>W[p]</code> is not trained for <code>p &gt;= N_train</code>; <code>+ w * h</code> grows without bound (<code>10.2×</code> drift).</td>
+<td><strong>Inkling-2</strong> <em>(AttnRes + 1-pass bank)</em></td>
+<td><code>[2, B, T, D]</code></td>
+<td>Vertical Attention Residuals within pass; saves <code>[B2, B3]</code> from pass <code>p-1</code> only</td>
+<td>Modulates Attention and MoE separately via <code>knob()</code>, <strong>but</strong> overwrites the bank each pass (Pass 0 is gone by Pass 2).</td>
 </tr>
 <tr class="even">
-<td><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span></td>
-<td><code>1</code> vector <code>[1, D]</code></td>
-<td>Running weighted average <code>num = b*num + w(z)*z</code></td>
-<td>Constant memory at any <code>N</code>, <strong>but</strong> mixes Attention &amp; MLP into <code>1</code> vector and <code>w(z)</code> never checks if stored state is already solved.</td>
+<td><strong>InfiLoop</strong> (Li et al., 2026)</td>
+<td><code>[1, B, T, D]</code></td>
+<td>Confidence EMA <code>num = b*num + w(z)*z</code></td>
+<td>Constant memory, <strong>but</strong> 1 slot blurs branches and <code>w(z)</code> never checks whether <code>num/den</code> is already solved (<code>Lost@160 = 7.7%</code>).</td>
 </tr>
 <tr class="odd">
-<td><strong>Ours: Per-Layer State <code>S</code></strong></td>
-<td><code>2</code> matrices <code>2 × [dk, D]</code></td>
-<td>Separate <code>S_attn</code> &amp; <code>S_mlp</code>, updated at every layer by <code>S = a*S + b*outer(k, v - k@S)</code></td>
-<td>Constant memory, separate Attention/MLP channels, writes <strong>only the difference</strong> <code>v - k@S</code>.</td>
+<td><strong>Loop Gated-Delta (Ours)</strong></td>
+<td><code>2 × [dk, B, T, D]</code></td>
+<td>Shared <code>W_q, W_k</code>, per-sublayer <code>S = a*S + b*outer(k, v - k@S)</code></td>
+<td>Constant <code>O(dk)</code> memory, surgical subspace overwrite (<code>v - k@S</code>), separate <code>S_attn</code> &amp; <code>S_mlp</code>, and <code>pred</code>-aware locking.</td>
 </tr>
 </tbody>
 </table>
-<section id="interactive-m-n-information-flow" class="level3">
-<h3 class="anchored" data-anchor-id="interactive-m-n-information-flow">Interactive <code>M × N</code> Information Flow</h3>
-<p>All five tabs below are drawn on the <strong>same <code>2</code>-layer Core × <code>N</code>-pass grid</strong> (in Inkling 2 Mini, the <code>2</code> core rows correspond to its two <code>6</code>-layer Core blocks <code>B2</code> and <code>B3</code>). Click through the five designs and hover (or click to pin) any block in <strong>Pass 2</strong> or <strong>Pass N-1</strong>:</p>
+<p>Switch between the four designs below and hover (or click to pin) any block in <strong>Pass 2</strong> or <strong>Pass N-1</strong> to watch which earlier passes stay reachable:</p>
 <style>
 .lfw-widget {
   --w-bg: #fcfcfb;
@@ -560,6 +480,7 @@ div.csl-indent {
   --w-ink: #1d1d1b;
   --w-muted: #5f5e5a;
   --w-line: #dcdad4;
+  --w-code: #16181d;
 
   --w-res: #0284c7;
   --w-res-bg: #e0f2fe;
@@ -567,18 +488,16 @@ div.csl-indent {
   --w-ar-bg: #ccfbf1;
   --w-lp: #7c3aed;
   --w-lp-bg: #ede9fe;
-  --w-warn: #dc2626;
-  --w-warn-bg: #fee2e2;
   --w-kda: #15803d;
   --w-kda-bg: #dcfce7;
   --w-tgt: #b45309;
   --w-tgt-bg: #fef3c7;
 
-  margin: 1.5rem 0 2rem;
+  margin: 1.4rem 0 1.8rem;
   border: 1px solid var(--w-line);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--w-bg);
-  padding: 18px;
+  padding: 16px;
   color: var(--w-ink);
 }
 body.quarto-dark .lfw-widget {
@@ -588,34 +507,33 @@ body.quarto-dark .lfw-widget {
   --w-ink: #e8e6e1;
   --w-muted: #9c9a92;
   --w-line: #343430;
+  --w-code: #0f1115;
 
   --w-res: #38bdf8;
-  --w-res-bg: rgba(56, 189, 248, 0.18);
+  --w-res-bg: rgba(56, 189, 248, 0.17);
   --w-ar: #2dd4bf;
-  --w-ar-bg: rgba(45, 212, 191, 0.18);
+  --w-ar-bg: rgba(45, 212, 191, 0.17);
   --w-lp: #c084fc;
-  --w-lp-bg: rgba(192, 132, 252, 0.20);
-  --w-warn: #f87171;
-  --w-warn-bg: rgba(248, 113, 113, 0.18);
+  --w-lp-bg: rgba(192, 132, 252, 0.19);
   --w-kda: #4ade80;
-  --w-kda-bg: rgba(74, 222, 128, 0.18);
+  --w-kda-bg: rgba(74, 222, 128, 0.17);
   --w-tgt: #fbbf24;
-  --w-tgt-bg: rgba(251, 191, 36, 0.17);
+  --w-tgt-bg: rgba(251, 191, 36, 0.16);
 }
 
 .lfw-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
   margin-bottom: 12px;
 }
 .lfw-tab {
   background: var(--w-card);
   color: var(--w-ink);
   border: 1px solid var(--w-line);
-  border-radius: 8px;
-  padding: 7px 13px;
-  font-size: 0.85rem;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.12s ease;
@@ -630,13 +548,13 @@ body.quarto-dark .lfw-widget {
 .lfw-subbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 8px 16px;
   align-items: center;
-  font-size: 0.83rem;
+  font-size: 0.8rem;
   color: var(--w-muted);
-  padding: 9px 14px;
+  padding: 8px 12px;
   background: var(--w-card);
-  border-radius: 8px;
+  border-radius: 7px;
   margin-bottom: 14px;
 }
 .lfw-sw {
@@ -647,150 +565,128 @@ body.quarto-dark .lfw-widget {
   font-weight: 500;
 }
 .lfw-box {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   border-radius: 3px;
   display: inline-block;
 }
-.lfw-hint { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
+.lfw-hint { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.76rem; }
 
-/* Full-width SVG on top, roomy 2-column inspector underneath */
+.lfw-board {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 880px) { .lfw-board { grid-template-columns: 1fr; } }
+
 .lfw-svgwrap {
   background: var(--w-card);
   border: 1px solid var(--w-line);
-  border-radius: 10px;
-  padding: 14px 14px 10px;
-  margin-bottom: 14px;
+  border-radius: 9px;
+  padding: 10px;
 }
 .lfw-svgwrap svg { width: 100%; height: auto; display: block; user-select: none; }
 
 .lfw-panel {
   background: var(--w-card);
   border: 1px solid var(--w-line);
-  border-radius: 10px;
-  padding: 15px 18px;
-  font-size: 0.88rem;
-}
-.lfw-ptop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-  padding-bottom: 10px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--w-line);
+  border-radius: 9px;
+  padding: 13px 14px;
+  font-size: 0.85rem;
 }
 .lfw-arch-tag {
   display: inline-block;
-  font: 700 0.73rem ui-monospace, SFMono-Regular, Menlo, monospace;
-  padding: 2px 8px;
+  font: 700 0.71rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 7px;
   border-radius: 99px;
   background: var(--w-tgt-bg);
   color: var(--w-tgt);
   border: 1px solid var(--w-tgt);
+  margin-bottom: 5px;
 }
-.lfw-ptitle { font-size: 1.04rem; font-weight: 680; margin: 0; }
-.lfw-pmeta  { font: 450 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--w-muted); margin-left: auto; }
+.lfw-ptitle { font-size: 1rem; font-weight: 680; margin: 0 0 3px 0; }
+.lfw-pmeta  { font: 450 0.77rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--w-muted); margin-bottom: 10px; }
 
-.lfw-pcols {
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 16px;
-  align-items: start;
+.lfw-kv {
+  border-top: 1px solid var(--w-line);
+  padding-top: 9px;
+  margin-top: 9px;
+  font-size: 0.83rem;
 }
-@media (max-width: 780px) { .lfw-pcols { grid-template-columns: 1fr; } }
-
-.lfw-kv { margin-bottom: 10px; font-size: 0.86rem; line-height: 1.5; }
-.lfw-kv:last-child { margin-bottom: 0; }
-.lfw-kv strong.lfw-kvhdr {
-  display: block;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--w-muted);
-  margin-bottom: 3px;
-}
+.lfw-kv strong { display: block; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--w-muted); margin-bottom: 3px; }
 .lfw-pre {
-  margin: 0 0 10px !important;
-  background: var(--w-card2) !important;
-  color: var(--w-ink) !important;
-  border: 1px solid var(--w-line) !important;
-  padding: 11px 13px !important;
-  border-radius: 8px !important;
-  font: 450 0.8rem/1.52 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  margin: 10px 0 0 !important;
+  background: var(--w-code) !important;
+  color: #e6edf3 !important;
+  padding: 10px 12px !important;
+  border-radius: 7px !important;
+  font: 400 0.76rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace !important;
   overflow-x: auto;
 }
 .lfw-note {
-  padding: 9px 12px;
-  border-radius: 7px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
   background: var(--w-card2);
-  font-size: 0.84rem;
+  font-size: 0.81rem;
   color: var(--w-ink);
-  line-height: 1.48;
 }
 
-/* SVG internal classes — larger for readability */
-.mx-chdr { font: 700 13px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
-.mx-csub { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
-.mx-rhdr { font: 650 11.8px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
-.mx-rsub { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
-.mx-ghost { fill: none; stroke: var(--w-line); stroke-width: 1.3; stroke-dasharray: 4 4; }
-.mx-gtxt  { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); opacity: 0.72; }
+/* SVG internal classes */
+.mx-chdr { font: 700 11.5px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.mx-csub { font: 500 9.4px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.mx-rhdr { font: 650 10.5px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.mx-rsub { font: 450 9.2px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.mx-ghost { fill: none; stroke: var(--w-line); stroke-width: 1.1; stroke-dasharray: 4 4; }
+.mx-gtxt  { font: 400 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); opacity: 0.6; }
 
 .mx-node { cursor: pointer; transition: opacity 0.14s ease; }
-.mx-node.dim { opacity: 0.23; }
-.mx-rect { fill: var(--w-bg); stroke: var(--w-line); stroke-width: 1.6; }
-.mx-ntitle { font: 650 12px -apple-system, system-ui, sans-serif; fill: var(--w-ink); pointer-events: none; }
-.mx-nsub   { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); pointer-events: none; }
-.mx-badge  { font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
+.mx-node.dim { opacity: 0.24; }
+.mx-rect { fill: var(--w-bg); stroke: var(--w-line); stroke-width: 1.5; }
+.mx-ntitle { font: 650 10.8px -apple-system, system-ui, sans-serif; fill: var(--w-ink); pointer-events: none; }
+.mx-nsub   { font: 450 9px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); pointer-events: none; }
+.mx-badge  { font: 700 8.2px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
 
-.mx-node.is-tgt  .mx-rect { fill: var(--w-tgt-bg);  stroke: var(--w-tgt);  stroke-width: 2.7; }
-.mx-node.is-res  .mx-rect { fill: var(--w-res-bg);  stroke: var(--w-res);  stroke-width: 2.2; }
-.mx-node.is-ar   .mx-rect { fill: var(--w-ar-bg);   stroke: var(--w-ar);   stroke-width: 2.2; }
-.mx-node.is-lp   .mx-rect { fill: var(--w-lp-bg);   stroke: var(--w-lp);   stroke-width: 2.3; }
-.mx-node.is-warn .mx-rect { fill: var(--w-warn-bg); stroke: var(--w-warn); stroke-width: 2.4; }
-.mx-node.is-kda  .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 2.3; }
-.mx-node.is-anc  .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 1.7; stroke-dasharray: 4 3; }
-.mx-node.is-anc-lp .mx-rect { fill: var(--w-lp-bg); stroke: var(--w-lp);   stroke-width: 1.7; stroke-dasharray: 4 3; }
-.mx-node.is-anc-wn .mx-rect { fill: var(--w-warn-bg); stroke: var(--w-warn); stroke-width: 1.7; stroke-dasharray: 4 3; }
+.mx-node.is-tgt .mx-rect { fill: var(--w-tgt-bg); stroke: var(--w-tgt); stroke-width: 2.5; }
+.mx-node.is-res .mx-rect { fill: var(--w-res-bg); stroke: var(--w-res); stroke-width: 2.1; }
+.mx-node.is-ar  .mx-rect { fill: var(--w-ar-bg);  stroke: var(--w-ar);  stroke-width: 2.1; }
+.mx-node.is-lp  .mx-rect { fill: var(--w-lp-bg);  stroke: var(--w-lp);  stroke-width: 2.2; }
+.mx-node.is-kda .mx-rect { fill: var(--w-kda-bg); stroke: var(--w-kda); stroke-width: 2.2; }
+.mx-node.is-anc .mx-rect { fill: var(--w-kda-bg); stroke: var(--w-kda); stroke-width: 1.6; stroke-dasharray: 4 3; }
 </style>
 
 <div class="lfw-widget" id="lfwMxnWidget">
   <div class="lfw-tabs">
-    <button class="lfw-tab" data-arch="huginn">1. Carry-Last (Huginn)</button>
-    <button class="lfw-tab" data-arch="inkling">2. Inkling 2 Mini (AttnRes + Bank)</button>
-    <button class="lfw-tab" data-arch="mesh">3. MeSH (Step-Router + Sum)</button>
-    <button class="lfw-tab" data-arch="infiloop">4. InfiLoop (1-Slot Avg)</button>
-    <button class="lfw-tab active" data-arch="delta">5. Ours: Per-Layer State S</button>
+    <button class="lfw-tab" data-arch="huginn">1. Huginn / Carry-Last</button>
+    <button class="lfw-tab" data-arch="inkling">2. Inkling-2 (AttnRes + 1-Pass Bank)</button>
+    <button class="lfw-tab" data-arch="infiloop">3. InfiLoop (1-Slot EMA)</button>
+    <button class="lfw-tab active" data-arch="delta">4. Ours: Loop Gated-Delta (S_attn + S_mlp)</button>
   </div>
 
   <div class="lfw-subbar" id="lfwLegend"></div>
 
-  <div class="lfw-svgwrap">
-    <svg id="lfwMxnSvg" viewbox="0 0 920 495" role="img" aria-label="Interactive M by N information flow across 5 looped Transformer designs"></svg>
-  </div>
-
-  <div class="lfw-panel">
-    <div class="lfw-ptop">
+  <div class="lfw-board">
+    <div class="lfw-svgwrap">
+      <svg id="lfwMxnSvg" viewbox="0 0 820 470" role="img" aria-label="Interactive M by N token flow across loop passes"></svg>
+    </div>
+    <div class="lfw-panel">
       <span class="lfw-arch-tag" id="lfwBadge"></span>
       <div class="lfw-ptitle" id="lfwTitle"></div>
       <div class="lfw-pmeta" id="lfwMeta"></div>
-    </div>
-    <div class="lfw-pcols">
-      <div>
-        <div class="lfw-kv">
-          <strong class="lfw-kvhdr">Vertical Flow (Inside Pass p)</strong>
-          <div id="lfwVBody"></div>
-        </div>
-        <div class="lfw-kv">
-          <strong class="lfw-kvhdr">Horizontal Flow (Across Passes 0 .. p-1)</strong>
-          <div id="lfwHBody"></div>
-        </div>
+
+      <div class="lfw-kv">
+        <strong id="lfwVLabel">Vertical Axis (Within Pass p)</strong>
+        <div id="lfwVBody"></div>
       </div>
-      <div>
-        <pre class="lfw-pre" id="lfwCode"></pre>
-        <div class="lfw-note" id="lfwNote"></div>
+
+      <div class="lfw-kv">
+        <strong id="lfwHLabel">Horizontal Axis (Across Passes 0..p-1)</strong>
+        <div id="lfwHBody"></div>
       </div>
+
+      <pre class="lfw-pre" id="lfwCode"></pre>
+      <div class="lfw-note" id="lfwNote"></div>
     </div>
   </div>
 </div>
@@ -801,225 +697,205 @@ body.quarto-dark .lfw-widget {
   const svg = document.getElementById("lfwMxnSvg");
   const legendEl = document.getElementById("lfwLegend");
 
-  // Consistent 4 pass columns and 5 rows across ALL 5 architectures!
-  const COLS = [218, 412, 606, 816];
-  const CW = 172, CH = 56;
-  const ROW_Y = { anchor: 52, u0: 138, u1: 222, state: 316, out: 414 };
+  const COLS = [195, 370, 545, 728];
+  const CW = 148, CH = 50;
 
-  function buildArch(mode) {
-    const isInk = (mode === "inkling");
-    const isWarn = (mode === "mesh");
+  function makeSimpleArch(mode) {
+    // Rows: 0=x0 (y=50), 1=Layer0 (y=132), 2=Layer1 (y=206), 3=Rail S (y=298), 4=Out (y=396)
+    const hasRail = (mode === "infiloop" || mode === "delta");
     const nodes = {};
 
     nodes.x0 = {
-      id: "x0", col: 0, row: 0, x: COLS[0] - CW/2, y: ROW_Y.anchor,
-      label: isInk ? "Anchor · Prelude" : "Anchor · Input x0",
-      sub: isInk ? "[B0, B1] 2×[B,T,D]" : "tok_emb [B,T,D]",
-      vIn: [], hRead: null, hChain: [], hDirect: [], useAr: isInk,
-      vTxt: isInk
-        ? "Embedding `B0` + 6-layer Prelude `B1`. Every Core pass resets its vertical shelf back to `[B0, B1]`."
-        : "Original input tokens embedded once (`[B, T, D]`) and added back at the start of every pass.",
-      hTxt: "Shared starting anchor across all passes so the original prompt or board clues never wash out.",
-      code: isInk ? "prelude_shelf = [B0, B1]" : "x0 = tok_emb(tokens)  # [B, T, D]",
-      note: "All 5 designs keep the input anchor clean; they differ in how intermediate work crosses from Pass p-1 to Pass p."
+      id: "x0", col: 0, row: 0, x: COLS[0] - CW/2, y: 50,
+      label: "x0 · Input Anchor", sub: "tok_emb [B, T, D]",
+      vIn: [], hRead: null, hChain: [], hDirect: [],
+      vTxt: "Original input tokens embedded once (`[B, T, D]`). Re-injected at the top of every pass so clues never wash out.",
+      hTxt: mode === "huginn" ? "No separate memory buffer." : (mode === "infiloop" ? "Seeds `(num_0, den_0)`." : "S_attn & S_mlp start at zero `[B, T, dk, D]`."),
+      code: "x0 = tok_emb(tokens)  # [B, T, D]",
+      note: "Input anchoring (Huginn, Geiping et al. 2025) preserves access to the prompt; the architectures differ in how evolving thoughts cross passes."
     };
 
+    const pLabels = ["Pass 0", "Pass 1", "Pass 2", "Pass N-1"];
     const keys = ["p0", "p1", "p2", "pn"];
-    const pNames = ["Pass 0", "Pass 1", "Pass 2", "Pass N-1"];
 
     keys.forEach((pk, cIdx) => {
       const prevK = keys[cIdx - 1];
-      const u0 = "u0" + pk, u1 = "u1" + pk, st = "st" + pk;
+      const l0Id = "l0" + pk;
+      const l1Id = "l1" + pk;
+      const sId  = "s"  + pk;
 
       if (mode === "huginn") {
-        nodes[u0] = {
-          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+        nodes[l0Id] = {
+          id: l0Id, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: 136,
           label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "h = x0" : `reads h_${prevK} + x0`,
-          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: [], hDirect: [],
-          vTxt: "Plain residual layer inside the 2-layer core: `h = norm(h + attn(h) + mlp(h))`.",
-          hTxt: cIdx === 0 ? "First pass starts directly from `x0`." : `Reads only the latest vector \`h\` from ${pNames[cIdx-1]}. Hover Pass 2: **Pass 0 is completely dark (overwritten)!**`,
-          code: cIdx === 0 ? "h = Layer0(x0)" : "h = Layer0(h_prev + x0)",
-          note: "Sudoku-Extreme @ 160 segs: 20.85%. Simple and stable, but forgets intermediate hypotheses from earlier passes."
+          vIn: ["x0"], hRead: cIdx > 0 ? ("l1" + prevK) : null, hChain: [], hDirect: [],
+          vTxt: "Plain residual Transformer layer: `h = norm(h + attn(h) + mlp(h))`.",
+          hTxt: cIdx === 0 ? "First pass — starts from `x0`." : `Directly overwrites state with latest output from ${pLabels[cIdx-1]}. Notice Pass 0 is completely dark at Pass 2!`,
+          code: cIdx === 0 ? "h = Layer0(x0)" : "h = Layer0(h_prev + x0)  # [B, T, D]",
+          note: cIdx >= 2 ? "Carry-last keeps only `[1, B, T, D]`: if Pass 1 makes a bad edit, Pass 0's clean state is gone." : "Simple rolling hidden state `[B, T, D]`."
         };
-        nodes[u1] = {
-          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
-          label: `Layer 1 (${pk})`, sub: "outputs h [B,T,D]",
-          vIn: [u0], hRead: null, hChain: [], hDirect: [],
-          vTxt: "Receives `h` from Layer 0 via standard vertical residual.",
-          hTxt: "Its output overwrites `h_prev` for the next pass.",
+        nodes[l1Id] = {
+          id: l1Id, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: 218,
+          label: `Layer 1 (${pk})`, sub: "outputs h [B, T, D]",
+          vIn: [l0Id], hRead: null, hChain: [], hDirect: [],
+          vTxt: "Receives `h` from Layer 0 via standard residual.",
+          hTxt: "Its output `h` becomes the sole state carried into the next pass.",
           code: "h = Layer1(h)  # [B, T, D]",
-          note: "By Pass 160, this single `[B, T, D]` vector has been overwritten 160 times in place."
-        };
-        nodes[st] = {
-          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
-          label: `h_${cIdx} (Carry-Last)`, sub: "1 × [B,T,D] (overwrites!)",
-          vIn: [], hRead: null, hChain: [], hDirect: [u1],
-          vTxt: `Holds only ${pNames[cIdx]}'s final vector.`,
-          hTxt: "Notice there is NO arrow `h_0 -> h_1`: each pass completely replaces the previous vector.",
-          code: "h_state = h  # replaces old state",
-          note: "Zero extra parameters, 1× state memory, 1-step memory horizon."
-        };
-      } else if (mode === "inkling") {
-        nodes[u0] = {
-          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0, useAr: true,
-          label: `Layer 0 / B2 (${pk})`, sub: cIdx === 0 ? "AttnRes shelf" : `AttnRes + gate(bank_${cIdx-1})`,
-          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null,
-          hChain: cIdx > 0 ? [{from: "u0"+prevK, to: "st"+prevK}, {from: "u1"+prevK, to: "st"+prevK}] : [],
-          hDirect: [],
-          vTxt: "**Vertical Attention Residuals:** normalizes `[Prelude, partial_0]` and mixes them with a learned softmax query (fixes Curse of Depth).",
-          hTxt: cIdx === 0 ? "Pass 0 has no `bank` yet." : `Reads \`bank_${cIdx-1}\` through separate gated controllers for \`Q, K, V, MoE\`. Look at Pass 0 when hovering Pass 2: **Pass 0 is dark (overwritten)!**`,
-          code: cIdx === 0 ? "x_in = attn_res([B0, B1, part], q)" : "dest = attn_res([B0, B1, part], q)\nmsg  = attn_res(bank_prev, loop_q)\nx_in = (1 - forget)*dest + gain*msg",
-          note: "Inkling 2 Mini groups 12 core layers into 2 buckets (L6..11, L12..17) — shown here as 2 core units on the same 2-row grid."
-        };
-        nodes[u1] = {
-          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1, useAr: true,
-          label: `Layer 1 / B3 (${pk})`, sub: cIdx === 0 ? "AttnRes [B0..B2]" : `AttnRes + gate(bank_${cIdx-1})`,
-          vIn: ["x0", u0], hRead: cIdx > 0 ? ("st" + prevK) : null,
-          hChain: cIdx > 0 ? [{from: "u0"+prevK, to: "st"+prevK}, {from: "u1"+prevK, to: "st"+prevK}] : [],
-          hDirect: [],
-          vTxt: "**Vertical Attention Residuals** over `[Prelude, Unit 0, partial_1]`.",
-          hTxt: `At the end of ${pNames[cIdx]}, saves \`[Unit0, Unit1]\` as \`bank_${cIdx}\`, **replacing** the old bank.`,
-          code: "bank = [unit0_out, unit1_out]  # overwrites!",
-          note: "Great separation of Attention vs. MoE gates, but `bank` only remembers 1 pass back (`p - 1`)."
-        };
-        nodes[st] = {
-          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
-          label: `bank_${cIdx} [U0, U1]`, sub: "2 × [B,T,D] (1 pass back)",
-          vIn: [], hRead: null, hChain: [], hDirect: [u0, u1],
-          vTxt: `Stores ${pNames[cIdx]}'s two core bucket vectors.`,
-          hTxt: "No horizontal arrow `bank_0 -> bank_1`! Earlier passes are not accumulated into a persistent state.",
-          code: "bank = [B2_p, B3_p]  # 2 × [B, T, D]",
-          note: "Designed for fixed `N = 3` passes; replacing this 1-pass `bank` with persistent state `S` unlocks arbitrary depth `N`."
-        };
-      } else if (mode === "mesh") {
-        const chain = [];
-        if (cIdx === 1) chain.push({from: "u1p0", to: "stp0"});
-        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
-        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
-
-        nodes[u0] = {
-          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
-          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "h = x0" : (cIdx === 3 ? "W_read[11] CLAMPED!" : `reads M via W_read[${cIdx}]`),
-          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: [],
-          vTxt: "Plain vertical residual layer (`[B, T, D]`).",
-          hTxt: cIdx === 0 ? "First pass." : (cIdx === 3
-            ? "**Extrapolation bug:** `W_read[p]` was only trained up to `N_train = 12`! At `p = 159`, it has to clamp `r = 11`."
-            : `Reads K-slot highway \`M\` using step-specific weight \`W_read[${cIdx}]\`!`),
-          code: "r   = min(p, N_train - 1)  # untrained past N_train!\nout = einsum('btk,btkd->btd', softmax(h @ W_read[r].T), M)",
-          note: "Sudoku-Extreme @ 160 segs: **16.31%** (worst of all arms; square accuracy drops −4.85% past segment 12)."
-        };
-        nodes[u1] = {
-          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
-          label: `Layer 1 (${pk})`, sub: cIdx === 3 ? "M += W_write[11]*h" : `M += W_write[${cIdx}]*h`,
-          vIn: [u0], hRead: null, hChain: [], hDirect: [],
-          vTxt: "Plain vertical residual from Layer 0.",
-          hTxt: "**Purely additive write:** adds `ww * h` onto `M` without subtracting old errors or decaying old norms.",
-          code: "ww = softmax(rms_norm(h) @ W_write[r].T)\nM  = M + ww.unsqueeze(-1) * h.unsqueeze(-2)",
-          note: "Over 160 segments, `M` drifts 10.2× in L2 norm (`0.59 -> 6.04`) because nothing ever erases old values."
-        };
-        nodes[st] = {
-          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true, isWarnNode: cIdx === 3,
-          label: cIdx === 3 ? `M_159 (DRIFTS 10×)` : `M_${cIdx} (Sum Highway)`, sub: "K × [B,T,D] (add-only)",
-          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
-          hDirect: cIdx === 0 ? [u1] : ["st" + prevK, u1],
-          vTxt: `Adds ${pNames[cIdx]}'s combined output into K slots.`,
-          hTxt: "Same `[K, D]` shape as our `S`, **but** step-indexed `W[p]`, add-only (`+ w*h`), 1 shared buffer, updated only at pass end.",
-          code: "M = M + ww * h  # no (v - k@S) subtraction!",
-          note: "Compare Tab 3 (MeSH: 16.31%) vs Tab 5 (Ours: 42.63%) to see why shared weights + `(v - k@S)` + per-layer `S_attn, S_mlp` matter."
+          note: "At Pass 160, `h` has been overwritten 160 times in place."
         };
       } else if (mode === "infiloop") {
         const chain = [];
-        if (cIdx === 1) chain.push({from: "u1p0", to: "stp0"});
-        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
-        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+        if (cIdx === 2) { chain.push({from: "l1p0", to: "sp0"}, {from: "sp0", to: "sp1"}, {from: "l1p1", to: "sp1"}); }
+        if (cIdx === 3) { chain.push({from: "sp0", to: "sp1"}, {from: "sp1", to: "sp2"}); }
+        if (cIdx === 1) { chain.push({from: "l1p0", to: "sp0"}); }
 
-        nodes[u0] = {
-          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
-          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "h = x0" : "reads num/den + x0",
-          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: [],
-          vTxt: "Plain vertical residual layer (`[B, T, D]`).",
-          hTxt: cIdx === 0 ? "First pass." : "Reads 1 running-average vector `num / den` (`[1, B, T, D]`) across passes `0 .. p-1`.",
-          code: "h_in = (num / den) + x0\nh    = Layer0(h_in)",
-          note: "Sudoku-Extreme @ 160 segs: **21.04%**, `Lost@160 = 3.4%–7.7%` (square accuracy drops `74.3% -> 65.2%`)."
+        nodes[l0Id] = {
+          id: l0Id, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: 126,
+          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "h = x0" : `h = num/den + x0`,
+          vIn: ["x0"], hRead: cIdx > 0 ? ("s" + prevK) : null, hChain: chain, hDirect: [],
+          vTxt: "Plain vertical residual block (`[B, T, D]`).",
+          hTxt: cIdx === 0 ? "First pass." : "Reads single smoothed vector `h = num / den` (`[1, B, T, D]`) summarizing passes `0..p-1`.",
+          code: "h_in = (num / den) + x0\nh = Layer0(h_in)",
+          note: cIdx >= 2 ? "All past passes are averaged into 1 vector `[1, B, T, D]`. Because write weight `w(z)` never checks `num/den`, noisy late passes still bleed in (`Lost@160 = 7.7%`)." : "O(1) streaming average across passes."
         };
-        nodes[u1] = {
-          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
-          label: `Layer 1 (${pk})`, sub: "num = b*num + w(z)*z",
-          vIn: [u0], hRead: null, hChain: [], hDirect: [],
+        nodes[l1Id] = {
+          id: l1Id, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: 200,
+          label: `Layer 1 (${pk})`, sub: "z -> num += w(z)*z",
+          vIn: [l0Id], hRead: null, hChain: [], hDirect: [],
           vTxt: "Plain vertical residual from Layer 0.",
-          hTxt: "Scores new output `z` alone (`w = exp(z @ w_s)`) without checking if `num/den` already solved this square.",
-          code: "w   = exp(rms_norm(z) @ w_s.T)\nnum = beta * num + w * z",
-          note: "Collapses Attention and MLP updates into 1 vector, and keeps nudging already-solved squares on late passes."
+          hTxt: "Scores candidate `z` alone (`w = exp(z @ w_s)`) and adds `w * z` into `(num, den)`.",
+          code: "z   = Layer1(h)\nnum = beta * num + w(z) * z",
+          note: "Equivalent to 1-slot scalar delta `h + gamma * (z - h)`, but `gamma` is blind to whether `h` was already solved."
         };
-        nodes[st] = {
-          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
-          label: `EMA_${cIdx} (num/den)`, sub: "1 × [B,T,D] (running avg)",
-          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
-          hDirect: cIdx === 0 ? [u1] : ["st" + prevK, u1],
-          vTxt: `Averages ${pNames[cIdx]}'s output into 1 vector per token.`,
-          hTxt: "Constant `12 MB` memory out to Pass 160, shared weights across all passes, but only 1 vector slot.",
+        nodes[sId] = {
+          id: sId, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: 294, isRail: true, railKind: "lp",
+          label: `EMA_${cIdx} (num/den)`, sub: "[1, B, T, D]",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "sp0", to: "sp1"}] : [],
+          hDirect: cIdx === 0 ? [l1Id] : ["s" + prevK, l1Id],
+          vTxt: `Folds ${l1Id} into the running scalar EMA.`,
+          hTxt: "1 slot per token (`9.1 MB` flat at `B=32`). Cannot hold competing branches separately.",
           code: "num = beta * num + w * z\nden = beta * den + w",
-          note: "Fixes MeSH's norm blowup via `/ den`, but still suffers latent overthinking (`-9.1%` cell drop by Pass 160)."
+          note: "Fast (`153 ms/step`), constant RAM, but loses 7.7% of solved Sudoku boards by Pass 160."
         };
       } else {
-        // OURS: PER-LAYER STATE S (S_attn + S_mlp)
+        // OURS: LOOP GATED-DELTA (S_attn + S_mlp, per-sublayer write-then-read!)
         const chain = [];
-        if (cIdx === 1) chain.push({from: "u0p0", to: "stp0"}, {from: "u1p0", to: "stp0"});
-        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
-        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+        if (cIdx === 1) { chain.push({from: "l0p0", to: "sp0"}, {from: "l1p0", to: "sp0"}); }
+        if (cIdx === 2) { chain.push({from: "l1p0", to: "sp0"}, {from: "sp0", to: "sp1"}, {from: "l1p1", to: "sp1"}); }
+        if (cIdx === 3) { chain.push({from: "sp0", to: "sp1"}, {from: "sp1", to: "sp2"}); }
 
-        nodes[u0] = {
-          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
-          label: `Layer 0 (${pk})`, sub: "writes + reads S_attn, S_mlp",
-          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: [],
-          vTxt: "Plain vertical residual `x = norm(x + u_attn)`, `x = norm(x + u_mlp)`.",
-          hTxt: "Attention updates `S_attn` (`v - k@S`) and reads `q@S_attn`; MLP does the same on `S_mlp` right inside Layer 0!",
-          code: "u_a, S_attn = delta_step(a_out, S_attn)\nx = rms_norm(x + u_a)",
-          note: "Sudoku-Extreme @ 160 segs: **42.63%** (`2.03×` InfiLoop, `2.61×` MeSH) with **`Lost@160 = 0.00%`**!"
+        nodes[l0Id] = {
+          id: l0Id, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: 126,
+          label: `Layer 0 (${pk})`, sub: "write+read S_attn, S_mlp",
+          vIn: ["x0"], hRead: cIdx > 0 ? ("s" + prevK) : null, hChain: chain, hDirect: [],
+          vTxt: "Plain vertical residual `x = norm(x + u_attn)`, `x = norm(x + u_mlp)` — zero vertical shelves or 6-layer buckets.",
+          hTxt: "Sublayer `a_out` Delta-writes into `S_attn` (`v - k@S`) then reads `q@S_attn`; `m_out` does the same on `S_mlp`!",
+          code: "o_a, S_attn = gated_delta(a_out, S_attn)\nx = rms_norm(x + blend(a_out, o_a))",
+          note: cIdx >= 2 ? "Pass 0's unrefuted deductions survive in orthogonal rows of `S` (`[dk, D]`), while contradicted guesses were overwritten by `v - k@S`!" : "Active even on Pass 0: Layer 1 immediately sees Layer 0's write inside S."
         };
-        nodes[u1] = {
-          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
-          label: `Layer 1 (${pk})`, sub: "reads live S from Layer 0",
-          vIn: [u0], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: [], hDirect: [],
-          vTxt: "Receives `x` from Layer 0, **plus** `S_attn, S_mlp` already updated by Layer 0 in this same pass.",
-          hTxt: "Writes `err = v - k @ S`. When a token is already solved (`v == k @ S`), `err = 0` so `S` stays untouched.",
-          code: "err = v - einsum('btk,btkd->btd', k, S)\nS  += beta * einsum('btk,btd->btkd', k, err)",
-          note: "Moving updates from end-of-pass (`A2: 25.73%`) into every layer (`A3: 42.63%`) adds +16.9 points with 0 extra params."
+        nodes[l1Id] = {
+          id: l1Id, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: 200,
+          label: `Layer 1 (${pk})`, sub: "pred-aware beta!",
+          vIn: [l0Id], hRead: cIdx > 0 ? ("s" + prevK) : null, hChain: [], hDirect: [],
+          vTxt: "Receives `x` from Layer 0, plus live `S_attn, S_mlp` already updated by Layer 0!",
+          hTxt: "`beta = sigmoid(v @ w_b - pred @ w_p)` locks solved tokens (`beta -> 0`) when late passes emit noisier edits.",
+          code: "beta = sigmoid(vn@w_b - pn@w_p + b0)\nS += beta * outer(k, v - k @ S)",
+          note: "Separating `S_attn` (where to look) from `S_mlp` (what digit to eliminate) prevents MLP writes from clobbering Attention hints."
         };
-        nodes[st] = {
-          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
-          label: `S_${cIdx} (S_attn, S_mlp)`, sub: "2 × [dk, D] fp32 (delta)",
-          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
-          hDirect: cIdx === 0 ? [u0, u1] : ["st" + prevK, u0, u1],
-          vTxt: `Updated at both Layer 0 and Layer 1 of ${pNames[cIdx]} in float32.`,
-          hTxt: "Shared weights across any `N`, separate Attention/MLP matrices, constant memory (`0` bytes kept after AR token emits).",
+        nodes[sId] = {
+          id: sId, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: 294, isRail: true, railKind: "kda",
+          label: `S_${cIdx} (S_attn, S_mlp)`, sub: "2 × [B, T, dk, D]",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "sp0", to: "sp1"}] : [],
+          hDirect: cIdx === 0 ? [l0Id, l1Id] : ["s" + prevK, l0Id, l1Id],
+          vTxt: `Updated at every sublayer in ${pLabels[cIdx]} via rank-1 outer-product Delta.`,
+          hTxt: "Strict `fp32` state, constant `O(dk)` memory from Pass 0 to Pass 160 (`0 bytes` added to AR KV cache once token emits!).",
           code: "pred = einsum('btk,btkd->btd', k, S)\nS = a*S + b*einsum('btk,btd->btkd', k, v-pred)",
-          note: "Already hits 33.64% at Pass/Seg 4 (116 GFLOPs) — beating InfiLoop at Seg 160 (4,566 GFLOPs) with 39× less compute."
+          note: "Shared `W_q, W_k, W_a, w_b` work identically at Pass 12 (train) and Pass 160 (13.3× test depth)."
         };
       }
     });
 
     nodes.out = {
-      id: "out", col: 3, row: 4, x: COLS[3] - CW/2, y: ROW_Y.out, useAr: isInk,
-      label: isInk ? "Coda · Output Head" : "Readout · Output Head",
-      sub: isInk ? "L18..23 + lm_head" : "lm_head [B,T,V]",
-      vIn: isInk ? ["x0", "u0pn", "u1pn"] : [],
-      hRead: isInk ? null : "stpn", hChain: [], hDirect: [],
-      vTxt: isInk ? "Runs 6-layer Coda once over `[Prelude, Unit0_last, Unit1_last, Coda]` via Attention Residuals." : "Projects final hidden state `[B, T, D]` to digit / token logits.",
-      hTxt: "Reads final evolved state after `N` passes (`12` in training, up to `160` at test time).",
+      id: "out", col: 3, row: 4, x: COLS[3] - CW/2, y: hasRail ? 392 : 316,
+      label: "Out · Readout", sub: "lm_head [B, T, V]",
+      vIn: hasRail ? [] : ["l1pn"],
+      hRead: hasRail ? "spn" : null, hChain: [], hDirect: [],
+      vTxt: "Projects final `[B, T, D]` hidden state to token / board digit logits.",
+      hTxt: "In AR generation, `S` is discarded right after this token emits!",
       code: "logits = lm_head(h_final)",
-      note: "Spend few passes (`~100 GFLOPs`) on easy inputs, or many passes (`~4,600 GFLOPs`) on hard inputs with the same weights."
+      note: "Can run 12 passes on easy inputs or 160 passes on hard inputs with the exact same weights."
     };
 
-    return { isInk, isWarn, nodes, defaultNode: "u0p2" };
+    return { hasRail, isInkling: false, nodes, defaultNode: "l0p2" };
+  }
+
+  function makeInklingArch() {
+    // Rows: 0=B0/B1 Prelude (y=50), 1=B2 Core L6..11 (y=146), 2=B3 Core L12..17 (y=224), 3=Bank (y=312), 4=Coda+Out (y=396)
+    const nodes = {
+      pre: {
+        id: "pre", col: 0, row: 0, x: COLS[0] - CW/2, y: 50,
+        label: "B0, B1 · Prelude", sub: "2 × [B, T, D] shelf",
+        vIn: [], hRead: null, hChain: [], hDirect: [], isArSrc: true,
+        vTxt: "Token embedding `B0` + 6-layer Prelude bucket `B1`. Saved as the clean anchor shelf `[B0, B1]` to restart every loop pass.",
+        hTxt: "Runs once outside the loop (`bank = None`).",
+        code: "prelude_shelf = [B0, B1]  # 2 × [B,T,D]",
+        note: "Every Core pass resets its vertical shelf back to `[B0, B1]` so Layer 6 never sees an out-of-distribution depth stack."
+      }
+    };
+    const keys = ["p0", "p1", "p2", "pn"];
+    const pNames = ["Pass 0", "Pass 1", "Pass 2", "Pass N-1"];
+    keys.forEach((pk, cIdx) => {
+      const prevK = keys[cIdx - 1];
+      const b2 = "b2" + pk, b3 = "b3" + pk, bk = "bk" + pk;
+      nodes[b2] = {
+        id: b2, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: 142,
+        label: `B2_${pk} (L6..11)`, sub: cIdx === 0 ? "shelf only" : `shelf + knob(bank_${cIdx-1})`,
+        vIn: ["pre"], hRead: cIdx > 0 ? ("bk" + prevK) : null,
+        hChain: cIdx > 0 ? [{from: "b2"+prevK, to: "bk"+prevK}, {from: "b3"+prevK, to: "bk"+prevK}] : [],
+        hDirect: [], useArColor: true,
+        vTxt: "Vertical Attention Residuals (`depth_attn`) over `[B0, B1, partial_B2]`.",
+        hTxt: cIdx === 0 ? "OFF on Pass 0 (`bank = None`)." : `Modulates Attn & MoE from 1-pass bank \`[B2_${prevK}, B3_${prevK}]\`. Look at Pass 0 when hovering Pass 2: **Pass 0 is completely dark (discarded)!**`,
+        code: cIdx === 0 ? "dest = depth_attn([B0, B1, part], q)" : "dest = depth_attn([B0, B1, part], q)\nmsg  = depth_attn(bank_prev, loop_q)\nx_in = knob(dest, msg)",
+        note: cIdx >= 2 ? "KEY LIMITATION: Inkling-2 overwrites `bank` every pass (`[2, B, T, D]`). Pass 0 only survives indirectly through Pass 1!" : "Early Core layers in Pass 1 read late Core deductions (`B3_p0`) via `knob()`."
+      };
+      nodes[b3] = {
+        id: b3, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: 218,
+        label: `B3_${pk} (L12..17)`, sub: cIdx === 0 ? "shelf [B0,B1,B2]" : `shelf + knob(bank_${cIdx-1})`,
+        vIn: ["pre", b2], hRead: cIdx > 0 ? ("bk" + prevK) : null,
+        hChain: cIdx > 0 ? [{from: "b2"+prevK, to: "bk"+prevK}, {from: "b3"+prevK, to: "bk"+prevK}] : [],
+        hDirect: [], useArColor: true,
+        vTxt: "Vertical `depth_attn` over `[B0, B1, B2_p, partial_B3]` (4 buckets).",
+        hTxt: cIdx === 0 ? "Seals `[B2_p0, B3_p0]` as `bank_0` at Layer 17." : `Reads \`bank_${cIdx-1}\`, then **overwrites** bank with \`[B2_${pk}, B3_${pk}]\`.`,
+        code: "bank_next = [B2_p, B3_p]  # overwrites old bank!",
+        note: "Modulates Attention and MoE separately (good!), but has only a 1-pass Markov horizon across loops."
+      };
+      nodes[bk] = {
+        id: bk, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: 308, isRail: true, railKind: "lp",
+        label: `bank_${cIdx} [B2, B3]`, sub: "2 × [B, T, D] (1 pass!)",
+        vIn: [], hRead: null, hChain: [], hDirect: [b2, b3],
+        vTxt: `Stores ONLY ${pNames[cIdx]}'s two finished Core buckets.`,
+        hTxt: "Notice there is NO horizontal arrow from `bank_0 -> bank_1`! Old banks are dropped, not folded into fast weights.",
+        code: "bank = [blocks[-2], blocks[-1]]  # [2, B, T, D]",
+        note: "Replacing this 1-pass `bank` with `S_attn, S_mlp` (`Gated-Delta`) is the exact bridge from Inkling-2 to our proposal."
+      };
+    });
+    nodes.out = {
+      id: "out", col: 3, row: 4, x: COLS[3] - CW/2, y: 392,
+      label: "B4 · Coda -> Out", sub: "L18..23 + LM Head",
+      vIn: ["pre", "b2pn", "b3pn"], hRead: null, hChain: [], hDirect: [], useArColor: true,
+      vTxt: "Coda runs once over final `[B0, B1, B2_last, B3_last, B4]`.",
+      hTxt: "Outside the loop (`knob` off).",
+      code: "h = depth_attn([B0,B1,B2,B3,B4], out_q)",
+      note: "Coda only sees the very last pass's `[B2, B3]` alongside Prelude `[B0, B1]`."
+    };
+    return { hasRail: true, isInkling: true, nodes, defaultNode: "b2p2" };
   }
 
   const ARCHS = {
-    huginn:   { badge: "1 · CARRY-LAST (HUGINN)",         build: () => buildArch("huginn") },
-    inkling:  { badge: "2 · INKLING 2 MINI (ATTNRES+BANK)", build: () => buildArch("inkling") },
-    mesh:     { badge: "3 · MESH (STEP-ROUTER + SUM)",    build: () => buildArch("mesh") },
-    infiloop: { badge: "4 · INFILOOP (1-SLOT AVG)",       build: () => buildArch("infiloop") },
-    delta:    { badge: "5 · OURS: PER-LAYER STATE S",     build: () => buildArch("delta") }
+    huginn:   { badge: "HUGINN / CARRY-LAST",   build: () => makeSimpleArch("huginn") },
+    inkling:  { badge: "INKLING-2 (1-PASS BANK)", build: makeInklingArch },
+    infiloop: { badge: "INFILOOP (1-SLOT EMA)",  build: () => makeSimpleArch("infiloop") },
+    delta:    { badge: "OURS: LOOP GATED-DELTA", build: () => makeSimpleArch("delta") }
   };
 
   let curArchKey = "delta";
@@ -1035,12 +911,13 @@ body.quarto-dark .lfw-widget {
   }
 
   function renderLegend() {
-    const vColor = curModel.isInk ? "var(--w-ar)" : "var(--w-res)";
-    const vText  = curModel.isInk ? "Vertical AttnRes (within pass)" : "Vertical Residual (within pass)";
-    const hColor = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
-    const hText  = curArchKey === "delta" ? "State S Delta (v - k@S)" : (curArchKey === "mesh" ? "MeSH Additive Highway (+ w*h)" : "Cross-Pass State");
+    const isInk = curModel.isInkling;
+    const vColor = isInk ? "var(--w-ar)" : "var(--w-res)";
+    const vText  = isInk ? "Vertical AttnRes Shelf" : "Plain Vertical Residual";
+    const hColor = curArchKey === "delta" ? "var(--w-kda)" : "var(--w-lp)";
+    const hText  = curArchKey === "delta" ? "Fast-Weight Delta (v - k@S)" : "Cross-Pass State / Bank";
     legendEl.innerHTML =
-      `<span class="lfw-sw"><i class="lfw-box" style="background:var(--w-tgt-bg);border:2px solid var(--w-tgt)"></i>Selected Block</span>` +
+      `<span class="lfw-sw"><i class="lfw-box" style="background:var(--w-tgt-bg);border:2px solid var(--w-tgt)"></i>Hovered Block</span>` +
       `<span class="lfw-sw"><i class="lfw-box" style="background:${vColor}"></i>${vText}</span>` +
       `<span class="lfw-sw"><i class="lfw-box" style="background:${hColor}"></i>${hText}</span>` +
       `<span class="lfw-hint">${pinnedId ? "Pinned (click block to unpin)" : "Hover any block · Click to pin"}</span>`;
@@ -1048,78 +925,84 @@ body.quarto-dark .lfw-widget {
 
   function arrowPath(src, tgt, kind) {
     const sx = src.x, sy = src.y, tx = tgt.x, ty = tgt.y;
+    let d = "";
     if (kind === "hRead") {
-      if (src.col === tgt.col) return `M ${sx + CW/2} ${sy + CH} L ${tx + CW/2} ${ty - 4}`;
-      const x1 = sx + CW - 10, y1 = sy;
-      const x2 = tx - 4, y2 = ty + CH/2;
-      return `M ${x1} ${y1} C ${x1 + 26} ${y1 - 46}, ${x2 - 32} ${y2}, ${x2} ${y2}`;
+      if (src.col === tgt.col) {
+        d = `M ${sx + CW/2} ${sy + CH} L ${tx + CW/2} ${ty - 4}`;
+      } else {
+        const x1 = sx + CW - 10, y1 = sy;
+        const x2 = tx - 4, y2 = ty + CH/2;
+        d = `M ${x1} ${y1} C ${x1 + 24} ${y1 - 45}, ${x2 - 30} ${y2}, ${x2} ${y2}`;
+      }
+    } else if (kind === "hWrite" || kind === "hAnc") {
+      if (src.isRail && tgt.isRail) {
+        d = `M ${sx + CW} ${sy + CH/2} L ${tx - 4} ${ty + CH/2}`;
+      } else if (tgt.row - src.row === 1) {
+        d = `M ${sx + CW*0.56} ${sy + CH} L ${tx + CW*0.56} ${ty - 4}`;
+      } else {
+        const xe = sx + CW;
+        d = `M ${xe} ${sy + CH*0.65} C ${xe + 15} ${sy + CH*0.65}, ${xe + 15} ${ty + CH*0.35}, ${tx + CW + 3} ${ty + CH*0.35}`;
+      }
+    } else {
+      // Vertical
+      if (src.col === tgt.col) {
+        if (tgt.row - src.row === 1) {
+          d = `M ${sx + CW*0.44} ${sy + CH} L ${tx + CW*0.44} ${ty - 4}`;
+        } else {
+          const xe = sx;
+          d = `M ${xe} ${sy + CH/2} C ${xe - 18} ${sy + CH/2}, ${xe - 18} ${ty + CH/2}, ${tx - 3} ${ty + CH/2}`;
+        }
+      } else {
+        const x1 = sx + CW, y1 = sy + CH/2, x2 = tx + CW*0.45, y2 = ty - 4;
+        d = `M ${x1} ${y1} C ${x2} ${y1}, ${x2} ${(y1+y2)/2}, ${x2} ${y2}`;
+      }
     }
-    if (kind === "hWrite" || kind === "hAnc") {
-      if (src.isRail && tgt.isRail) return `M ${sx + CW} ${sy + CH/2} L ${tx - 4} ${ty + CH/2}`;
-      if (tgt.row - src.row === 1) return `M ${sx + CW*0.56} ${sy + CH} L ${tx + CW*0.56} ${ty - 4}`;
-      const xe = sx + CW;
-      return `M ${xe} ${sy + CH*0.65} C ${xe + 16} ${sy + CH*0.65}, ${xe + 16} ${ty + CH*0.35}, ${tx + CW + 3} ${ty + CH*0.35}`;
-    }
-    if (src.col === tgt.col) {
-      if (tgt.row - src.row === 1) return `M ${sx + CW*0.44} ${sy + CH} L ${tx + CW*0.44} ${ty - 4}`;
-      const xe = sx;
-      return `M ${xe} ${sy + CH/2} C ${xe - 18} ${sy + CH/2}, ${xe - 18} ${ty + CH/2}, ${tx - 3} ${ty + CH/2}`;
-    }
-    const x1 = sx + CW, y1 = sy + CH/2, x2 = tx + CW*0.45, y2 = ty - 4;
-    return `M ${x1} ${y1} C ${x2} ${y1}, ${x2} ${(y1+y2)/2}, ${x2} ${y2}`;
+    return d;
   }
 
   function renderSvg() {
     svg.innerHTML = "";
     const defs = el("defs");
-    [["m-res","var(--w-res)"],["m-ar","var(--w-ar)"],["m-lp","var(--w-lp)"],["m-warn","var(--w-warn)"],["m-kda","var(--w-kda)"]].forEach(([id, col]) => {
-      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+    [["m-res","var(--w-res)"],["m-ar","var(--w-ar)"],["m-lp","var(--w-lp)"],["m-kda","var(--w-kda)"]].forEach(([id, col]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "5.8", markerHeight: "5.8", orient: "auto" });
       m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${col}` }));
       defs.appendChild(m);
     });
     svg.appendChild(defs);
 
     // Column headers
-    [["Pass 0","p = 0 (Initial)"],["Pass 1","p = 1"],["Pass 2","p = 2"],["Pass N-1","e.g. p = 159 (Test)"]].forEach(([h, s], i) => {
-      svg.appendChild(el("text", { class: "mx-chdr", x: COLS[i], y: 22, "text-anchor": "middle" }, h));
-      svg.appendChild(el("text", { class: "mx-csub", x: COLS[i], y: 37, "text-anchor": "middle" }, s));
+    [["Pass 0","p = 0 (Draft)"],["Pass 1","p = 1"],["Pass 2","p = 2"],["Pass N-1","e.g. p = 159"]].forEach(([h, s], i) => {
+      svg.appendChild(el("text", { class: "mx-chdr", x: COLS[i], y: 20, "text-anchor": "middle" }, h));
+      svg.appendChild(el("text", { class: "mx-csub", x: COLS[i], y: 34, "text-anchor": "middle" }, s));
     });
 
-    // Consistent 5 Row Labels across ALL 5 tabs!
-    const isInk = curModel.isInk;
-    const stateSub = {
-      huginn: "[1, D] overwrite",
-      inkling: "2×[D] 1-pass bank",
-      mesh: "K×[D] add + W[p]",
-      infiloop: "[1, D] running avg",
-      delta: "2×[dk, D] delta"
-    }[curArchKey];
-    const rLabels = [
-      [ROW_Y.anchor + 24, "Input Anchor", isInk ? "Prelude [B0,B1]" : "Clues x0 [B,T,D]"],
-      [ROW_Y.u0 + 24,     "Core Layer 0", isInk ? "Block B2 (L6..11)" : "Attn + MLP"],
-      [ROW_Y.u1 + 24,     "Core Layer 1", isInk ? "Block B3 (L12..17)" : "Attn + MLP"],
-      [ROW_Y.state + 24,  "Loop State",   stateSub],
-      [ROW_Y.out + 24,    "Readout",      isInk ? "Coda + Head" : "Output Head"]
-    ];
+    // Row labels
+    const rLabels = curModel.isInkling
+      ? [[72,"Prelude","B0, B1"], [164,"Core B2","L6..11"], [240,"Core B3","L12..17"], [330,"Loop Bank","[2,B,T,D]"], [414,"Coda/Out","L18..23"]]
+      : (curModel.hasRail
+          ? [[72,"Anchor x0","[B,T,D]"], [148,"Layer 0","Attn+MLP"], [222,"Layer 1","Attn+MLP"], [316,"Loop State", curArchKey==="delta"?"2×[dk,D]":"[1,D]"], [414,"Readout","lm_head"]]
+          : [[72,"Anchor x0","[B,T,D]"], [158,"Layer 0","Attn+MLP"], [240,"Layer 1","Attn+MLP"], [338,"Readout","lm_head"]]);
     rLabels.forEach(([y, t1, t2]) => {
       svg.appendChild(el("text", { class: "mx-rhdr", x: 10, y }, t1));
-      svg.appendChild(el("text", { class: "mx-rsub", x: 10, y: y + 15 }, t2));
+      svg.appendChild(el("text", { class: "mx-rsub", x: 10, y: y + 14 }, t2));
     });
 
-    // State Rail Band across Row 3
-    const rCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
-    const rBg  = curArchKey === "delta" ? "var(--w-kda-bg)" : (curArchKey === "mesh" ? "var(--w-warn-bg)" : "var(--w-lp-bg)");
-    svg.appendChild(el("rect", { x: 122, y: ROW_Y.state - 10, width: 788, height: CH + 20, rx: 10, style: `fill:${rBg};stroke:${rCol};stroke-width:1.2;stroke-dasharray:5 4;opacity:0.55` }));
+    // Rail band if applicable
+    if (curModel.hasRail) {
+      const ry = curModel.isInkling ? 298 : 284;
+      const rCol = curArchKey === "delta" ? "var(--w-kda)" : "var(--w-lp)";
+      const rBg  = curArchKey === "delta" ? "var(--w-kda-bg)" : "var(--w-lp-bg)";
+      svg.appendChild(el("rect", { x: 112, y: ry, width: 698, height: 70, rx: 9, style: `fill:${rBg};stroke:${rCol};stroke-width:1.1;stroke-dasharray:5 4;opacity:0.55` }));
+    }
 
-    // Ellipsis between Pass 2 and Pass N-1
-    [ROW_Y.u0, ROW_Y.u1, ROW_Y.state].forEach(ry => {
-      svg.appendChild(el("text", { class: "mx-chdr", x: 711, y: ry + 32, "text-anchor": "middle", style: "fill:var(--w-muted)" }, "⋯"));
-    });
+    // Ellipsis between col 2 and col 3
+    svg.appendChild(el("text", { class: "mx-chdr", x: 636, y: 168, "text-anchor": "middle", style: "fill:var(--w-muted)" }, "⋯"));
+    svg.appendChild(el("text", { class: "mx-chdr", x: 636, y: 236, "text-anchor": "middle", style: "fill:var(--w-muted)" }, "⋯"));
 
     // Ghost anchor boxes on cols 1..3
     [1, 2, 3].forEach(i => {
-      svg.appendChild(el("rect", { class: "mx-ghost", x: COLS[i] - CW/2, y: ROW_Y.anchor, width: CW, height: CH, rx: 8 }));
-      svg.appendChild(el("text", { class: "mx-gtxt", x: COLS[i], y: ROW_Y.anchor + 32, "text-anchor": "middle" }, isInk ? "resets to [B0,B1]" : "+ x0 anchor"));
+      svg.appendChild(el("rect", { class: "mx-ghost", x: COLS[i] - CW/2, y: 50, width: CW, height: CH, rx: 7 }));
+      svg.appendChild(el("text", { class: "mx-gtxt", x: COLS[i], y: 79, "text-anchor": "middle" }, curModel.isInkling ? "reuses [B0,B1]" : "+ x0 clues"));
     });
 
     const arrowG = el("g");
@@ -1133,74 +1016,66 @@ body.quarto-dark .lfw-widget {
     const aSet = new Set();
     tgt.hChain.forEach(e => { aSet.add(e.from); aSet.add(e.to); });
 
-    const hCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
-    const hMark = curArchKey === "delta" ? "url(#m-kda)" : (curArchKey === "mesh" ? "url(#m-warn)" : "url(#m-lp)");
+    // Draw arrows
+    const hCol = curArchKey === "delta" ? "var(--w-kda)" : "var(--w-lp)";
+    const hMark = curArchKey === "delta" ? "url(#m-kda)" : "url(#m-lp)";
 
     tgt.hChain.forEach(e => {
       arrowG.appendChild(el("path", {
         d: arrowPath(curModel.nodes[e.from], curModel.nodes[e.to], "hAnc"),
-        style: `fill:none;stroke:${hCol};stroke-width:1.8;stroke-dasharray:4 3;opacity:0.88`,
+        style: `fill:none;stroke:${hCol};stroke-width:1.6;stroke-dasharray:4 3;opacity:0.85`,
         "marker-end": hMark
       }));
     });
     tgt.hDirect.forEach(sId => {
       arrowG.appendChild(el("path", {
         d: arrowPath(curModel.nodes[sId], tgt, "hWrite"),
-        style: `fill:none;stroke:${hCol};stroke-width:2.3`,
+        style: `fill:none;stroke:${hCol};stroke-width:2.2`,
         "marker-end": hMark
       }));
     });
     tgt.vIn.forEach(sId => {
-      const vCol = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
-      const vMk  = tgt.useAr ? "url(#m-ar)" : "url(#m-res)";
+      const vCol = tgt.useArColor ? "var(--w-ar)" : "var(--w-res)";
+      const vMk  = tgt.useArColor ? "url(#m-ar)" : "url(#m-res)";
       arrowG.appendChild(el("path", {
         d: arrowPath(curModel.nodes[sId], tgt, "v"),
-        style: `fill:none;stroke:${vCol};stroke-width:2.2`,
+        style: `fill:none;stroke:${vCol};stroke-width:2.1`,
         "marker-end": vMk
       }));
     });
     if (tgt.hRead) {
-      const rdCol = curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)";
-      const rdMk  = curArchKey === "mesh" ? "url(#m-warn)" : "url(#m-lp)";
       arrowG.appendChild(el("path", {
         d: arrowPath(curModel.nodes[tgt.hRead], tgt, "hRead"),
-        style: `fill:none;stroke:${rdCol};stroke-width:2.5;stroke-dasharray:6 3`,
-        "marker-end": rdMk
+        style: `fill:none;stroke:var(--w-lp);stroke-width:2.4;stroke-dasharray:6 3`,
+        "marker-end": "url(#m-lp)"
       }));
     }
 
+    // Draw nodes
     Object.values(curModel.nodes).forEach(n => {
       let cls = "mx-node";
       let badge = "", bCol = "var(--w-muted)";
-      if (n.id === curNodeId) { cls += " is-tgt"; badge = "SELECTED"; bCol = "var(--w-tgt)"; }
-      else if (n.id === tgt.hRead) {
-        cls += curArchKey === "mesh" ? " is-warn" : " is-lp";
-        badge = "LOOP READ";
-        bCol  = curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)";
-      }
+      if (n.id === curNodeId) { cls += " is-tgt"; badge = "TARGET"; bCol = "var(--w-tgt)"; }
+      else if (n.id === tgt.hRead) { cls += " is-lp"; badge = "LOOP READ"; bCol = "var(--w-lp)"; }
       else if (vSet.has(n.id)) {
-        cls += tgt.useAr ? " is-ar" : " is-res";
-        badge = tgt.useAr ? "ATTNRES" : "VERTICAL";
-        bCol  = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
+        cls += tgt.useArColor ? " is-ar" : " is-res";
+        badge = tgt.useArColor ? "SHELF" : "VERTICAL";
+        bCol  = tgt.useArColor ? "var(--w-ar)" : "var(--w-res)";
       }
       else if (dSet.has(n.id)) {
-        cls += curArchKey === "delta" ? " is-kda" : (curArchKey === "mesh" ? " is-warn" : " is-lp");
+        cls += curArchKey === "delta" ? " is-kda" : " is-lp";
         badge = n.isRail ? "CARRY" : "WRITE";
         bCol  = hCol;
       }
-      else if (aSet.has(n.id)) {
-        cls += curArchKey === "delta" ? " is-anc" : (curArchKey === "mesh" ? " is-anc-wn" : " is-anc-lp");
-        badge = "FOLDED";
-        bCol  = hCol;
-      }
+      else if (aSet.has(n.id)) { cls += " is-anc"; badge = "FOLDED"; bCol = hCol; }
       else { cls += " dim"; }
 
       const g = el("g", { class: cls });
-      g.appendChild(el("rect", { class: "mx-rect", x: n.x, y: n.y, width: CW, height: CH, rx: n.isRail ? 10 : 8 }));
-      g.appendChild(el("text", { class: "mx-ntitle", x: n.x + 10, y: n.y + 21 }, n.label));
-      g.appendChild(el("text", { class: "mx-nsub",   x: n.x + 10, y: n.y + 37 }, n.sub));
+      g.appendChild(el("rect", { class: "mx-rect", x: n.x, y: n.y, width: CW, height: CH, rx: n.isRail ? 9 : 7 }));
+      g.appendChild(el("text", { class: "mx-ntitle", x: n.x + 9, y: n.y + 19 }, n.label));
+      g.appendChild(el("text", { class: "mx-nsub",   x: n.x + 9, y: n.y + 34 }, n.sub));
       if (badge) {
-        g.appendChild(el("text", { class: "mx-badge", x: n.x + CW - 8, y: n.y + 50, "text-anchor": "end", style: `fill:${bCol}` }, badge));
+        g.appendChild(el("text", { class: "mx-badge", x: n.x + CW - 7, y: n.y + 45, "text-anchor": "end", style: `fill:${bCol}` }, badge));
       }
       g.addEventListener("mouseenter", () => { if (!pinnedId) { curNodeId = n.id; updateAll(); } });
       g.addEventListener("click", () => {
@@ -1220,7 +1095,7 @@ body.quarto-dark .lfw-widget {
     document.getElementById("lfwVBody").innerHTML   = tgt.vTxt.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     document.getElementById("lfwHBody").innerHTML   = tgt.hTxt.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     document.getElementById("lfwCode").textContent  = tgt.code;
-    document.getElementById("lfwNote").innerHTML    = tgt.note.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    document.getElementById("lfwNote").innerHTML    = tgt.note.replace(/`([^`]+)`/g, "<code>$1</code>");
   }
 
   function updateAll() {
@@ -1245,140 +1120,73 @@ body.quarto-dark .lfw-widget {
 })();
 </script>
 
+<section id="the-loop-gated-delta-cell-in-python" class="level3">
+<h3 class="anchored" data-anchor-id="the-loop-gated-delta-cell-in-python">The Loop Gated-Delta Cell in Python</h3>
+<p>In our testbed we strip away vertical shelves and 6-layer buckets completely: vertically, each pass is just <code>M = 2</code> plain post-RMSNorm Transformer layers (<code>x = rms_norm(x + attn(x))</code>, <code>x = rms_norm(x + mlp(x))</code>). Fast weights live strictly on the loop recurrence.</p>
+<p>At every layer <code>m</code> inside pass <code>p</code>, Attention produces <code>a_out</code> <code>[B, T, D]</code>, <strong>writes</strong> into <code>S_attn</code> <code>[B, T, dk, D]</code> first, and <strong>reads</strong> <code>o = q @ S_attn</code> right back (the same write-then-read order as token-axis <code>gated_delta</code>, so Pass 0 and Layer 1 see live updates immediately without special cases):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> loop_delta_step(v, S, cell):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""One write-then-read fast-weight step on S_attn or S_mlp (math in fp32).</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co">    v: [B, T, D]      sublayer output (a_out or m_out)</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">    S: [B, T, dk, D]  per-token fast-weight scratchpad (S_attn or S_mlp)</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    vn    <span class="op">=</span> rms_norm(v)                                              <span class="co"># [B, T, D]</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    k     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                <span class="co"># [B, T, dk]   k·k = 1</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    q     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_q.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                <span class="co"># [B, T, dk]</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.W_a.T <span class="op">+</span> cell.alpha_bias)         <span class="co"># [B, T, dk]   per-row decay</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                                  <span class="co"># [B, T, dk, D]</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    pred  <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, k, S)                      <span class="co"># [B, T, D]    what S holds at key k</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> v <span class="op">-</span> pred                                                 <span class="co"># [B, T, D]    gap to new value</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="co"># State-comparing step size: is new `v` sharper than stored `pred`?</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    pn    <span class="op">=</span> rms_norm(pred)                                           <span class="co"># [B, T, D]</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_b.T <span class="op">-</span> pn <span class="op">@</span> cell.w_p.T <span class="op">+</span> cell.b0)  <span class="co"># [B, T, 1]</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> S <span class="op">+</span> beta.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> torch.einsum(<span class="st">'btk,btd-&gt;btkd'</span>, k, err)  <span class="co"># outer(k, err)</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    o     <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, q, S)                      <span class="co"># [B, T, D]    q @ S</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_g.T <span class="op">+</span> cell.g0)                 <span class="co"># [B, T, 1]</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (<span class="fl">1.0</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o, S                                  <span class="co"># [B, T, D], [B, T, dk, D]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Then the <code>M × N</code> forward pass is 12 lines:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>S_attn <span class="op">=</span> torch.zeros(B, T, dk, D, dtype<span class="op">=</span>torch.float32)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>S_mlp  <span class="op">=</span> torch.zeros(B, T, dk, D, dtype<span class="op">=</span>torch.float32)</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0                                                       <span class="co"># [B, T, D]   re-inject input clues</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        a_out          <span class="op">=</span> layers[m].softmax_attn(x)                   <span class="co"># [B, T, D]   across T tokens</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> loop_delta_step(a_out, S_attn, attn_cell)   <span class="co"># [B, T, D]   across passes/layers</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>        m_out          <span class="op">=</span> layers[m].mlp(x)                            <span class="co"># [B, T, D]</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> loop_delta_step(m_out, S_mlp,  mlp_cell)    <span class="co"># [B, T, D]</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="our-proposal-maintaining-state-s-across-passes" class="level3">
-<h3 class="anchored" data-anchor-id="our-proposal-maintaining-state-s-across-passes">Our Proposal: Maintaining State <code>S</code> Across Passes</h3>
-<p>Look at why <strong>Inkling 2 Mini</strong> and <strong>InfiLoop</strong> complement each other:</p>
+<section id="why-beta-compares-v-against-pred-a-4-number-trace" class="level3">
+<h3 class="anchored" data-anchor-id="why-beta-compares-v-against-pred-a-4-number-trace">Why <code>beta</code> Compares <code>v</code> Against <code>pred</code> (A 4-Number Trace)</h3>
+<p>Standard token-axis Gated DeltaNet sets <code>beta = sigmoid(vn @ w_b)</code> from the new input alone. On a deep reasoning loop, that leaves finished tokens exposed.</p>
+<p>Take a toy hidden vector of 4 numbers, <code>[vote_1, vote_2, vote_3, certainty]</code>, where the fourth channel records <em>“my constraints all agree — zero conflicts”</em>, and let <code>w_b = w_p = [0, 0, 0, 5.0]</code> read that channel:</p>
+<pre><code>Case 1 — Square was solved at Pass 8; Pass 95 emits a hesitant vector:
+  pred (in S) = [1.0, 0.0, 0.0, +1.0]   -&gt;  pred @ w_p = +5.0
+  v (Pass 95) = [0.7, 0.3, 0.0, -0.2]   -&gt;  v    @ w_b = -1.0
+  beta = sigmoid(-1.0 - 5.0) = sigmoid(-6.0) = 0.0025      # ~0%: S stays locked on [1, 0, 0, +1]
+
+Case 2 — Square was torn at Pass 1; Pass 15 cracks it:
+  pred (in S) = [0.5, 0.5, 0.0, -1.0]   -&gt;  pred @ w_p = -5.0
+  v (Pass 15) = [0.0, 1.0, 0.0, +1.0]   -&gt;  v    @ w_b = +5.0
+  beta = sigmoid(+5.0 - (-5.0)) = sigmoid(+10.0) = 0.99995 # ~100%: 1-step overwrite to [0, 1, 0, +1]</code></pre>
+<p>One subtraction (<code>v @ w_b - pred @ w_p</code>) turns <code>beta</code> into a ratchet: easy tokens lock once solved, while unfinished tokens keep accepting big updates.</p>
+</section>
+<section id="flops-and-state-size" class="level3">
+<h3 class="anchored" data-anchor-id="flops-and-state-size">FLOPs and State Size</h3>
+<p>The point of looping is <strong>efficient reasoning</strong>: spending test-time matmul FLOPs only when an input needs more steps, without <code>24×</code> more layer weights or a growing Chain-of-Thought KV cache.</p>
+<p>Count all matrix operations in one call of our <code>M = 2</code>-layer shared block (<code>D = 512</code>, <code>T = 97</code> tokens, SwiGLU width <code>3D = 1536</code>, <code>dk = 8</code>, <code>1</code> multiply-add = <code>2</code> FLOPs):</p>
 <ul>
-<li><strong>Inkling 2 Mini</strong> recognizes that <strong>Attention</strong> (where to look) and <strong>MLP / MoE</strong> (local token deduction) need <em>separate</em> cross-pass gates, <strong>but</strong> its <code>bank</code> only stores the single previous pass <code>p-1</code>.</li>
-<li><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> keeps a running memory across <em>all</em> passes <code>0 .. p-1</code> in constant space, <strong>but</strong> collapses everything into <code>1</code> vector and adds new candidates (<code>+ w(z) * z</code>) without checking what memory already holds.</li>
+<li><strong>Attention matmuls (<code>2</code> layers):</strong> <code>qkv</code>, <code>QK^T</code>, <code>PV</code>, <code>W_o</code> = <code>16·D² + 8·T·D</code> (<code>4.59M</code> FLOPs / token)</li>
+<li><strong>MLP matmuls (<code>2</code> layers):</strong> <code>gate_up</code> and <code>down</code> = <code>36·D²</code> (<code>9.44M</code> FLOPs / token)</li>
+<li><strong>Backbone total per block call:</strong> <code>52·D² + 8·T·D</code> = <strong><code>14.01M</code> FLOPs / token</strong> (<code>28.5 GFLOPs</code> / board / segment)</li>
 </ul>
-<p>We combine the strengths of both using a per-token <strong>state matrix <code>S</code></strong> updated by the <strong>delta rule</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span>. First, here is the high-level <code>M × N</code> loop structure when <code>S</code> sits purely between passes (our starting prototype):</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># B = batch, T = tokens (81 squares), D = hidden size (512), dk = state rows (8)</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># M = shared layers (2), N_passes = loop iterations (12 in train -&gt; 160 in test)</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> state_read(x, S, W_q):</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Read a [B, T, D] vector from per-token state matrix S [B, T, dk, D]."""</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    q <span class="op">=</span> F.normalize(rms_norm(x) <span class="op">@</span> W_q.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)             <span class="co"># [B, T, dk]</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, q, S)                    <span class="co"># [B, T, D]</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> state_delta_write(v, S, cell):</span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Update S [B, T, dk, D] by writing ONLY the difference (v - k @ S)."""</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    vn    <span class="op">=</span> rms_norm(v)                                           <span class="co"># [B, T, D]</span></span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    k     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)             <span class="co"># [B, T, dk]</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.W_a.T <span class="op">+</span> cell.alpha_bias)      <span class="co"># [B, T, dk]   retention</span></span>
-<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_b.T <span class="op">+</span> cell.beta_bias)       <span class="co"># [B, T, 1]    step size</span></span>
-<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a>    S    <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                                <span class="co"># [B, T, dk, D]</span></span>
-<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a>    pred <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, k, S)                    <span class="co"># [B, T, D]    what S holds at key k</span></span>
-<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a>    err  <span class="op">=</span> v <span class="op">-</span> pred                                               <span class="co"># [B, T, D]    0 when v matches pred!</span></span>
-<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a>    S    <span class="op">=</span> S <span class="op">+</span> beta.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> torch.einsum(<span class="st">'btk,btd-&gt;btkd'</span>, k, err)</span>
-<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> S</span>
-<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> forward_pass_level(tokens, N_passes):</span>
-<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a>    x0 <span class="op">=</span> tok_emb(tokens)                                          <span class="co"># [B, T, D]    original input clues</span></span>
-<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a>    h  <span class="op">=</span> x0</span>
-<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a>    S  <span class="op">=</span> torch.zeros(B, T, dk, D, dtype<span class="op">=</span>torch.float32)            <span class="co"># [B, T, dk, D]</span></span>
-<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
-<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a>        x <span class="op">=</span> h <span class="op">+</span> x0                                                <span class="co"># [B, T, D]    re-inject input clues</span></span>
-<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):                                        <span class="co"># plain M-layer Transformer vertically</span></span>
-<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a>            x <span class="op">=</span> rms_norm(x <span class="op">+</span> layers[m].softmax_attn(x))</span>
-<span id="cb4-31"><a href="#cb4-31" aria-hidden="true" tabindex="-1"></a>            x <span class="op">=</span> rms_norm(x <span class="op">+</span> layers[m].mlp(x))</span>
-<span id="cb4-32"><a href="#cb4-32" aria-hidden="true" tabindex="-1"></a>        S <span class="op">=</span> state_delta_write(x, S, cell)                         <span class="co"># update S at end of pass</span></span>
-<span id="cb4-33"><a href="#cb4-33" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> (<span class="dv">1</span> <span class="op">-</span> g) <span class="op">*</span> x <span class="op">+</span> g <span class="op">*</span> state_read(x, S, cell.W_q)</span>
-<span id="cb4-34"><a href="#cb4-34" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>As our ablations below will show, updating a single shared <code>S</code> only at the end of the pass (<code>A1</code> above) is <strong>not enough</strong>: <code>x</code> mixes Attention and MLP outputs into the same matrix, causing interference. Splitting <code>S</code> into <strong><code>S_attn</code> + <code>S_mlp</code></strong> and moving the write-then-read step <strong>inside every layer</strong> (<code>A3</code>) turns the loop into a much stronger reasoning core in 15 lines:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v, S, cell):</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""Write-then-read on S_attn or S_mlp in float32.</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co">    v: [B, T, D]      layer output (a_out or m_out)</span></span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co">    S: [B, T, dk, D]  per-token state matrix (S_attn or S_mlp)</span></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    vn    <span class="op">=</span> rms_norm(v)                                                    <span class="co"># [B, T, D]</span></span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    k     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    q     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_q.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.W_a.T <span class="op">+</span> cell.alpha_bias)               <span class="co"># [B, T, dk]</span></span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                                        <span class="co"># [B, T, dk, D]</span></span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    pred  <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, k, S)                            <span class="co"># [B, T, D]</span></span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> v <span class="op">-</span> pred                                                       <span class="co"># [B, T, D]</span></span>
-<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_b.T <span class="op">+</span> cell.beta_bias)                <span class="co"># [B, T, 1]</span></span>
-<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> S <span class="op">+</span> beta.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> torch.einsum(<span class="st">'btk,btd-&gt;btkd'</span>, k, err) <span class="co"># write outer(k, err)</span></span>
-<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>    o     <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, q, S)                            <span class="co"># read q @ S</span></span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_g.T <span class="op">+</span> cell.g_bias)                   <span class="co"># [B, T, 1]</span></span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (<span class="fl">1.0</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o, S</span>
-<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="co"># Full M x N forward pass (A3: Per-Layer S_attn + S_mlp):</span></span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>S_attn <span class="op">=</span> torch.zeros(B, T, dk, D, dtype<span class="op">=</span>torch.float32)</span>
-<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>S_mlp  <span class="op">=</span> torch.zeros(B, T, dk, D, dtype<span class="op">=</span>torch.float32)</span>
-<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
-<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0</span>
-<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
-<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>        a_out          <span class="op">=</span> layers[m].softmax_attn(x)                <span class="co"># [B, T, D] token-to-token attention</span></span>
-<span id="cb5-29"><a href="#cb5-29" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(a_out, S_attn, attn_cell)     <span class="co"># [B, T, D] update &amp; read S_attn</span></span>
-<span id="cb5-30"><a href="#cb5-30" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
-<span id="cb5-31"><a href="#cb5-31" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-32"><a href="#cb5-32" aria-hidden="true" tabindex="-1"></a>        m_out          <span class="op">=</span> layers[m].mlp(x)                         <span class="co"># [B, T, D] per-token MLP</span></span>
-<span id="cb5-33"><a href="#cb5-33" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(m_out, S_mlp,  mlp_cell)      <span class="co"># [B, T, D] update &amp; read S_mlp</span></span>
-<span id="cb5-34"><a href="#cb5-34" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
-<span id="cb5-35"><a href="#cb5-35" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Why does <code>err = v - pred</code> stop latent overthinking? Because once a token settles on an answer, its layer output <code>v</code> matches what <code>S</code> already predicts (<code>pred = k @ S</code>), so <code>err = v - pred</code> shrinks to <strong><code>0</code></strong> automatically and later passes leave <code>S</code> alone.</p>
-</section>
-<section id="how-state-s-differs-from-mesh" class="level3">
-<h3 class="anchored" data-anchor-id="how-state-s-differs-from-mesh">How State <code>S</code> Differs from MeSH</h3>
-<p>At first glance, <strong>MeSH</strong> (<em>Memory-as-State-Highways</em>) <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[12]</a></span> also keeps a <code>[K, D]</code> buffer per token across loop passes. Why does <code>MeSH</code> drop to <strong><code>16.31%</code></strong> at <code>160</code> segments on Sudoku-Extreme while our state <code>S</code> (<code>A3</code>) reaches <strong><code>42.63%</code></strong>?</p>
-<p>Compare the two update rules side by side:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># --- MeSH (Yu et al., ICLR 2026) ---</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co"># M: [B, T, K, D] updated once per pass with step-indexed routers</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>r   <span class="op">=</span> <span class="bu">min</span>(p, N_train <span class="op">-</span> <span class="dv">1</span>)                                <span class="co"># p &gt;= N_train has NO trained router!</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>ww  <span class="op">=</span> F.softmax(rms_norm(h) <span class="op">@</span> W_write[r].T, dim<span class="op">=-</span><span class="dv">1</span>)      <span class="co"># [B, T, K]</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>M   <span class="op">=</span> M <span class="op">+</span> ww.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> h.unsqueeze(<span class="op">-</span><span class="dv">2</span>)             <span class="co"># purely ADDITIVE: never subtracts old errors!</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>wr  <span class="op">=</span> F.softmax(rms_norm(h) <span class="op">@</span> W_read[r].T, dim<span class="op">=-</span><span class="dv">1</span>)       <span class="co"># [B, T, K]</span></span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>out <span class="op">=</span> rms_norm(torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, wr, M))</span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb6-9"><a href="#cb6-9" aria-hidden="true" tabindex="-1"></a><span class="co"># --- Ours (Per-Layer State S, A3) ---</span></span>
-<span id="cb6-10"><a href="#cb6-10" aria-hidden="true" tabindex="-1"></a><span class="co"># S_attn, S_mlp: [B, T, dk, D] updated at EVERY layer with shared weights</span></span>
-<span id="cb6-11"><a href="#cb6-11" aria-hidden="true" tabindex="-1"></a>k    <span class="op">=</span> F.normalize(rms_norm(v) <span class="op">@</span> W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)     <span class="co"># shared W_k works at pass 12 or pass 160</span></span>
-<span id="cb6-12"><a href="#cb6-12" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                           <span class="co"># decays old rows cleanly</span></span>
-<span id="cb6-13"><a href="#cb6-13" aria-hidden="true" tabindex="-1"></a>pred <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, k, S)               <span class="co"># checks what S already holds at key k</span></span>
-<span id="cb6-14"><a href="#cb6-14" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> S <span class="op">+</span> beta.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> torch.einsum(<span class="st">'btk,btd-&gt;btkd'</span>, k, v <span class="op">-</span> pred)  <span class="co"># writes ONLY (v - pred)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Four specific differences separate them:</p>
-<ol type="1">
-<li><strong>Shared weights vs.&nbsp;step-indexed weights (<code>W[p]</code>):</strong> <code>MeSH</code> trains a separate router <code>W_write[p], W_read[p]</code> for each loop step <code>p = 0 .. N_train - 1</code>. Past <code>N_train = 12</code> (out at <code>p = 160</code>), <code>MeSH</code> has no trained routers for those steps and must clamp <code>r = 11</code>. Our <code>W_k, W_q, W_a, w_b</code> are shared across all passes and route purely by content, so Pass <code>160</code> works the exact same way as Pass <code>2</code>.</li>
-<li><strong>Delta overwrite (<code>v - k @ S</code>) vs.&nbsp;blind addition (<code>M + w * h</code>):</strong> <code>MeSH</code> only adds into <code>M</code> and never erases. Over <code>160</code> segments, <code>M</code> grows <code>10.2×</code> in L2 drift (<code>0.59 → 6.04</code>) and loses <code>−4.85%</code> of individual squares (<code>72.49% → 67.64%</code>). Our update subtracts <code>pred = k @ S</code> first: wrong early guesses get overwritten, and finished squares (<code>v == pred</code>) receive a <code>0</code> update.</li>
-<li><strong>Separate <code>S_attn</code> and <code>S_mlp</code> vs.&nbsp;one shared buffer:</strong> <code>MeSH</code> writes the combined end-of-pass vector into one buffer <code>M</code>. Splitting <code>S</code> into <code>S_attn</code> + <code>S_mlp</code> alone adds <code>+20.4</code> points in our ablation (<code>A1 → A2</code>).</li>
-<li><strong>Every layer vs.&nbsp;end of pass:</strong> <code>MeSH</code> updates once between passes; updating inside every layer so <code>Layer 1</code> immediately reads <code>Layer 0</code>’s write adds another <code>+16.9</code> points (<code>A2 → A3</code>).</li>
-</ol>
-<hr>
-</section>
-</section>
-<section id="experimental-setup-and-flop-budget" class="level2">
-<h2 class="anchored" data-anchor-id="experimental-setup-and-flop-budget">Experimental Setup and FLOP Budget</h2>
-<section id="methodology-and-dataset-sudoku-extreme" class="level3">
-<h3 class="anchored" data-anchor-id="methodology-and-dataset-sudoku-extreme">Methodology and Dataset (<code>Sudoku-Extreme</code>)</h3>
-<p>We use the exact training setup and codebase from <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[7]</a></span>:</p>
-<ul>
-<li><strong>Why Sudoku-Extreme fits looped reasoning:</strong> each <code>9×9</code> board is a sequence of <code>81</code> tokens (clues <code>'1'..'9'</code> or blank <code>'_'</code>), and the model predicts <code>'1'..'9'</code> for all <code>81</code> squares at once. Every board contains a mix of <strong>easy squares</strong> (<code>7–8</code> neighbors already given, solvable on Pass 1) and <strong>hard squares</strong> (needing <code>20–40</code> chained eliminations across rows, columns, and <code>3×3</code> boxes).</li>
-<li><strong>Controlled training:</strong> every method uses the <strong>exact same <code>2</code>-layer Transformer backbone</strong> (<code>D = 512</code>, <code>H = 8</code> heads, <code>6.8M</code> parameters, identical random seed <code>991231</code>), trained on <code>1,000</code> base puzzles (<code>1M</code> symmetry-augmented boards, <code>batch = 384</code>, <code>14,400</code> steps) with <strong><code>12</code> loop segments</strong> (<code>504</code> layer visits).</li>
-<li><strong>Test-time depth rollout (<code>2,048</code> unseen boards):</strong> we run a single forward pass per board from <strong><code>1</code> segment (<code>0.08×</code> training depth)</strong> out to <strong><code>160</code> segments (<code>13.3×</code> training depth = <code>6,720</code> layer visits)</strong> and track three metrics <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[8]</a></span>:
-<ul>
-<li><strong>Exact Board %:</strong> percentage of <code>2,048</code> puzzles with <strong>all <code>81 / 81</code> squares</strong> solved.</li>
-<li><strong><code>Lost@160</code> ↓ (Overthinking):</strong> out of puzzles <strong>already solved at <code>12</code> segments (<code>1×</code>)</strong>, what <code>%</code> break when looped to <code>160</code> segments.</li>
-<li><strong><code>Gained@160</code> ↑ (Extra Reasoning):</strong> out of puzzles <strong>still unsolved at <code>12</code> segments (<code>1×</code>)</strong>, what <code>%</code> get newly solved by looping to <code>160</code> segments.</li>
-</ul></li>
-</ul>
-</section>
-<section id="counting-matrix-multiply-flops-per-pass" class="level3">
-<h3 class="anchored" data-anchor-id="counting-matrix-multiply-flops-per-pass">Counting Matrix-Multiply FLOPs per Pass</h3>
-<p>To compare methods fairly under a <strong>compute budget</strong>, we count all matrix-multiply operations (<code>1</code> multiply-add = <code>2</code> FLOPs) for one call of our <code>M = 2</code>-layer block (<code>D = 512</code>, <code>T = 97</code> tokens including <code>16</code> prefix tokens, SwiGLU width <code>3D = 1536</code>, <code>dk = 8</code>):</p>
-<ul>
-<li><strong>Attention matmuls (<code>2</code> layers):</strong> <code>qkv</code>, <code>QK^T</code>, <code>PV</code>, <code>W_o</code> = <code>16·D² + 8·T·D</code> = <code>4.59M</code> FLOPs / token</li>
-<li><strong>MLP matmuls (<code>2</code> layers):</strong> <code>gate_up</code> and <code>down</code> = <code>36·D²</code> = <code>9.44M</code> FLOPs / token</li>
-<li><strong>Shared backbone total:</strong> <code>52·D² + 8·T·D</code> = <strong><code>14.01M</code> FLOPs / token / call</strong> (<code>28.54 GFLOPs</code> / puzzle / segment)</li>
-</ul>
-<p>Adding the matrix ops inside each cross-pass state update (<code>W_k, W_q, W_a, k @ S, outer(k, err), q @ S</code>):</p>
+<p>Now add the matrix ops from each loop-update rule (<code>W_k, W_q, W_a, k @ S, outer(k, err), q @ S</code>):</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 18%">
@@ -1391,70 +1199,83 @@ body.quarto-dark .lfw-widget {
 <tr class="header">
 <th>Method</th>
 <th>State kept / token</th>
-<th>Loop-update FLOPs / token</th>
+<th>Extra loop-update FLOPs / token</th>
 <th style="text-align: right;">Total FLOPs / token / call</th>
 <th>Total over <code>R</code> calls</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong><code>carry_last</code></strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[5]</a></span></td>
-<td><code>512</code> nums (<code>D</code>)</td>
+<td><strong><code>carry_last</code></strong></td>
+<td><code>D</code> (<code>512</code> nums)</td>
 <td><code>0</code></td>
 <td style="text-align: right;"><strong><code>14.01M</code></strong> (<code>1.00×</code>)</td>
 <td><code>O(R)</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>infiloop</code> (<code>B0</code>)</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span></td>
-<td><code>513</code> nums (<code>D + 1</code>)</td>
-<td><code>3.6K</code></td>
+<td><strong><code>infiloop</code> (<code>B0</code>)</strong></td>
+<td><code>D + 1</code> (<code>513</code> nums)</td>
+<td><code>7·D</code> (<code>3.6K</code>)</td>
 <td style="text-align: right;"><strong><code>14.02M</code></strong> (<code>1.00×</code>)</td>
 <td><code>O(R)</code></td>
 </tr>
 <tr class="odd">
 <td><strong><code>full_attn</code></strong> <em>(attend all <code>r</code> calls)</em></td>
-<td><code>r · 512</code> <em>(grows!)</em></td>
-<td><code>~2·r·D</code> <em>(grows!)</em></td>
+<td><code>r · D</code> <em>(grows!)</em></td>
+<td><code>~2·r·D</code> <em>(grows every call!)</em></td>
 <td style="text-align: right;"><strong><code>17.45M</code></strong> @ <code>r=3360</code> (<code>1.25×</code>)</td>
 <td><strong><code>O(R²)</code></strong></td>
 </tr>
 <tr class="even">
 <td><strong><code>gd_single_pass</code> (<code>A1</code>)</strong></td>
-<td><code>4,096</code> nums (<code>8·D</code>)</td>
-<td><code>55.3K</code></td>
+<td><code>dk · D</code> (<code>4,096</code> nums)</td>
+<td><code>13·dk·D + 4·D</code> (<code>55.3K</code>)</td>
 <td style="text-align: right;"><strong><code>14.07M</code></strong> (<code>1.004×</code>)</td>
 <td><code>O(R)</code></td>
 </tr>
 <tr class="odd">
 <td><strong><code>gd_dual_pass</code> (<code>A2</code>)</strong></td>
-<td><code>8,192</code> nums (<code>2·8·D</code>)</td>
-<td><code>110.6K</code></td>
+<td><code>2 · dk · D</code> (<code>8,192</code> nums)</td>
+<td><code>26·dk·D + 8·D</code> (<code>110.6K</code>)</td>
 <td style="text-align: right;"><strong><code>14.12M</code></strong> (<code>1.008×</code>)</td>
 <td><code>O(R)</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>gd_dual_layer</code> (<code>A3</code>, Ours)</strong></td>
-<td><code>8,192</code> nums (<code>2·8·D</code>)</td>
-<td><code>274.4K</code></td>
-<td style="text-align: right;"><strong><code>14.28M</code></strong> (<code>1.019×</code>)</td>
-<td><code>O(R)</code></td>
-</tr>
-<tr class="odd">
 <td><strong><code>gd_dual_layer_pred</code> (<code>A4</code>)</strong></td>
-<td><code>8,192</code> nums (<code>2·8·D</code>)</td>
-<td><code>278.5K</code></td>
+<td><code>2 · dk · D</code> (<code>8,192</code> nums)</td>
+<td><code>52·dk·D + 24·D</code> (<code>278.5K</code>)</td>
 <td style="text-align: right;"><strong><code>14.29M</code></strong> (<code>1.020×</code>)</td>
 <td><code>O(R)</code></td>
 </tr>
 </tbody>
 </table>
-<p>Nearly <code>98%</code> of all FLOPs sit in the shared Attention and MLP layers. Even updating both <code>S_attn</code> and <code>S_mlp</code> inside every layer (<code>A3</code>) adds only <strong><code>+1.9%</code> FLOPs per pass</strong> (<code>29.09</code> vs <code>28.55 GFLOPs</code> per segment).</p>
+<p>Two takeaways:</p>
+<ol type="1">
+<li><strong><code>1.02×</code> total FLOPs per pass.</strong> Almost all FLOPs sit in the shared Attention and MLP matmuls (<code>14.01M</code>). Even updating both <code>S_attn</code> and <code>S_mlp</code> at every sublayer (<code>A4</code>) only nudges total compute to <strong><code>14.29M</code> FLOPs/token (<code>+2.0%</code>)</strong>, and stays <code>O(R)</code> across <code>R</code> calls.</li>
+<li><strong>Bytes moved vs.&nbsp;FLOPs.</strong> <code>S</code> holds <code>8,192</code> <code>fp32</code> numbers (<code>32 KB</code> total for <code>S_attn + S_mlp</code>) per token — small enough to stay in SRAM inside one fused Triton kernel, whereas unfused PyTorch writes <code>S</code> back to HBM at every sublayer.</li>
+</ol>
 <hr>
 </section>
 </section>
-<section id="ablation-results" class="level2">
-<h2 class="anchored" data-anchor-id="ablation-results">Ablation Results</h2>
-<p>Hover across the chart below to compare methods at any <strong>test-time FLOP budget</strong> (<code>29 GFLOPs</code> to <code>4.6 TFLOPs</code> per puzzle), or switch tabs to inspect overthinking (<code>Lost@R</code>), newly solved puzzles (<code>Gained@R</code>), and GPU state memory:</p>
+<section id="experiments-ablations-on-sudoku-extreme" class="level2">
+<h2 class="anchored" data-anchor-id="experiments-ablations-on-sudoku-extreme">Experiments &amp; Ablations on Sudoku-Extreme</h2>
+<section id="why-sudoku-extreme-is-a-clean-microscope" class="level3">
+<h3 class="anchored" data-anchor-id="why-sudoku-extreme-is-a-clean-microscope">Why Sudoku-Extreme Is a Clean Microscope</h3>
+<p>We follow the recursive-reasoning setup used by HRM, TRM, and InfiLoop on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (from the same benchmark family as <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a> and <a href="https://github.com/arcprize/ARC-AGI-2">ARC-AGI-2</a>):</p>
+<ul>
+<li><strong>1 board = 81 tokens (<code>T = 81</code>).</strong> Each input token is <code>'_'</code> (blank) or a clue digit <code>'1'..'9'</code>; the head predicts <code>'1'..'9'</code> for all 81 squares simultaneously.</li>
+<li><strong>Mixed token difficulty inside every sequence.</strong> On the same board, a square with 8 filled neighbors finishes on Pass 1, while an ambiguous corner square needs a 30-step chain of eliminations across rows, columns, and <code>3×3</code> boxes.</li>
+<li><strong>Exact ground-truth diagnostics.</strong> Training uses <code>1,000</code> base puzzles (symmetry-augmented to <code>1M</code> boards) with <code>12</code> supervision segments (<code>504</code> layer visits on a <code>6.8M</code>-parameter, <code>M = 2</code>-layer shared backbone, <code>D = 512, H = 8</code>, bit-identical Common Random Numbers seed <code>991231</code>). At test time we roll a single forward pass out from <code>1</code> segment (<code>0.08×</code>) to <strong><code>160</code> segments (<code>13.3×</code> training depth = <code>6,720</code> layer visits)</strong> on <code>2,048</code> held-out puzzles and measure:
+<ul>
+<li><strong>Exact% / Cell%:</strong> full boards and individual squares solved.</li>
+<li><strong><code>Lost@R</code> (Le et al., 2026):</strong> % of boards <em>already solved</em> at <code>1×</code> depth (<code>12</code> segments) that break by segment <code>R</code> (direct measure of latent overthinking).</li>
+<li><strong><code>Gained@R</code>:</strong> % of boards <em>unsolved</em> at <code>1×</code> depth that extra passes newly solve.</li>
+</ul></li>
+</ul>
+</section>
+<section id="round-1-surveying-7-cross-loop-memory-designs-1-..-160-segments" class="level3">
+<h3 class="anchored" data-anchor-id="round-1-surveying-7-cross-loop-memory-designs-1-..-160-segments">Round 1: Surveying 7 Cross-Loop Memory Designs (<code>1 .. 160</code> Segments)</h3>
+<p>Our first 7-arm run compared existing cross-loop designs head-to-head on <code>A100-40GB</code> GPUs (<code>14,400</code> steps, <code>B = 384</code>):</p>
 <style>
 .lfw-res-widget {
   --r-bg: #fcfcfb;
@@ -1463,10 +1284,6 @@ body.quarto-dark .lfw-widget {
   --r-muted: #5f5e5a;
   --r-line: #dcdad4;
 
-  --rc-a3:   #15803d;
-  --rc-a4:   #0f766e;
-  --rc-a2:   #7c3aed;
-  --rc-a1:   #d97706;
   --rc-last: #7c3aed;
   --rc-kda:  #15803d;
   --rc-infi: #0284c7;
@@ -1490,10 +1307,6 @@ body.quarto-dark .lfw-res-widget {
   --r-muted: #9c9a92;
   --r-line: #343430;
 
-  --rc-a3:   #4ade80;
-  --rc-a4:   #2dd4bf;
-  --rc-a2:   #c084fc;
-  --rc-a1:   #fbbf24;
   --rc-last: #c084fc;
   --rc-kda:  #4ade80;
   --rc-infi: #38bdf8;
@@ -1504,23 +1317,22 @@ body.quarto-dark .lfw-res-widget {
   --rc-full: #ef4444;
 }
 
-.lfw-rbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.lfw-rtabs, .lfw-rrounds { display: flex; flex-wrap: wrap; gap: 6px; }
-.lfw-rtab, .lfw-rround {
+.lfw-rtabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.lfw-rtab {
   background: var(--r-card);
   color: var(--r-ink);
   border: 1px solid var(--r-line);
   border-radius: 7px;
-  padding: 5px 10px;
-  font-size: 0.79rem;
+  padding: 6px 11px;
+  font-size: 0.81rem;
   font-weight: 600;
   cursor: pointer;
 }
-.lfw-rtab.active, .lfw-rround.active { background: var(--r-ink); color: var(--r-bg); border-color: var(--r-ink); }
+.lfw-rtab.active { background: var(--r-ink); color: var(--r-bg); border-color: var(--r-ink); }
 
 .lfw-rgrid {
   display: grid;
-  grid-template-columns: 1fr 270px;
+  grid-template-columns: 1fr 255px;
   gap: 14px;
   align-items: start;
 }
@@ -1534,7 +1346,7 @@ body.quarto-dark .lfw-res-widget {
   font-size: 0.8rem;
 }
 .lfw-rshdr {
-  font: 700 0.77rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 700 0.79rem ui-monospace, SFMono-Regular, Menlo, monospace;
   padding-bottom: 7px;
   margin-bottom: 7px;
   border-bottom: 1px solid var(--r-line);
@@ -1545,29 +1357,23 @@ body.quarto-dark .lfw-res-widget {
   align-items: center;
   padding: 3px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.76rem;
+  font-size: 0.77rem;
 }
 .lfw-rdot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 6px; }
 .lfw-rcap { margin-top: 9px; font-size: 0.82rem; color: var(--r-muted); }
 </style>
 
 <div class="lfw-res-widget" id="lfwResWidget">
-  <div class="lfw-rbar">
-    <div class="lfw-rrounds">
-      <button class="lfw-rround active" data-r="v2">Controlled Ablation (B0–A4)</button>
-      <button class="lfw-rround" data-r="v1">7-Method Baseline Survey</button>
-    </div>
-    <div class="lfw-rtabs">
-      <button class="lfw-rtab active" data-m="exact">Exact Board (%) ↑</button>
-      <button class="lfw-rtab" data-m="lost">Lost@R (%) ↓</button>
-      <button class="lfw-rtab" data-m="gained">Gained@R (%) ↑</button>
-      <button class="lfw-rtab" data-m="cell">Cell (%) ↑</button>
-      <button class="lfw-rtab" data-m="mem">State Memory (MB) ↓</button>
-    </div>
+  <div class="lfw-rtabs">
+    <button class="lfw-rtab active" data-m="exact">Board Exact Accuracy (%) ↑</button>
+    <button class="lfw-rtab" data-m="lost">Overthinking: Lost@R (%) ↓</button>
+    <button class="lfw-rtab" data-m="cell">Cell Accuracy (%) ↑</button>
+    <button class="lfw-rtab" data-m="drift">Latent Drift L2 ↓</button>
+    <button class="lfw-rtab" data-m="mem">State HBM (MB) ↓</button>
   </div>
   <div class="lfw-rgrid">
     <div class="lfw-rsvg">
-      <svg id="lfwResSvg" viewbox="0 0 700 352" role="img" aria-label="Sudoku-Extreme accuracy under increasing FLOP budgets"></svg>
+      <svg id="lfwResSvg" viewbox="0 0 700 335" role="img" aria-label="Sudoku-Extreme depth extrapolation curves"></svg>
     </div>
     <div class="lfw-rside">
       <div class="lfw-rshdr" id="lfwResHdr"></div>
@@ -1584,62 +1390,36 @@ body.quarto-dark .lfw-res-widget {
   const SEGS = [1, 2, 4, 8, 12, 16, 24, 36, 48, 72, 96, 128, 160];
   const MSEGS = [1, 4, 12, 24, 48, 96, 160];
 
-  const ROUNDS = {
-    v2: {
-      series: [
-        { key: "gd_dual_layer",      label: "A3: per-layer S_attn+S_mlp", color: "var(--rc-a3)",   w: 2.9, gf: 29.09 },
-        { key: "gd_dual_layer_pred", label: "A4: A3 + pred gate",         color: "var(--rc-a4)",   w: 2.2, gf: 29.11 },
-        { key: "gd_dual_pass",       label: "A2: pass-end S_attn+S_mlp",  color: "var(--rc-a2)",   w: 2.3, gf: 28.76 },
-        { key: "infiloop",           label: "B0: InfiLoop (1-slot avg)",  color: "var(--rc-infi)", w: 2.2, gf: 28.55 },
-        { key: "gd_single_pass",     label: "A1: pass-end 1 shared S",    color: "var(--rc-a1)",   w: 1.9, gf: 28.65 }
-      ],
-      data: {
-        gd_dual_layer:      { exact:[2.54,13.62,33.64,38.96,40.38,40.92,41.85,42.24,42.43,42.53,42.58,42.63,42.63], lost:[93.71,66.26,16.69,3.51,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.90,2.46,3.11,3.44,3.60,3.69,3.77,3.77], cell:[68.31,75.54,79.26,80.29,80.46,80.62,80.77,80.88,80.84,80.88,80.92,80.89,80.89], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
-        gd_dual_layer_pred: { exact:[2.54,13.82,31.49,36.33,37.65,38.13,38.57,38.82,38.92,38.96,39.01,39.06,39.11], lost:[93.26,63.29,16.34,3.50,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.78,1.49,1.88,2.04,2.11,2.19,2.27,2.35], cell:[68.93,75.76,79.01,79.74,79.94,79.95,80.08,80.10,80.15,80.17,80.19,80.17,80.18], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
-        gd_dual_pass:       { exact:[0.63,2.88,13.82,21.78,23.49,24.02,25.00,25.39,25.54,25.73,25.78,25.68,25.73], lost:[97.30,87.73,41.16,7.28,0,0,0,0,0,0,0,0.62,0.83], gained:[0,0,0,0,0,0.70,1.98,2.49,2.68,2.94,3.00,3.06,3.19], cell:[65.84,70.77,74.32,75.35,75.54,75.67,75.75,75.85,75.85,75.86,75.87,75.84,75.82], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
-        infiloop:           { exact:[0.20,2.59,10.69,18.21,20.07,21.09,21.48,21.68,21.53,21.53,21.39,21.14,21.04], lost:[99.03,87.10,46.72,9.25,0,0,0.24,0.49,1.22,1.22,1.95,2.92,3.41], gained:[0,0,0,0,0,1.28,1.83,2.14,2.14,2.14,2.14,2.08,2.08], cell:[65.33,69.68,72.68,74.13,74.30,74.28,72.74,69.57,67.99,66.69,66.13,65.61,65.24], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
-        gd_single_pass:     { exact:[1.37,2.78,15.43,18.36,18.31,18.31,16.16,9.52,8.30,7.28,6.74,6.01,5.32], lost:[92.53,84.80,15.73,0.27,0,0,12.00,48.27,54.67,60.27,63.20,67.20,70.93], gained:[0,0,0,0.12,0,0,0.06,0.06,0,0,0,0,0], cell:[66.37,70.53,73.29,73.67,73.68,73.69,73.63,73.49,73.42,73.38,73.32,73.15,72.92], mem:[54.56,54.56,54.56,54.56,54.56,54.56,54.56] }
-      },
-      cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Hover any point to compare methods under the same FLOP budget. At 116 GFLOPs (4 segments), A3 already solves 33.64% of boards — beating InfiLoop at 4,566 GFLOPs (21.04%) with 39× less compute." },
-        lost:   { s0: 4, ymin: 0, ymax: 75, u: "%", cap: "Lost@R (from 345 GFLOPs to 4,650 GFLOPs): boards already solved at training depth (12 segments) that break when looping longer. Both A3 and A4 lose 0.00% of solved boards." },
-        gained: { s0: 4, ymin: 0, ymax: 4.5, u: "%", cap: "Gained@R: boards still unsolved at 345 GFLOPs (12 segments) that get newly solved as we spend more FLOPs. A3 solves +3.77% more boards (+46 puzzles) with zero regressions." },
-        cell:   { s0: 4, ymin: 64, ymax: 82, u: "%", cap: "Individual square accuracy past training depth: B0 (InfiLoop) drops −9.06% across squares (74.3% → 65.2%), while A3 rises to 80.89%." },
-        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "GPU state memory across 1..160 segments (batch=32): keeping all past passes for softmax attention (dashed red) grows 80× to 1,098 MB; state S stays flat at 103 MB." }
-      }
-    },
-    v1: {
-      series: [
-        { key: "last_lookup", label: "last_lookup (1-slot delta)", color: "var(--rc-last)", w: 2.6, gf: 28.60 },
-        { key: "kda_loop",    label: "kda_loop (v1, bf16 S)",      color: "var(--rc-kda)",  w: 2.6, gf: 28.62 },
-        { key: "carry_last",  label: "carry_last",                 color: "var(--rc-cary)", w: 1.9, gf: 28.54 },
-        { key: "infiloop",    label: "infiloop (1-slot avg)",      color: "var(--rc-infi)", w: 2.1, gf: 28.55 },
-        { key: "loom_ema",    label: "loom_ema (uniform avg)",     color: "var(--rc-loom)", w: 1.9, gf: 28.54 },
-        { key: "window_8",    label: "window_8 (8-pass buffer)",   color: "var(--rc-win8)", w: 1.9, gf: 28.70 },
-        { key: "mesh",        label: "mesh (step-indexed sum)",    color: "var(--rc-mesh)", w: 2.1, gf: 28.60 }
-      ],
-      data: {
-        last_lookup: { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], gained:[0,0,0,0,0,1.52,3.18,4.57,5.08,5.08,5.34,5.27,5.40], cell:[65.60,69.96,73.41,74.95,75.09,75.24,75.33,75.36,75.38,75.44,75.47,75.46,75.48], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
-        kda_loop:    { exact:[0.15,2.59,8.20,16.70,19.43,20.17,20.61,20.80,20.90,20.95,20.95,21.00,20.85], lost:[99.25,86.68,57.79,14.32,0,0,0,0,0.25,0,0,0,0.50], gained:[0,0,0,0,0,0.91,1.45,1.70,1.88,1.88,1.88,1.94,1.88], cell:[64.86,69.08,71.98,73.22,73.46,73.53,73.58,73.61,73.62,73.60,73.61,73.62,73.62], mem:[22.83,22.83,22.83,22.83,22.83,22.83,22.83] },
-        carry_last:  { exact:[0.15,2.59,6.05,15.72,18.46,19.73,20.17,20.41,20.70,20.80,20.85,20.85,20.85], lost:[99.21,85.98,67.20,14.81,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.56,2.10,2.40,2.75,2.87,2.93,2.93,2.93], cell:[64.92,68.41,71.27,72.60,72.87,72.97,73.05,73.08,73.08,73.11,73.12,73.11,73.11], mem:[4.55,4.55,4.55,4.55,4.55,4.55,4.55] },
-        infiloop:    { exact:[0.29,2.64,10.94,18.65,20.21,20.90,21.19,21.24,21.24,20.51,20.75,20.56,20.61], lost:[98.55,86.96,45.89,7.73,0,0.24,1.21,2.42,3.62,7.25,6.52,7.49,7.73], gained:[0,0,0,0,0,0.92,1.53,1.90,2.20,2.20,2.33,2.33,2.45], cell:[65.19,69.67,72.92,74.14,74.36,74.43,74.47,74.50,74.48,74.46,74.50,74.50,74.52], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
-        loom_ema:    { exact:[0.59,2.69,11.72,19.38,21.04,21.34,21.09,21.04,20.61,20.61,20.41,20.36,20.41], lost:[97.22,87.24,44.32,7.89,0,0.70,3.94,4.87,6.96,5.80,7.66,7.66,8.12], gained:[0,0,0,0,0,0.56,1.11,1.30,1.30,0.99,1.24,1.17,1.36], cell:[65.48,69.73,73.06,74.30,74.52,74.57,74.59,74.64,74.59,74.52,74.54,74.49,74.52], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
-        window_8:    { exact:[0.78,2.59,4.88,8.94,11.33,12.70,14.06,15.28,15.87,16.46,16.75,16.85,16.89], lost:[93.10,77.16,56.90,21.12,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.54,3.09,4.46,5.12,5.78,6.11,6.22,6.28], cell:[65.66,68.68,70.14,70.69,70.85,70.88,70.90,70.95,70.91,70.83,70.70,70.51,70.37], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] },
-        mesh:        { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], gained:[0,0,0,0,0,0.18,0.18,0.18,0.18,0.12,0.12,0.12,0.12], cell:[66.65,69.31,71.51,72.41,72.49,72.22,71.45,70.51,69.89,69.03,68.50,67.99,67.64], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
-      },
-      cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 30, u: "%", cap: "7-method baseline survey: 1-slot delta (last_lookup, 27.20%) beats blind running averages (InfiLoop 20.61%, LOOM 20.41%) and step-indexed MeSH (16.31%)." },
-        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Lost@R: InfiLoop (7.7%) and LOOM (8.1%) break ~1 in 12 solved puzzles by segment 160; delta updates cut Lost@160 to 0.4%–0.5%." },
-        gained: { s0: 4, ymin: 0, ymax: 7, u: "%", cap: "Gained@R: extra puzzles newly solved past training depth." },
-        cell:   { s0: 4, ymin: 67, ymax: 76, u: "%", cap: "Square accuracy (segments 12..160): MeSH drops −4.85% because its step-indexed additive state grows unboundedly past segment 12." },
-        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "Measured A100 state memory (batch=32): full cross-loop softmax attention (dashed red) grows 80× to 1,098 MB; recurrent states stay flat." }
-      }
-    }
+  const SERIES = [
+    { key: "last_lookup", label: "last_lookup (1-slot Δ)", color: "var(--rc-last)", w: 2.6 },
+    { key: "kda_loop",    label: "kda_loop (v1, bf16)",    color: "var(--rc-kda)",  w: 2.6 },
+    { key: "carry_last",  label: "carry_last",             color: "var(--rc-cary)", w: 1.9 },
+    { key: "infiloop",    label: "infiloop (1-slot EMA)",  color: "var(--rc-infi)", w: 2.1 },
+    { key: "loom_ema",    label: "loom_ema (static EMA)",  color: "var(--rc-loom)", w: 1.9 },
+    { key: "window_8",    label: "window_8 (8-step buf)",  color: "var(--rc-win8)", w: 1.9 },
+    { key: "mesh",        label: "mesh (step-router +)",   color: "var(--rc-mesh)", w: 2.1 }
+  ];
+
+  const D = {
+    last_lookup: { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], cell:[65.60,69.96,73.41,74.95,75.09,75.24,75.33,75.36,75.38,75.44,75.47,75.46,75.48], drift:[0,7.81,2.50,1.07,0.484,0.344,0.269,0.242,0.219,0.209,0.205,0.209,0.205], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
+    kda_loop:    { exact:[0.15,2.59,8.20,16.70,19.43,20.17,20.61,20.80,20.90,20.95,20.95,21.00,20.85], lost:[99.25,86.68,57.79,14.32,0,0,0,0,0.25,0,0,0,0.50], cell:[64.86,69.08,71.98,73.22,73.46,73.53,73.58,73.61,73.62,73.60,73.61,73.62,73.62], drift:[0,8.19,1.56,0.55,0.301,0.226,0.206,0.197,0.207,0.207,0.203,0.205,0.204], mem:[22.83,22.83,22.83,22.83,22.83,22.83,22.83] },
+    carry_last:  { exact:[0.15,2.59,6.05,15.72,18.46,19.73,20.17,20.41,20.70,20.80,20.85,20.85,20.85], lost:[99.21,85.98,67.20,14.81,0,0,0,0,0,0,0,0,0], cell:[64.92,68.41,71.27,72.60,72.87,72.97,73.05,73.08,73.08,73.11,73.12,73.11,73.11], drift:[0,7.84,1.33,0.63,0.443,0.381,0.355,0.368,0.370,0.371,0.375,0.375,0.372], mem:[4.55,4.55,4.55,4.55,4.55,4.55,4.55] },
+    infiloop:    { exact:[0.29,2.64,10.94,18.65,20.21,20.90,21.19,21.24,21.24,20.51,20.75,20.56,20.61], lost:[98.55,86.96,45.89,7.73,0,0.24,1.21,2.42,3.62,7.25,6.52,7.49,7.73], cell:[65.19,69.67,72.92,74.14,74.36,74.43,74.47,74.50,74.48,74.46,74.50,74.50,74.52], drift:[0,9.67,2.07,0.84,0.438,0.436,0.464,0.522,0.561,0.619,0.612,0.636,0.634], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
+    loom_ema:    { exact:[0.59,2.69,11.72,19.38,21.04,21.34,21.09,21.04,20.61,20.61,20.41,20.36,20.41], lost:[97.22,87.24,44.32,7.89,0,0.70,3.94,4.87,6.96,5.80,7.66,7.66,8.12], cell:[65.48,69.73,73.06,74.30,74.52,74.57,74.59,74.64,74.59,74.52,74.54,74.49,74.52], drift:[0,10.35,2.19,0.73,0.496,0.571,0.787,0.802,0.823,0.821,0.816,0.802,0.825], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
+    window_8:    { exact:[0.78,2.59,4.88,8.94,11.33,12.70,14.06,15.28,15.87,16.46,16.75,16.85,16.89], lost:[93.10,77.16,56.90,21.12,0,0,0,0,0,0,0,0,0], cell:[65.66,68.68,70.14,70.69,70.85,70.88,70.90,70.95,70.91,70.83,70.70,70.51,70.37], drift:[0,9.23,2.70,0.71,0.409,0.241,0.167,0.131,0.111,0.085,0.071,0.069,0.067], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] },
+    mesh:        { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], cell:[66.65,69.31,71.51,72.41,72.49,72.22,71.45,70.51,69.89,69.03,68.50,67.99,67.64], drift:[0,4.82,1.81,2.15,0.593,0.874,1.602,2.507,3.197,4.177,4.880,5.547,6.037], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
   };
   const FULL_MEM = [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07];
-  const TICK_SEGS = new Set([1, 4, 12, 24, 48, 96, 160]);
 
-  let curR = "v2", curM = "exact", hIdx = null;
+  const CFG = {
+    exact: { s0: 0, ymin: 0, ymax: 30, u: "%", cap: "Hover any depth. Dashed line = training horizon (12 segments). State-comparing delta updates climb smoothly to 13.3× depth; blind static/additive rules plateau or drop." },
+    lost:  { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Lost@R (segments 12..160): share of boards already solved at segment 12 that break on deeper loops. InfiLoop (7.7%) and LOOM (8.1%) lose ~1 in 12 solved puzzles; state-comparing delta updates lose 0.4%–0.5%." },
+    cell:  { s0: 4, ymin: 67, ymax: 76, u: "%", cap: "Cell accuracy beyond training depth (12..160): MeSH's clamped step routers + additive slot writes drop −4.85% across cells." },
+    drift: { s0: 4, ymin: 0, ymax: 6.5, u: "", cap: "Per-segment L2 drift ||h_r − h_{r−1}||_2: MeSH diverges 10.2× (0.59 → 6.04), whereas convex delta states settle around 0.20." },
+    mem:   { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "Measured A100 state HBM (B=32): full cross-loop softmax attention (dashed red) grows 80.5× to 1,098 MB; recurrent/fast-weight states stay flat." }
+  };
+
+  let curM = "exact", hIdx = null;
   function el(t, a = {}, txt = null) {
     const n = document.createElementNS(NS, t);
     for (const [k, v] of Object.entries(a)) n.setAttribute(k, v);
@@ -1647,18 +1427,12 @@ body.quarto-dark .lfw-res-widget {
     return n;
   }
 
-  function fmtFlops(s) {
-    const gf = s * 28.8;
-    return gf >= 1000 ? (gf / 1000).toFixed(1) + "T" : Math.round(gf) + "G";
-  }
-
   function draw() {
     svg.innerHTML = "";
-    const R = ROUNDS[curR];
-    const c = R.cfg[curM];
+    const c = CFG[curM];
     const xs = c.isMem ? MSEGS : SEGS.slice(c.s0);
-    const pL = 48, pR = 22, pT = 18, pB = 48;
-    const W = 700 - pL - pR, H = 352 - pT - pB;
+    const pL = 48, pR = 20, pT = 18, pB = 38;
+    const W = 700 - pL - pR, H = 335 - pT - pB;
     const l0 = Math.log2(xs[0]), l1 = Math.log2(xs[xs.length - 1]);
     const xp = s => pL + ((Math.log2(s) - l0) / (l1 - l0)) * W;
     const yp = v => pT + H - ((v - c.ymin) / (c.ymax - c.ymin)) * H;
@@ -1671,18 +1445,16 @@ body.quarto-dark .lfw-res-widget {
         (c.ymax <= 10 ? v.toFixed(1) : Math.round(v)) + c.u));
     }
     xs.forEach(s => {
-      if (!TICK_SEGS.has(s) && xs.length > 9) return;
       const x = xp(s);
-      svg.appendChild(el("text", { x, y: pT + H + 15, "text-anchor": "middle", style: "font:600 9.5px ui-monospace,monospace;fill:var(--r-ink)" }, fmtFlops(s)));
-      svg.appendChild(el("text", { x, y: pT + H + 27, "text-anchor": "middle", style: "font:400 8.8px ui-monospace,monospace;fill:var(--r-muted)" }, `${s} seg`));
+      svg.appendChild(el("text", { x, y: pT + H + 16, "text-anchor": "middle", style: "font:500 9.6px ui-monospace,monospace;fill:var(--r-muted)" }, String(s)));
     });
-    svg.appendChild(el("text", { x: pL + W/2, y: 345, "text-anchor": "middle", style: "font:500 9.6px ui-monospace,monospace;fill:var(--r-muted)" },
-      "Test-Time Compute Budget per Puzzle (FLOPs, log scale · 12 segs = 345 GFLOPs training budget)"));
+    svg.appendChild(el("text", { x: pL + W/2, y: 329, "text-anchor": "middle", style: "font:500 9.8px ui-monospace,monospace;fill:var(--r-muted)" },
+      "Loop Segments (log scale · Train = 12, Test = up to 160 [13.3×])"));
 
     if (xs[0] <= 12) {
       const tx = xp(12);
       svg.appendChild(el("line", { x1: tx, y1: pT, x2: tx, y2: pT + H, style: "stroke:var(--r-muted);stroke-width:1.3;stroke-dasharray:4 4" }));
-      svg.appendChild(el("text", { x: tx + 5, y: pT + 11, "text-anchor": "start", style: "font:500 9.2px ui-monospace,monospace;fill:var(--r-muted)" }, "Train budget (345G)"));
+      svg.appendChild(el("text", { x: tx + 5, y: pT + 11, style: "font:500 9.4px ui-monospace,monospace;fill:var(--r-muted)" }, "Train=12"));
     }
 
     if (c.isMem) {
@@ -1690,8 +1462,8 @@ body.quarto-dark .lfw-res-widget {
       svg.appendChild(el("polyline", { points: pts, style: "fill:none;stroke:var(--rc-full);stroke-width:2.5;stroke-dasharray:5 4" }));
     }
 
-    R.series.forEach(sObj => {
-      const arr = c.isMem ? R.data[sObj.key].mem : R.data[sObj.key][curM].slice(c.s0);
+    SERIES.forEach(sObj => {
+      const arr = c.isMem ? D[sObj.key].mem : D[sObj.key][curM].slice(c.s0);
       const pts = xs.map((s, i) => `${xp(s)},${yp(arr[i])}`).join(" ");
       svg.appendChild(el("polyline", { points: pts, style: `fill:none;stroke:${sObj.color};stroke-width:${sObj.w};stroke-linejoin:round` }));
       xs.forEach((s, i) => svg.appendChild(el("circle", { cx: xp(s), cy: yp(arr[i]), r: 3, style: `fill:${sObj.color}` })));
@@ -1708,18 +1480,18 @@ body.quarto-dark .lfw-res-widget {
     });
 
     const seg = xs[idx];
-    const gflops = Math.round(seg * 28.8);
-    document.getElementById("lfwResHdr").textContent = `~${gflops} GFLOPs/board · ${seg} segs (${(seg/12).toFixed(seg>=12?1:2)}×)`;
+    // 1 segment = 21 block calls * 97 tokens * 14.01M FLOPs/tok = 28.54 GFLOPs/puzzle
+    const gflops = (seg * 28.54).toFixed(seg < 4 ? 1 : 0);
+    document.getElementById("lfwResHdr").textContent = `Seg ${seg} (${(seg/12).toFixed(seg>=12?1:2)}× · ${gflops} GFLOPs)`;
     const rows = [];
-    if (c.isMem) rows.push({ label: "full_attn (all passes)", color: "var(--rc-full)", val: FULL_MEM[idx] });
-    R.series.forEach(sObj => {
-      const arr = c.isMem ? R.data[sObj.key].mem : R.data[sObj.key][curM].slice(c.s0);
-      rows.push({ label: sObj.label, color: sObj.color, val: arr[idx] });
+    if (c.isMem) rows.push({ label: "full_attn", color: "var(--rc-full)", val: FULL_MEM[idx] });
+    SERIES.forEach(sObj => {
+      const arr = c.isMem ? D[sObj.key].mem : D[sObj.key][curM].slice(c.s0);
+      rows.push({ label: sObj.key, color: sObj.color, val: arr[idx] });
     });
-    const higherBetter = (curM === "exact" || curM === "cell" || curM === "gained");
-    rows.sort((a, b) => higherBetter ? (b.val - a.val) : (a.val - b.val));
+    rows.sort((a, b) => (curM === "exact" || curM === "cell") ? (b.val - a.val) : (a.val - b.val));
     document.getElementById("lfwResRows").innerHTML = rows.map(r =>
-      `<div class="lfw-rrow"><span><i class="lfw-rdot" style="background:${r.color}"></i>${r.label}</span><strong>${r.val.toFixed(2)+c.u}</strong></div>`
+      `<div class="lfw-rrow"><span><i class="lfw-rdot" style="background:${r.color}"></i>${r.label}</span><strong>${curM==="drift"?r.val.toFixed(3):r.val.toFixed(2)+c.u}</strong></div>`
     ).join("");
     document.getElementById("lfwResCap").textContent = c.cap;
   }
@@ -1734,138 +1506,169 @@ body.quarto-dark .lfw-res-widget {
     });
   });
 
-  document.querySelectorAll("#lfwResWidget .lfw-rround").forEach(b => {
-    b.addEventListener("click", () => {
-      document.querySelectorAll("#lfwResWidget .lfw-rround").forEach(x => x.classList.remove("active"));
-      b.classList.add("active");
-      curR = b.dataset.r;
-      hIdx = null;
-      draw();
-    });
-  });
-
   draw();
 })();
 </script>
 
-<section id="accuracy-under-matched-flop-budgets" class="level3">
-<h3 class="anchored" data-anchor-id="accuracy-under-matched-flop-budgets">1. Accuracy Under Matched FLOP Budgets</h3>
-<p>Because <code>A3</code> (<code>29.09 GFLOPs/seg</code>) and <code>B0: InfiLoop</code> (<code>28.55 GFLOPs/seg</code>) spend almost identical FLOPs per segment, comparing them across compute budgets shows how much better information flow buys per FLOP:</p>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
-<col style="width: 20%">
+<col style="width: 8%">
+<col style="width: 8%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
 </colgroup>
 <thead>
 <tr class="header">
-<th style="text-align: right;">Test Compute Budget / Puzzle</th>
-<th style="text-align: right;">Loop Segments</th>
-<th style="text-align: right;"><code>B0: InfiLoop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span></th>
-<th style="text-align: right;"><code>A2: Pass-End S_attn + S_mlp</code></th>
-<th style="text-align: right;"><strong><code>A3: Per-Layer S_attn + S_mlp</code> (Ours)</strong></th>
+<th>Loop Memory</th>
+<th>State Shape</th>
+<th style="text-align: right;">Step Time</th>
+<th style="text-align: right;"><code>1×</code> (<code>12</code>)</th>
+<th style="text-align: right;"><code>4×</code> (<code>48</code>)</th>
+<th style="text-align: right;"><code>13.3×</code> (<code>160</code>)</th>
+<th style="text-align: right;"><code>Δ (160−12)</code></th>
+<th style="text-align: right;"><code>Lost@160</code> ↓</th>
+<th style="text-align: right;"><code>Drift@160</code></th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td style="text-align: right;"><strong><code>~58 GFLOPs</code></strong></td>
-<td style="text-align: right;"><code>2</code> (<code>0.17×</code>)</td>
-<td style="text-align: right;"><code>2.59%</code></td>
-<td style="text-align: right;"><code>2.88%</code></td>
-<td style="text-align: right;"><strong><code>13.62%</code></strong></td>
+<td><strong><code>last_lookup</code></strong> <em>(recursive 1-slot Δ)</em></td>
+<td><code>[1, B, T, D]</code></td>
+<td style="text-align: right;"><code>205 ms</code></td>
+<td style="text-align: right;"><strong>23.14%</strong></td>
+<td style="text-align: right;"><strong>27.00%</strong></td>
+<td style="text-align: right;"><strong>27.20%</strong></td>
+<td style="text-align: right;"><strong>+4.05%</strong></td>
+<td style="text-align: right;"><strong>0.42%</strong></td>
+<td style="text-align: right;"><code>0.205</code></td>
 </tr>
 <tr class="even">
-<td style="text-align: right;"><strong><code>~116 GFLOPs</code></strong></td>
-<td style="text-align: right;"><code>4</code> (<code>0.33×</code>)</td>
-<td style="text-align: right;"><code>10.69%</code></td>
-<td style="text-align: right;"><code>13.82%</code></td>
-<td style="text-align: right;"><strong><code>33.64%</code></strong></td>
+<td><strong><code>kda_loop</code> (v1)</strong> <em>(8-slot bf16 Δ)</em>*</td>
+<td><code>[8, B, T, D]</code></td>
+<td style="text-align: right;"><code>198 ms</code></td>
+<td style="text-align: right;"><code>19.43%</code></td>
+<td style="text-align: right;"><code>20.90%</code></td>
+<td style="text-align: right;"><code>20.85%</code> <em>(21.0% <span class="citation" data-cites="128">@128</span>)</em></td>
+<td style="text-align: right;"><code>+1.42%</code></td>
+<td style="text-align: right;"><strong>0.50%</strong> <em>(0.0% <span class="citation" data-cites="128">@128</span>)</em></td>
+<td style="text-align: right;"><strong>0.204</strong></td>
 </tr>
 <tr class="odd">
-<td style="text-align: right;"><strong><code>~345 GFLOPs</code></strong> <em>(train budget)</em></td>
-<td style="text-align: right;"><code>12</code> (<code>1.0×</code>)</td>
-<td style="text-align: right;"><code>20.07%</code></td>
-<td style="text-align: right;"><code>23.49%</code></td>
-<td style="text-align: right;"><strong><code>40.38%</code></strong></td>
+<td><strong><code>carry_last</code></strong></td>
+<td><code>[1, B, T, D]</code></td>
+<td style="text-align: right;"><code>150 ms</code></td>
+<td style="text-align: right;"><code>18.46%</code></td>
+<td style="text-align: right;"><code>20.70%</code></td>
+<td style="text-align: right;"><code>20.85%</code></td>
+<td style="text-align: right;"><code>+2.39%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.372</code></td>
 </tr>
 <tr class="even">
-<td style="text-align: right;"><strong><code>~1,390 GFLOPs</code></strong></td>
-<td style="text-align: right;"><code>48</code> (<code>4.0×</code>)</td>
-<td style="text-align: right;"><code>21.53%</code></td>
-<td style="text-align: right;"><code>25.54%</code></td>
-<td style="text-align: right;"><strong><code>42.43%</code></strong></td>
+<td><strong><code>infiloop</code></strong> <em>(scalar additive EMA)</em></td>
+<td><code>[1, B, T, D]</code></td>
+<td style="text-align: right;"><code>154 ms</code></td>
+<td style="text-align: right;"><code>20.21%</code></td>
+<td style="text-align: right;"><code>21.24%</code></td>
+<td style="text-align: right;"><code>20.61%</code></td>
+<td style="text-align: right;"><code>+0.39%</code></td>
+<td style="text-align: right;"><strong>7.73%</strong></td>
+<td style="text-align: right;"><code>0.634</code></td>
 </tr>
 <tr class="odd">
-<td style="text-align: right;"><strong><code>~4,600 GFLOPs</code></strong></td>
-<td style="text-align: right;"><code>160</code> (<code>13.3×</code>)</td>
-<td style="text-align: right;"><code>21.04%</code> <em>(drops)</em></td>
-<td style="text-align: right;"><code>25.73%</code></td>
-<td style="text-align: right;"><strong><code>42.63%</code></strong></td>
+<td><strong><code>loom_ema</code></strong> <em>(static uniform EMA)</em></td>
+<td><code>[1, B, T, D]</code></td>
+<td style="text-align: right;"><code>153 ms</code></td>
+<td style="text-align: right;"><code>21.04%</code></td>
+<td style="text-align: right;"><code>20.61%</code></td>
+<td style="text-align: right;"><code>20.41%</code></td>
+<td style="text-align: right;"><strong>−0.63%</strong></td>
+<td style="text-align: right;"><strong>8.12%</strong></td>
+<td style="text-align: right;"><code>0.825</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>window_8</code></strong> <em>(raw 8-step buffer)</em>*</td>
+<td><code>[8, B, T, D]</code></td>
+<td style="text-align: right;"><code>391 ms</code></td>
+<td style="text-align: right;"><code>11.33%</code></td>
+<td style="text-align: right;"><code>15.87%</code></td>
+<td style="text-align: right;"><code>16.89%</code></td>
+<td style="text-align: right;"><code>+5.57%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.067</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>mesh</code></strong> <em>(step-indexed additive)</em>*</td>
+<td><code>[8, B, T, D]</code></td>
+<td style="text-align: right;"><code>192 ms</code></td>
+<td style="text-align: right;"><code>16.89%</code></td>
+<td style="text-align: right;"><code>16.60%</code></td>
+<td style="text-align: right;"><code>16.31%</code></td>
+<td style="text-align: right;"><strong>−0.59%</strong></td>
+<td style="text-align: right;"><strong>4.05%</strong></td>
+<td style="text-align: right;"><strong>6.037</strong></td>
 </tr>
 </tbody>
 </table>
-<p>At <strong><code>116 GFLOPs</code></strong> (<code>4</code> segments), <code>A3</code> already solves <strong><code>33.64%</code></strong> of unseen boards — <strong><code>+12.6</code> percentage points higher</strong> than <code>InfiLoop</code> even when <code>InfiLoop</code> spends <strong><code>4,568 GFLOPs</code></strong> (<code>39×</code> more FLOPs). And as we scale compute from <code>345 GFLOPs</code> to <code>4,650 GFLOPs</code>, <code>InfiLoop</code> peaks early and drops back down, whereas <code>A3</code> climbs at every single checkpoint (<code>40.38% → 42.63%</code>).</p>
+<p>Three things jumped right out of Round 1:</p>
+<ol type="1">
+<li><strong>Better accuracy at <code>1/6</code> the FLOPs.</strong> Hover <code>Seg 24</code> (<code>2×</code> depth = <strong><code>685 GFLOPs/board</code></strong>) on the chart above: <code>last_lookup</code> (1-slot delta) already hits <strong><code>25.59%</code></strong>, beating <code>infiloop</code>, <code>loom_ema</code>, <code>carry_last</code>, and <code>mesh</code> even when they burn <strong><code>6.7×</code> more compute</strong> out at <code>Seg 160</code> (<strong><code>4,566 GFLOPs/board</code></strong>, <code>16.3%–20.85%</code>).</li>
+<li><strong>Additive step-routers collapse past <code>N_train</code>.</strong> Switch the chart above to <strong>Cell Accuracy</strong> or <strong>Latent Drift</strong>: <code>MeSH</code> loses <code>−4.85%</code> of cells (<code>72.49% → 67.64%</code>) as its additive slot state drifts <code>10.2×</code> off-manifold (<code>0.59 → 6.04</code>).</li>
+<li><strong>State-blind EMAs overthink (<code>Lost@160 ≈ 8%</code>).</strong> Switch the chart to <strong><code>Lost@R</code></strong>: <code>InfiLoop</code> and <code>LOOM</code> solve extra boards up to <code>4×</code> depth (<code>Oracle@160 = 22.2%–22.5%</code>), then <strong>corrupt ~1 in 12 already-solved boards</strong> by segment 160 because <code>w(z)</code> scores the new candidate without checking what memory already holds. Both state-comparing delta rules (<code>last_lookup</code> and <code>kda_loop</code>) cut <code>Lost@160</code> by <strong><code>15×–19×</code> (<code>0.42%–0.50%</code>)</strong>.</li>
+<li><strong>Two bugs we caught in <code>kda_loop</code> (v1) — and why <code>last_lookup</code> surged to <code>27.2%</code>:</strong>
+<ul>
+<li>First, our 1-step <code>last_lookup</code> baseline fed its blended output <code>out</code> back into the 2-item softmax <code>[S_prev, x]</code> (<code>S_next = S_prev + sigmoid(e(x) - e(S_prev)) * (x - S_prev)</code>) — making it an <strong>accumulator-free <code>K = 1</code> bilinear delta rule</strong> rather than a raw 1-pass lookup (when we tested raw <code>[x_{p-1}, x_p]</code> lookup without recurrence on <code>4×4</code> Sudoku, accuracy dropped from <code>92.8%</code> to <code>54.2%</code>).</li>
+<li>Second, a precision audit of <code>kda_loop</code> (v1) uncovered a quiet systems bug: storing <code>S</code> in <code>bfloat16</code> (<code>ulp(1.0) = 2^-7 ≈ 0.0078</code>) <strong>froze <code>66%–97%</code> of <code>S</code> coordinates</strong> whenever a slot’s step size dipped below <code>0.004</code>, while broadcast softmax routing pulled all 8 slots toward the same vector instead of orthogonal <code>outer(k, err)</code> subspaces.*</li>
+</ul></li>
+</ol>
 </section>
-<section id="controlled-5-arm-state-flow-ablation-b0-a4" class="level3">
-<h3 class="anchored" data-anchor-id="controlled-5-arm-state-flow-ablation-b0-a4">2. Controlled 5-Arm State-Flow Ablation (<code>B0 → A4</code>)</h3>
-<p>To see <em>which</em> design choice drives the gain, each row below changes <strong>one piece at a time</strong> on the exact same <code>6.8M</code> backbone (<code>float32</code> state <code>S</code>, <code>dk = 8</code>, <code>14,400</code> training steps):</p>
+<section id="round-2-clean-5-step-gated-delta-ablation-ladder" class="level3">
+<h3 class="anchored" data-anchor-id="round-2-clean-5-step-gated-delta-ablation-ladder">Round 2: Clean 5-Step Gated-Delta Ablation Ladder</h3>
+<p>Fixing <code>S</code> to true IEEE-754 <code>float32</code> (<code>autocast(enabled=False)</code> — only <code>+305 MB</code> VRAM on a 40 GB A100) and replacing softmax broadcast slots with textbook <code>outer(k, v - k @ S)</code> (<code>||k||_2 = 1</code>), we isolate <strong>one architectural change per row</strong> on the exact same <code>6.8M</code> CRN backbone:</p>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 10%">
-<col style="width: 10%">
-<col style="width: 10%">
-<col style="width: 10%">
-<col style="width: 10%">
-<col style="width: 10%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 18%">
+<col style="width: 13%">
 </colgroup>
 <thead>
 <tr class="header">
 <th>Arm</th>
-<th>Cross-Pass State</th>
+<th>Loop Memory</th>
 <th><code>S</code> Split</th>
-<th>Where <code>S</code> Updates</th>
+<th>Write Granularity</th>
 <th><code>beta</code> Gate</th>
-<th style="text-align: right;"><code>1×</code> (<code>12</code>)</th>
-<th style="text-align: right;"><code>4×</code> (<code>48</code>)</th>
-<th style="text-align: right;"><code>13.3×</code> (<code>160</code>)</th>
-<th style="text-align: right;"><code>Lost@160</code> ↓</th>
-<th style="text-align: right;"><code>Gained@160</code> ↑</th>
-<th style="text-align: right;"><code>Cell@160</code></th>
+<th style="text-align: right;"><code>4×4</code> Toy (<code>150</code> steps)</th>
+<th><code>9×9</code> Sudoku-Extreme (<code>1× → 13.3×</code> Exact / Cell)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td><strong>B0</strong></td>
-<td><code>infiloop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span></td>
-<td>1 running-avg vector</td>
+<td><code>infiloop</code> <em>(baseline)</em></td>
+<td>1 scalar EMA</td>
 <td>End of pass</td>
 <td><code>w(v)</code> only</td>
-<td style="text-align: right;"><code>20.07%</code></td>
-<td style="text-align: right;"><code>21.53%</code></td>
-<td style="text-align: right;"><code>21.04%</code></td>
-<td style="text-align: right;"><code>3.41%</code></td>
-<td style="text-align: right;"><code>2.08%</code></td>
-<td style="text-align: right;"><code>65.24%</code></td>
+<td style="text-align: right;"><code>54.7%</code></td>
+<td><code>20.07% → 21.04%</code> <em>(Cell drops <code>74.3% → 65.2%</code>, <code>Lost=3.4%</code>)</em></td>
 </tr>
 <tr class="even">
 <td><strong>A1</strong></td>
 <td><code>gd_single_pass</code></td>
-<td>1 shared <code>S</code> <code>[8, D]</code></td>
+<td>1 shared <code>S</code> <code>[dk, D]</code></td>
 <td>End of pass</td>
 <td><code>sigmoid(vn @ w_b)</code></td>
-<td style="text-align: right;"><code>18.31%</code></td>
-<td style="text-align: right;"><code>8.30%</code></td>
-<td style="text-align: right;"><code>5.32%</code></td>
-<td style="text-align: right;"><code>70.93%</code></td>
-<td style="text-align: right;"><code>0.00%</code></td>
-<td style="text-align: right;"><code>72.92%</code></td>
+<td style="text-align: right;"><code>32.8%</code></td>
+<td><code>18.31% → 5.32%</code> <em>(Cell holds <code>73.7% → 72.9%</code>)</em></td>
 </tr>
 <tr class="odd">
 <td><strong>A2</strong></td>
@@ -1873,187 +1676,45 @@ body.quarto-dark .lfw-res-widget {
 <td><strong><code>S_attn</code> + <code>S_mlp</code></strong></td>
 <td>End of pass</td>
 <td><code>sigmoid(vn @ w_b)</code></td>
-<td style="text-align: right;"><code>23.49%</code></td>
-<td style="text-align: right;"><code>25.54%</code></td>
-<td style="text-align: right;"><code>25.73%</code></td>
-<td style="text-align: right;"><code>0.83%</code></td>
-<td style="text-align: right;"><code>3.19%</code></td>
-<td style="text-align: right;"><code>75.82%</code></td>
+<td style="text-align: right;"><code>34.4%</code></td>
+<td><em>Running (~15 min left; ahead of B0/A1 in train)…</em></td>
 </tr>
 <tr class="even">
 <td><strong>A3</strong></td>
-<td><strong><code>gd_dual_layer</code></strong></td>
-<td><strong><code>S_attn</code> + <code>S_mlp</code></strong></td>
-<td><strong>Every layer</strong></td>
-<td><strong><code>sigmoid(vn @ w_b)</code></strong></td>
-<td style="text-align: right;"><strong>40.38%</strong></td>
-<td style="text-align: right;"><strong>42.43%</strong></td>
-<td style="text-align: right;"><strong>42.63%</strong></td>
-<td style="text-align: right;"><strong>0.00%</strong></td>
-<td style="text-align: right;"><strong>3.77%</strong></td>
-<td style="text-align: right;"><strong>80.89%</strong></td>
+<td><code>gd_dual_layer</code></td>
+<td><code>S_attn</code> + <code>S_mlp</code></td>
+<td><strong>Every sublayer <code>(p, m)</code></strong></td>
+<td><code>sigmoid(vn @ w_b)</code></td>
+<td style="text-align: right;"><code>46.9%</code> <em>(+12.5 pts)</em></td>
+<td><em>Running on A100…</em></td>
 </tr>
 <tr class="odd">
 <td><strong>A4</strong></td>
 <td><code>gd_dual_layer_pred</code></td>
 <td><code>S_attn</code> + <code>S_mlp</code></td>
-<td>Every layer</td>
-<td><code>sigmoid(vn@w_b − pn@w_p)</code></td>
-<td style="text-align: right;"><code>37.65%</code></td>
-<td style="text-align: right;"><code>38.92%</code></td>
-<td style="text-align: right;"><code>39.11%</code></td>
-<td style="text-align: right;"><strong>0.00%</strong></td>
-<td style="text-align: right;"><code>2.35%</code></td>
-<td style="text-align: right;"><code>80.18%</code></td>
+<td>Every sublayer <code>(p, m)</code></td>
+<td><strong><code>sigmoid(vn@w_b − pn@w_p)</code></strong></td>
+<td style="text-align: right;"><strong>65.6%</strong> <em>(+18.7 pts)</em></td>
+<td><em>Running on A100…</em></td>
 </tr>
 </tbody>
 </table>
-<p>What each step teaches us:</p>
-<ol type="1">
-<li><strong><code>B0</code> (<code>InfiLoop</code>, <code>21.04%</code>):</strong> Solves <code>20.07%</code> at training depth, peaks at <code>36</code> segments (<code>21.68%</code>), and then loses <code>3.41%</code> of its solved boards by segment <code>160</code> while individual square accuracy drops <strong><code>−9.06%</code></strong> (<code>74.30% → 65.24%</code>).</li>
-<li><strong><code>A1</code> (<code>1</code> shared <code>S</code> at pass end, <code>5.32%</code> — a useful failure):</strong> Writing the end-of-pass hidden vector <code>x</code> into a single <code>S</code> outside the residual block fails at high loop counts. Attention routing updates and MLP digit updates overwrite the same subspace inside <code>S</code>, flipping <code>1–2</code> squares per board (<code>Cell@160</code> stays <code>72.92%</code>, while <code>81/81</code> exact solve drops to <code>5.32%</code>).</li>
-<li><strong><code>A1 → A2</code> (Separate <code>S_attn</code> and <code>S_mlp</code>, <code>5.32% → 25.73%</code>):</strong> Giving Attention and MLP their own <code>S</code> matrices inside the residual stream — still updated only once per pass — fixes the collision (<code>+20.41</code> points over <code>A1</code>, <code>+4.69</code> points over <code>B0</code>, and <code>4×</code> lower <code>Lost@160</code>).</li>
-<li><strong><code>A2 → A3</code> (Update <code>S</code> inside every layer, <code>25.73% → 42.63%</code>, <code>0</code> extra parameters):</strong> <code>A3</code> has the <strong>exact same parameter count</strong> as <code>A2</code> (<code>6,885,416</code> params) and <code>+1.1%</code> FLOPs, yet jumps <strong><code>+16.90</code> points</strong> and reaches <strong><code>Lost@160 = 0.00%</code></strong>. When <code>Layer 0</code> writes into <code>S_attn, S_mlp</code>, <code>Layer 1</code> immediately reads that updated memory inside the same pass instead of waiting for the next pass.</li>
-<li><strong><code>A3 → A4</code> (Testing an explicit <code>- pred @ w_p</code> brake inside <code>beta</code>, <code>39.11%</code> vs <code>42.63%</code>):</strong> We also tested subtracting <code>rms_norm(pred) @ w_p</code> inside <code>beta</code> so high confidence in <code>pred</code> would force <code>beta -&gt; 0</code>. On a tiny <code>150</code>-step <code>4×4</code> Sudoku sanity test, <code>A4</code> beat <code>A3</code> (<code>65.6%</code> vs <code>46.9%</code>). On full <code>14,400</code>-step <code>9×9</code> training, however, <strong><code>A3</code> already achieves <code>Lost@160 = 0.00%</code></strong> because <code>err = v - k @ S</code> naturally goes to zero when <code>v</code> agrees with <code>S</code>. Adding a second brake inside <code>beta</code> (<code>A4</code>) keeps <code>Lost@160 = 0.00%</code> too, but makes late multi-step updates slightly too cautious (<code>Gained@160 = 2.35%</code> vs <code>3.77%</code>). The simpler delta rule wins.</li>
-</ol>
-</section>
-<section id="earlier-7-method-baseline-survey-precision-lesson" class="level3">
-<h3 class="anchored" data-anchor-id="earlier-7-method-baseline-survey-precision-lesson">3. Earlier 7-Method Baseline Survey &amp; Precision Lesson</h3>
-<p>Before running the controlled <code>B0–A4</code> ladder above, we ran a broad 7-method baseline survey (click <strong>7-Method Baseline Survey</strong> in the chart above):</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 11%">
-<col style="width: 11%">
-<col style="width: 15%">
-<col style="width: 15%">
-<col style="width: 15%">
-<col style="width: 15%">
-<col style="width: 15%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Baseline Method</th>
-<th>State per Token</th>
-<th style="text-align: right;"><code>1×</code> (<code>12</code>)</th>
-<th style="text-align: right;"><code>4×</code> (<code>48</code>)</th>
-<th style="text-align: right;"><code>13.3×</code> (<code>160</code>)</th>
-<th style="text-align: right;"><code>Lost@160</code> ↓</th>
-<th style="text-align: right;"><code>Gained@160</code> ↑</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong><code>last_lookup</code></strong> <em>(recursive 1-slot delta)</em></td>
-<td><code>[1, D]</code></td>
-<td style="text-align: right;"><strong>23.14%</strong></td>
-<td style="text-align: right;"><strong>27.00%</strong></td>
-<td style="text-align: right;"><strong>27.20%</strong></td>
-<td style="text-align: right;"><strong>0.42%</strong></td>
-<td style="text-align: right;"><strong>5.40%</strong></td>
-</tr>
-<tr class="even">
-<td><strong><code>kda_loop</code> (v1)</strong> <em>(8-slot <code>bfloat16</code> delta)</em></td>
-<td><code>[8, D]</code></td>
-<td style="text-align: right;"><code>19.43%</code></td>
-<td style="text-align: right;"><code>20.90%</code></td>
-<td style="text-align: right;"><code>20.85%</code></td>
-<td style="text-align: right;"><strong>0.50%</strong></td>
-<td style="text-align: right;"><code>1.88%</code></td>
-</tr>
-<tr class="odd">
-<td><strong><code>carry_last</code></strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[5]</a></span></td>
-<td><code>[1, D]</code></td>
-<td style="text-align: right;"><code>18.46%</code></td>
-<td style="text-align: right;"><code>20.70%</code></td>
-<td style="text-align: right;"><code>20.85%</code></td>
-<td style="text-align: right;"><code>0.00%</code></td>
-<td style="text-align: right;"><code>2.93%</code></td>
-</tr>
-<tr class="even">
-<td><strong><code>infiloop</code></strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span></td>
-<td><code>[1, D]</code></td>
-<td style="text-align: right;"><code>20.21%</code></td>
-<td style="text-align: right;"><code>21.24%</code></td>
-<td style="text-align: right;"><code>20.61%</code></td>
-<td style="text-align: right;"><code>7.73%</code></td>
-<td style="text-align: right;"><code>2.45%</code></td>
-</tr>
-<tr class="odd">
-<td><strong><code>loom_ema</code></strong> <em>(uniform running average)</em></td>
-<td><code>[1, D]</code></td>
-<td style="text-align: right;"><code>21.04%</code></td>
-<td style="text-align: right;"><code>20.61%</code></td>
-<td style="text-align: right;"><code>20.41%</code></td>
-<td style="text-align: right;"><code>8.12%</code></td>
-<td style="text-align: right;"><code>1.36%</code></td>
-</tr>
-<tr class="even">
-<td><strong><code>window_8</code></strong> <em>(8-pass sliding window)</em></td>
-<td><code>[8, D]</code></td>
-<td style="text-align: right;"><code>11.33%</code></td>
-<td style="text-align: right;"><code>15.87%</code></td>
-<td style="text-align: right;"><code>16.89%</code></td>
-<td style="text-align: right;"><code>0.00%</code></td>
-<td style="text-align: right;"><code>6.28%</code></td>
-</tr>
-<tr class="odd">
-<td><strong><code>mesh</code></strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[12]</a></span></td>
-<td><code>[8, D]</code></td>
-<td style="text-align: right;"><code>16.89%</code></td>
-<td style="text-align: right;"><code>16.60%</code></td>
-<td style="text-align: right;"><code>16.31%</code></td>
-<td style="text-align: right;"><code>4.05%</code></td>
-<td style="text-align: right;"><code>0.12%</code></td>
-</tr>
-</tbody>
-</table>
-<p>That first sweep taught us a critical implementation lesson that unlocked <code>A3</code>:</p>
-<ul>
-<li><strong>Never keep loop state <code>S</code> in <code>bfloat16</code>.</strong> In <code>kda_loop (v1)</code>, <code>S</code> was stored in <code>bfloat16</code>, where the gap between numbers near <code>1.0</code> is <code>2^-7 ≈ 0.0078</code>. Whenever a gated step <code>beta * err</code> was smaller than <code>0.004</code>, <code>bfloat16</code> addition rounded <code>S + step</code> right back to <code>S</code> — <strong>freezing <code>66%–97%</code> of <code>S</code> coordinates</strong>. Keeping <code>S</code> in <code>float32</code> (<code>torch.autocast(..., enabled=False)</code>) costs just <code>+305 MB</code> of GPU memory and lets small multi-pass refinements accumulate cleanly across <code>6,720</code> layer visits.</li>
-</ul>
+<p><em>(Live note: <code>B0</code> and <code>A1</code> have completed <code>14,400</code> steps + <code>1..160</code>-segment rollout; <code>A2</code>, <code>A3</code>, and <code>A4</code> are finishing on <code>A100-40GB</code> and will populate here as soon as they complete.)</em></p>
 <hr>
 </section>
 </section>
-<section id="references" class="level2">
-<h2 class="anchored" data-anchor-id="references">References</h2>
-<div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
-<div id="ref-liu2026blog" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[1] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
-</div>
-<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[2] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
-</div>
-<div id="ref-sun2025cod" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[3] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
-</div>
-<div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[4] </div><div class="csl-right-inline">N. Saunshi, S. Nishikawa, S. Singh, S. J. Reddi, and S. Kumar, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
-</div>
-<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[5] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
-</div>
-<div id="ref-li2026infiloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">P. Li, D. Muhtar, Y. He, J. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
-</div>
-<div id="ref-sudokuextreme2025" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Sudoku-extreme dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">https://huggingface.co/datasets/sapientinc/sudoku-extreme</a></div>
-</div>
-<div id="ref-le2026survey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
-</div>
-<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
-</div>
-<div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
-</div>
-<div id="ref-bae2025mor" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
-</div>
-<div id="ref-yu2026mesh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
-</div>
-</div>
+<section id="papers" class="level2">
+<h2 class="anchored" data-anchor-id="papers">Papers</h2>
+<ul>
+<li>Saunshi, Nishikawa, Singh, Reddi, Kumar, “Reasoning with Latent Thoughts: On the Power of Looped Transformers”, <a href="https://arxiv.org/abs/2502.17416">arXiv 2502.17416</a>, ICLR 2025.</li>
+<li>Geiping et al., “Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach (Huginn)”, <a href="https://arxiv.org/abs/2502.05171">arXiv 2502.05171</a>, 2025.</li>
+<li>Bae et al., “Mixture-of-Recursions: Learning Dynamic Recursive Depths for Adaptive Token-Level Computation (MoR)”, <a href="https://arxiv.org/abs/2507.10524">arXiv 2507.10524</a>, 2025.</li>
+<li>Yang, Kautz, Hatamizadeh, “Gated Delta Networks: Improving Mamba2 with Delta Rule”, <a href="https://arxiv.org/abs/2412.06464">arXiv 2412.06464</a>, ICLR 2025.</li>
+<li>Schlag, Irie, Schmidhuber, “Linear Transformers Are Secretly Fast Weight Programmers”, <a href="https://arxiv.org/abs/2102.11174">arXiv 2102.11174</a>, ICML 2021.</li>
+<li>Yu et al., “MeSH: Memory-as-State-Highways for Looped Transformers”, ICLR 2026.</li>
+<li>Li, Muhtar, He, Su, Yin, Liu, “Scaling to Tens of Thousands of Test-Time Iterations with Loop-Native Attention Residuals (InfiLoop)”, <a href="https://arxiv.org/abs/2610.11570">arXiv 2610.11570</a>, 2026.</li>
+<li>Le et al., “Looped Transformers: Architecture, Training, and Inference”, arXiv:2611.35712v2, 2026.</li>
+</ul>
 
 
 </section>

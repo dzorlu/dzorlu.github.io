@@ -7,6 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-01-10">
+<meta name="description" content="Remove the softmax and the KV cache becomes one small matrix. Each token updates it with a gradient step, then reads it.">
 
 <title>Linear attention: a memory that is learned – Tinkerings</title>
 <style>
@@ -334,6 +335,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </div>
   </div>
 
+<div>
+  <div class="description">
+    Remove the softmax and the KV cache becomes one small matrix. Each token updates it with a gradient step, then reads it.
+  </div>
+</div>
 
 
 <div class="quarto-title-meta">
@@ -365,26 +371,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="drop-the-softmax" class="level2">
 <h2 class="anchored" data-anchor-id="drop-the-softmax">Drop the softmax</h2>
-<p>Without the softmax the output is two matrix products, and you can move the brackets by association rule.</p>
+<p>Without the softmax the output is two matrix products, and you can move the brackets:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> (q <span class="op">@</span> K.T) <span class="op">@</span> V   <span class="op">=</span>   q <span class="op">@</span> (K.T <span class="op">@</span> V)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>K.T @ V</code> is <code>[dk, T] @ [T, dv] -&gt; [dk, dv]</code>. T is gone from the shape, and <code>q</code> is not in it. Call it <code>S</code>. It depends only on the past, so it is ready before the new token shows up, and the new token only computes <code>q @ S</code>.</p>
 </section>
 <section id="the-loop" class="level2">
 <h2 class="anchored" data-anchor-id="the-loop">The loop</h2>
 <p><code>K.T @ V</code> is a sum over tokens: one outer product of key and value per token. So you can build <code>S</code> one token at a time:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> linear_attention_recurrent(q, k, v):</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">"""</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co">    q, k (T, dk),</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co">    v (T, dv).</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co">    Returns (o (T, dv), S (dk, dv)).</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co">    """</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    T, dk, dv <span class="op">=</span> q.shape[<span class="dv">0</span>], q.shape[<span class="dv">1</span>], v.shape[<span class="dv">1</span>]</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    S <span class="op">=</span> torch.zeros(dk, dv)</span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    o <span class="op">=</span> torch.zeros(T, dv)</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">0</span>, T):</span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        S <span class="op">+=</span> torch.outer(k[t], v[t]) <span class="co"># [dk, dv]</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>        o[t] <span class="op">=</span> q[t].unsqueeze(<span class="dv">0</span>) <span class="op">@</span> S <span class="co"># [1, dk] [dk, dv]</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> o, S</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> zeros(dk, dv)                 <span class="co"># [dk, dv], never grows</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> each new token:</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    S <span class="op">+=</span> outer(k, v)              <span class="co"># [dk] x [dv] -&gt; [dk, dv]    write</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    o  <span class="op">=</span> q <span class="op">@</span> S                    <span class="co"># [1, dk] @ [dk, dv] -&gt; [1, dv]    read</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Three tokens, dk = dv = 2:</p>
 <pre><code>K  [3, 2]         V  [3, 2]
 [[1, 0],          [[10, 1],
