@@ -75,7 +75,7 @@ Returning to multi-turn SQLite (`examples/text_to_sql` in `miles`, where the mod
    - **Per-turn token cap and premature stops (`40%` of missed evals):** across the `89` missed questions in our Gate 1 post-step-0 eval dump (`111 / 200` solved), `53` opened `<solution>` (`50` complete queries with genuine SQL mistakes such as `LEFT JOIN` vs. `INNER JOIN`, missing `CAST(col AS REAL)` on text columns, or `COUNT(DISTINCT CASE ...)`, plus `3` cut mid-SQL at `2,048` tokens), while **`36` never opened a `<solution>` tag at all**—either hitting the `2,048`-token per-turn cap inside `<|content_thinking|>` / verification text or stopping on Turn 1 after writing `"I'll inspect the relevant tables..."` with zero tool calls (which the episode runner immediately grades as `-1.0`).
    - **Few-shot prompt bleed:** the shipped prompt uses a Qwen XML worked example about farm animals, causing Mini to open answers on Magic: The Gathering card databases with `"Verification of external knowledge (\"pig is represented by species = 'pig'.\"): not applicable..."`.
 
-Fixing the obvious LoRA LR (`3e-4` constant), turn budget (`5` tool turns, `3,072` tokens/turn, `16K` context), and batch size (`8×4`) gets the baseline moving, while leaving data filtering, prompt cleanup, reasoning effort, and reward shaping for the supervisor to adjust mid-run.
+Fixing the three obvious settings—raising the LoRA learning rate to `3e-4` constant, lifting the turn budget to `5` tool turns and `3,072` tokens/turn at `16K` context, and doubling the batch to `8×4`—got the baseline moving immediately: across 20 steps (`65.2 min`, `$10.54` on one B200, `151.4 GiB` peak memory, `16 / 20` active gradient steps), held-out accuracy on the 200 unseen-database questions in `BIRD mini-dev` climbed from **`63.5%` (`127 / 200`) at step 0 to `68.5%` (`137 / 200`) at step 10 and `69.5%` (`139 / 200`) at step 20 (`+6.0` points)**. Gains slowed from `+5.0` points in the first half to `+1.0` point in the second half (`20.5` points below the `90.0%` ceiling), leaving data filtering, prompt cleanup, LR cooldown, reasoning effort, and reward shaping for the supervisor to adjust mid-run.
 
 ---
 
@@ -181,8 +181,8 @@ Running base Inkling 2 Mini across samples of the offline pool showed clear room
 |---|---|
 | `miles` + SGLang NVFP4 LoRA adapter serving & checkpoint reload on 1× B200 | **Done** (`434 / 434` tensors SHA-256 verified in `~0.5–1.1 s` syncs; `ckpt/` saves every 5 steps) |
 | Inner dataset & 3-way split (`BIRD-Platinum` hard train $\to$ `BIRD mini-dev 2026` `200 / 100 / 200`) | **Done** (`0` DB overlap, `3 s` SQLite timeout, `3.9 min` per 200-item eval) |
-| First 20-step baseline (`lr = 5e-5` cosine, `4×4`, `2,048` tok/turn) | **Done** (`45.3 min`, `~$7`; exposed zero-grad steps, under-scaled LoRA LR, and `2,048` turn-cap cutoffs) |
-| Updated 20-step inner baseline (`lr = 3e-4` constant, `8×4`, `5` turns, `3,072` tok/turn, `16K` ctx) | **Running now** on 1× B200 |
+| First 20-step baseline (`lr = 5e-5` cosine, `4×4`, `2,048` tok/turn) | **Done** (`45.3 min`, `$7.33`; stayed flat `64.0% → 59.5%`, exposing zero-grad steps, under-scaled LoRA LR, and `2,048` turn-cap cutoffs) |
+| Updated 20-step inner baseline (`lr = 3e-4` constant, `8×4`, `5` turns, `3,072` tok/turn, `16K` ctx) | **Done** (`65.2 min`, `$10.54`; **`63.5% → 68.5% → 69.5%` (`+6.0` pts)** on unseen `BIRD mini-dev` DBs, `4` forkable checkpoints saved) |
 | Step-boundary fork plumbing + shared-seed A/A noise test (`PLAN.md` Steps 2–3) | **Next** |
 | Untrained vs. RL-trained supervisor on SQL, then transfer to `retool_v2` / `ledger` | **Upcoming** |
 
