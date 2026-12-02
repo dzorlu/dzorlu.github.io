@@ -8,7 +8,7 @@
 
 <meta name="dcterms.date" content="2026-11-24">
 
-<title>Teaching a model to babysit its own training runs: the data – Tinkerings</title>
+<title>Learning to Post-Train – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -407,7 +407,7 @@ window.Quarto = {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Teaching a model to babysit its own training runs: the data</h1>
+<h1 class="title">Learning to Post-Train</h1>
   <div class="quarto-categories">
     <div class="quarto-category">rl</div>
     <div class="quarto-category">data</div>
@@ -450,19 +450,21 @@ window.Quarto = {
 </section>
 <section id="warm-up-the-skills-a-supervisor-needs" class="level2">
 <h2 class="anchored" data-anchor-id="warm-up-the-skills-a-supervisor-needs">Warm-up: the skills a supervisor needs</h2>
-<p>To supervise a training run well, a model first needs a few skills. It has to see where a run is going, see what is wrong with it, and write the fix. Each skill is a task with an answer we can check offline, without a live run. In the warm-up stage (Figure 1, a-i) the model trains on these tasks with RL. The supervision stage then starts from these weights.</p>
+<p>To supervise a training run well, a model first needs a few skills. It has to see where a run is going, see what is wrong with it, and write the fix. Each skill is a task with an answer we can check offline, without a live run. In the warm-up stage (Figure 1, a-i) the model trains on these tasks with RL.</p>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
 </colgroup>
 <thead>
 <tr class="header">
 <th>Skill</th>
 <th>The question</th>
 <th>What the model hands in</th>
+<th>How the grader checks it</th>
 <th>Datasets</th>
 </tr>
 </thead>
@@ -471,25 +473,27 @@ window.Quarto = {
 <td><strong>Predict</strong></td>
 <td>How will this run turn out?</td>
 <td>a forecast: a curve, a final number, or which of two runs wins</td>
+<td>against the run’s recorded outcome</td>
 <td>Tea Leaves <span class="citation" data-cites="zhao2026tealeaves"><a href="#ref-zhao2026tealeaves" role="doc-biblioref">[3]</a></span></td>
 </tr>
 <tr class="even">
 <td><strong>Read</strong></td>
 <td>What went wrong in this run, and how do you fix it?</td>
 <td>a diagnosis, or one edit to the run</td>
+<td>against the known fault; a repair is rerun</td>
 <td>AutoRLBench <span class="citation" data-cites="autorlbench2026"><a href="#ref-autorlbench2026" role="doc-biblioref">[4]</a></span>, RFT-FaultBench <span class="citation" data-cites="zhang2026rftfaultbench"><a href="#ref-zhang2026rftfaultbench" role="doc-biblioref">[5]</a></span></td>
 </tr>
 <tr class="odd">
 <td><strong>Build</strong></td>
 <td>Can you write the piece that makes training better?</td>
 <td>code: a loss, an estimator, a library feature</td>
+<td>by training with the code, so every answer costs a training run</td>
 <td>HF_ML_Tasksmith <span class="citation" data-cites="fineenvs"><a href="#ref-fineenvs" role="doc-biblioref">[6]</a></span>, AutoResearchExam <span class="citation" data-cites="ramesh2026autoresearchexam"><a href="#ref-ramesh2026autoresearchexam" role="doc-biblioref">[7]</a></span>, DiscoGen <span class="citation" data-cites="goldie2026discogen"><a href="#ref-goldie2026discogen" role="doc-biblioref">[8]</a></span></td>
 </tr>
 </tbody>
 </table>
-<p>Each dataset has tasks for training and tasks held back for testing. A model never trains on a test task. All datasets I looked at, and why most were left out, are in the <a href="#appendix-every-dataset-we-read">appendix</a>.</p>
-<p>One rule sets the cost of checking an answer: how much of a real training run do we execute to know that the answer was right?</p>
-<p>We also chose the tasks to be fast. An RL run needs many attempts per step, so a slow task makes every step slow and costly. We kept tasks where one experiment takes a few minutes, whatever budget the dataset shipped with. Every attempt has a turn limit of 128 and a time limit.</p>
+<p>The catalog of datasets I went through are in the <a href="#appendix-every-dataset-we-read">appendix</a>.</p>
+<p>I also chose the tasks to be fast, as they act like verifiers in this setup - we need to keep the verifier step contained. The runs operate under strict time and length limits.</p>
 <table class="caption-top table">
 <colgroup>
 <col style="width: 33%">
@@ -536,7 +540,7 @@ window.Quarto = {
 </tr>
 </tbody>
 </table>
-<p>Some datasets ship much longer budgets. AutoResearchExam ships 24 hours per task, and we run it at 60 minutes. RSI Bench gives the agent 1.5 to 12 hours per task, so it stays a test.</p>
+<p>Some datasets contain tasks with much longer budgets. AutoResearchExam ships 24 hours per task, I we run it at 60 minutes. RSI Bench gives the agent 1.5 to 12 hours per task, so it stays a test.</p>
 <section id="predict" class="level3">
 <h3 class="anchored" data-anchor-id="predict">Predict</h3>
 <p>The model sees the start of a training run and forecasts the rest. This is the cheapest skill to train, and the one a supervisor uses before every change: “if I do this, where does the run end?”</p>
@@ -718,7 +722,7 @@ window.Quarto = {
 </section>
 <section id="the-supervision-run" class="level2">
 <h2 class="anchored" data-anchor-id="the-supervision-run">The supervision run</h2>
-<p>The warm-up tasks are offline. To learn supervision itself, the model needs real post-training runs to watch. For these runs I use short post-training tasks, for two reasons: my budget is small, and a short run gives feedback quickly.</p>
+<p>To learn supervision itself, the model needs real post-training runs to watch. For these runs I use short post-training tasks, for two reasons: my budget is small, and a short run gives feedback quickly.</p>
 <section id="what-the-inner-run-trains-on" class="level3">
 <h3 class="anchored" data-anchor-id="what-the-inner-run-trains-on">What the inner run trains on</h3>
 <p>An inner run is a real RL training run: a model, a harness, an RL library, a GPU and a held-out evaluation. The first one is the text-to-SQL example in <a href="https://github.com/radixark/miles">miles</a> (<code>examples/text_to_sql</code>). The model answers a question over a SQLite database. It may run up to five exploratory queries, then it commits one final query. The grader runs that query and compares the result with the result of the reference query.</p>
