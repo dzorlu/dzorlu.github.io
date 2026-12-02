@@ -359,6 +359,7 @@ div.csl-indent {
   <li><a href="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" id="toc-deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">2. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</a></li>
   </ul></li>
   <li><a href="#next-ablations" id="toc-next-ablations" class="nav-link" data-scroll-target="#next-ablations">Next Ablations</a></li>
+  <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
 </nav>
@@ -1154,15 +1155,18 @@ body.quarto-dark .lfw-widget {
 <span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0                                                             <span class="co"># re-inject input clues</span></span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(layers[m].softmax_attn(x), S_attn, attn_cell)</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(layers[m].mlp(x),          S_mlp,  mlp_cell)</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        v_attn         <span class="op">=</span> layers[m].softmax_attn(x)                         <span class="co"># [B, T, D] fresh Attention</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(v_attn, S_attn, attn_cell)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>        v_mlp          <span class="op">=</span> layers[m].mlp(x)                                  <span class="co"># [B, T, D] fresh MLP</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(v_mlp,  S_mlp,  mlp_cell)</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Two details explain how <code>delta_step</code> works on the loop axis:</p>
 <ul>
 <li><strong>Why <code>err = v - k @ S</code> prevents overthinking:</strong> Once a square settles on a digit, the new sublayer output <code>v</code> matches what <code>S</code> already predicts (<code>k @ S</code>), so <code>err</code> shrinks to zero and further passes leave <code>S</code> untouched.</li>
-<li><strong>Why <code>(1 - g) * v + g * o</code> appears here (unlike token-axis Gated DeltaNet):</strong> In token-axis Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[12]</a></span>, <code>S</code> <em>replaces</em> Softmax Attention across tokens, so <code>o = q @ S</code> is the sole sublayer output. On our loop axis, Softmax Attention (or MLP) <em>still runs</em> on the current pass to produce fresh <code>v</code>, while <code>o = q @ S</code> retrieves memory from earlier passes — so <code>g</code> blends this pass’s fresh <code>v</code> with past passes’ <code>o</code>.</li>
+<li><strong>Why <code>(1 - g) * v + g * o</code> appears here (unlike token-axis Gated DeltaNet):</strong> On the loop axis, <code>v</code> is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> retrieves earlier passes from <code>S</code>, so <code>g</code> keeps both (worked numerical trace in the <a href="#appendix-loop-blend">Appendix</a>).</li>
 </ul>
 </section>
 </section>
@@ -1740,7 +1744,7 @@ body.quarto-dark .lfw-res-widget {
     <div class="lfw-rrounds">
       <button class="lfw-rround active" data-r="v2">State-Flow Ablation (B0–A3)</button>
       <button class="lfw-rround" data-r="v3">Deeper Training Loops (N=24, 36)</button>
-      <button class="lfw-rround" data-r="v1">Published Baselines</button>
+      <button class="lfw-rround" data-r="v1">Prior Loop Connections (Re-implemented)</button>
     </div>
     <div class="lfw-rtabs">
       <button class="lfw-rtab active" data-m="exact">Exact Board (%) ↑</button>
@@ -1817,12 +1821,12 @@ body.quarto-dark .lfw-res-widget {
     },
     v1: {
       series: [
-        { key: "last_lookup", label: "1-Slot Delta (last_lookup)", color: "var(--rc-last)", w: 3.0, gf: 28.60 },
-        { key: "carry_last",  label: "Carry-Last (Huginn)",        color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
-        { key: "infiloop",    label: "InfiLoop (1-slot avg)",      color: "var(--rc-infi)", w: 2.5, gf: 28.55 },
-        { key: "loom_ema",    label: "LOOM (uniform avg)",         color: "var(--rc-loom)", w: 2.5, gf: 28.54 },
-        { key: "window_8",    label: "Window-8 (8-pass buffer)",   color: "var(--rc-win8)", w: 2.5, gf: 28.70 },
-        { key: "mesh",        label: "MeSH (step-indexed sum)",    color: "var(--rc-mesh)", w: 2.5, gf: 28.60 }
+        { key: "last_lookup", label: "2-State Lookup (1-pass bank)", color: "var(--rc-last)", w: 3.0, gf: 28.60 },
+        { key: "carry_last",  label: "Carry-Last (Huginn)",          color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
+        { key: "infiloop",    label: "InfiLoop (1-slot avg)",        color: "var(--rc-infi)", w: 2.5, gf: 28.55 },
+        { key: "loom_ema",    label: "LOOM (uniform avg)",           color: "var(--rc-loom)", w: 2.5, gf: 28.54 },
+        { key: "window_8",    label: "Window-8 (8-pass buffer)",     color: "var(--rc-win8)", w: 2.5, gf: 28.70 },
+        { key: "mesh",        label: "MeSH (step-indexed sum)",      color: "var(--rc-mesh)", w: 2.5, gf: 28.60 }
       ],
       data: {
         last_lookup: { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], gained:[0,0,0,0,0,1.52,3.18,4.57,5.08,5.08,5.34,5.27,5.40], cell:[65.60,69.96,73.41,74.95,75.09,75.24,75.33,75.36,75.38,75.44,75.47,75.46,75.48], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
@@ -1834,8 +1838,8 @@ body.quarto-dark .lfw-res-widget {
         mesh:        { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], gained:[0,0,0,0,0,0.18,0.18,0.18,0.18,0.12,0.12,0.12,0.12], cell:[66.65,69.31,71.51,72.41,72.49,72.22,71.45,70.51,69.89,69.03,68.50,67.99,67.64], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
       },
       cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 30, u: "%", cap: "7-method baseline survey: 1-slot delta (last_lookup, 27.20%) beats blind running averages (InfiLoop 20.61%, LOOM 20.41%) and step-indexed MeSH (16.31%)." },
-        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards: InfiLoop (7.7%) and LOOM (8.1%) break ~1 in 12 solved puzzles by N=160 loops; delta updates cut regressions to 0.4%–0.5%." },
+        exact:  { s0: 0, ymin: 0, ymax: 30, u: "%", cap: "All 6 connections re-implemented and trained head-to-head on our identical 6.8M 2-layer core (14.4k steps, N_train=12): 2-state softmax lookup (27.20%) beats blind running averages (InfiLoop 20.61%, LOOM 20.41%) and step-indexed MeSH (16.31%)." },
+        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards: InfiLoop (7.7%) and LOOM (8.1%) break ~1 in 12 solved puzzles by N=160 loops; 2-state lookup cuts regressions to 0.4%." },
         gained: { s0: 4, ymin: 0, ymax: 7, u: "%", cap: "Newly solved boards past training depth (N > 12 loops)." },
         cell:   { s0: 4, ymin: 67, ymax: 76, u: "%", cap: "Square accuracy (N=12..160 loops): MeSH drops −4.85% because its step-indexed additive state grows unboundedly past loop 12." },
         mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "Measured A100 state memory (batch=32): full cross-loop softmax attention (dashed red) grows 80× to 1,098 MB; recurrent states stay flat." }
@@ -2155,6 +2159,46 @@ body.quarto-dark .lfw-res-widget {
 <li><strong>Full paper training budget (<code>6,510</code> batches).</strong> Scaling <code>A3</code> from <code>1,200</code> puzzle batches to <code>InfiLoop</code>’s full <code>78k</code>-step schedule tests how close per-layer state <code>S</code> gets to <code>100%</code> solve rate at far fewer test loops.</li>
 <li><strong>State rank <code>dk</code> sweep.</strong> Sweeping <code>dk = 1, 2, 4, 8, 16, 32</code> maps how compact <code>S</code> can get before multi-step deduction degrades.</li>
 </ol>
+</section>
+<section id="appendix-loop-blend" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-loop-blend">Appendix: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></h2>
+<p>Standard <strong>token-axis</strong> Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[12]</a></span> and our <strong>loop-axis</strong> cell use the same state update <code>S = alpha * S + beta * outer(k, v - k @ S)</code>, yet only the loop-axis cell blends <code>(1 - g) * v + g * o</code> at the end. Comparing where <code>v</code>, <code>k</code>, and <code>q</code> come from shows why:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Token-axis Gated DeltaNet (REPLACES Softmax Attention across tokens t)</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>q, k, v <span class="op">=</span> l2_norm(x <span class="op">@</span> W_q.T), l2_norm(x <span class="op">@</span> W_k.T), x <span class="op">@</span> W_v.T   <span class="co"># project input x</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> k <span class="op">@</span> S)                    <span class="co"># S: [B, dk, D] across tokens</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> q <span class="op">@</span> S                                                     <span class="co"># sole cross-token output</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rms_norm(x <span class="op">+</span> o <span class="op">@</span> W_o.T)                                   <span class="co"># x is already kept by "x + ..."</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Loop-axis Gated Delta (WRAPS Softmax Attention or MLP across passes p)</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>v  <span class="op">=</span> sublayer(x)                                              <span class="co"># [B, T, D] NEW Attention or MLP work!</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>vn <span class="op">=</span> rms_norm(v)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(vn <span class="op">@</span> W_k.T), l2_norm(vn <span class="op">@</span> W_q.T)               <span class="co"># [B, T, dk] write &amp; read addresses from v</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> k <span class="op">@</span> S)                    <span class="co"># S: [B, T, dk, D] across passes</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> q <span class="op">@</span> S                                                     <span class="co"># past-pass memory readout</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>u <span class="op">=</span> (<span class="dv">1</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o                                       <span class="co"># keep current-pass v AND past-pass o</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rms_norm(x <span class="op">+</span> u)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In token-axis Gated DeltaNet, <code>v = x @ W_v.T</code> is just a projection of <code>x</code> (already preserved on the residual stream), and <code>o = q @ S</code> is the <em>only</em> cross-token work. In our loop-axis wrapper, <code>sublayer(x)</code> runs first to compute <strong>fresh cross-token Attention or MLP work <code>v</code></strong> that is not in <code>x</code> yet, and two learned <code>[dk, D]</code> matrices project <code>v</code> into a <strong>write address <code>k</code></strong> (<em>which row of <code>S</code> stores this deduction</em>) and a <strong>read address <code>q</code></strong> (<em>which row of <code>S</code> holds complementary earlier work</em>).</p>
+<p>Because <code>W_k</code> and <code>W_q</code> are separate learned matrices (<code>q != k</code>), <code>k</code> can write pass <code>p</code>’s deduction into one row of <code>S</code> while <code>q</code> reads an earlier pass’s deduction from another row — leaving <code>v</code> absent from <code>o</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Toy trace for 1 token (D = 3, dk = 2 rows in S, alpha = 1, beta = 0.5, g = 0.5)</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>W_k <span class="op">=</span> [[<span class="fl">1.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>],   <span class="co"># dim 0 active -&gt; write Row 0;  dim 1 active -&gt; write Row 1</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">0.</span>, <span class="fl">1.</span>, <span class="fl">0.</span>]]</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>W_q <span class="op">=</span> [[<span class="fl">0.</span>, <span class="fl">1.</span>, <span class="fl">0.</span>],   <span class="co"># dim 1 active -&gt; read Row 0;   dim 0 active -&gt; read Row 1</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">1.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>S   <span class="op">=</span> [[<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>],   <span class="co"># Row 0 (empty before Pass 0)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]   <span class="co"># Row 1 (empty before Pass 0)</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Pass 0: sublayer(x) finds clue in dim 0 -&gt; v = [10., 0., 0.]</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(v <span class="op">@</span> W_k.T), l2_norm(v <span class="op">@</span> W_q.T)  <span class="co"># k = [1., 0.] (Row 0), q = [0., 1.] (Row 1)</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]            <span class="co"># writes 0.5 * v into Row 0</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 1 -&gt; [0., 0., 0.] (v is missing!)</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [5., 0., 0.] (Pass 0's v survives into x)</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Pass 1: sublayer(x) finds clue in dim 1 -&gt; v = [0., 20., 0.]</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(v <span class="op">@</span> W_k.T), l2_norm(v <span class="op">@</span> W_q.T)  <span class="co"># k = [0., 1.] (Row 1), q = [1., 0.] (Row 0)</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">10.</span>, <span class="fl">0.</span>]]           <span class="co"># writes 0.5 * v into Row 1</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 0 -&gt; [5., 0., 0.] (Pass 0 only!)</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Returning <code>u = o</code> alone would discard current-pass sublayer work whenever <code>q</code> reads a different slot than <code>k</code> just wrote (or shrink it by <code>beta</code> on Pass 0 when <code>S = 0</code>). Mixing <code>(1 - g) * v + g * o</code> preserves both current-pass computation and past-pass memory.</p>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
