@@ -354,9 +354,10 @@ div.csl-indent {
   </ul></li>
   <li><a href="#ablations-on-sudoku-extreme" id="toc-ablations-on-sudoku-extreme" class="nav-link" data-scroll-target="#ablations-on-sudoku-extreme">Ablations on Sudoku-Extreme</a>
   <ul class="collapse">
-  <li><a href="#overview-of-the-two-ablations" id="toc-overview-of-the-two-ablations" class="nav-link" data-scroll-target="#overview-of-the-two-ablations">Overview of the Two Ablations</a></li>
-  <li><a href="#state-flow-ablation-12-train-loops-160-test-loops" id="toc-state-flow-ablation-12-train-loops-160-test-loops" class="nav-link" data-scroll-target="#state-flow-ablation-12-train-loops-160-test-loops">1. State-Flow Ablation (<code>12</code> Train Loops → <code>160</code> Test Loops)</a></li>
-  <li><a href="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" id="toc-deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">2. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</a></li>
+  <li><a href="#overview-of-the-three-experiments" id="toc-overview-of-the-three-experiments" class="nav-link" data-scroll-target="#overview-of-the-three-experiments">Overview of the Three Experiments</a></li>
+  <li><a href="#head-to-head-against-prior-loop-designs-12-train-loops-160-test-loops" id="toc-head-to-head-against-prior-loop-designs-12-train-loops-160-test-loops" class="nav-link" data-scroll-target="#head-to-head-against-prior-loop-designs-12-train-loops-160-test-loops">1. Head-to-Head Against Prior Loop Designs (<code>12</code> Train Loops → <code>160</code> Test Loops)</a></li>
+  <li><a href="#state-flow-ablation-12-train-loops-160-test-loops" id="toc-state-flow-ablation-12-train-loops-160-test-loops" class="nav-link" data-scroll-target="#state-flow-ablation-12-train-loops-160-test-loops">2. State-Flow Ablation (<code>12</code> Train Loops → <code>160</code> Test Loops)</a></li>
+  <li><a href="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" id="toc-deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">3. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</a></li>
   </ul></li>
   <li><a href="#next-ablations" id="toc-next-ablations" class="nav-link" data-scroll-target="#next-ablations">Next Ablations</a></li>
   <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
@@ -1590,12 +1591,13 @@ body.quarto-dark .lfw-sdk-widget {
 </tr>
 </tbody>
 </table>
-<section id="overview-of-the-two-ablations" class="level3">
-<h3 class="anchored" data-anchor-id="overview-of-the-two-ablations">Overview of the Two Ablations</h3>
-<p>Before looking at the curves, here is what the two experiments isolate:</p>
+<section id="overview-of-the-three-experiments" class="level3">
+<h3 class="anchored" data-anchor-id="overview-of-the-three-experiments">Overview of the Three Experiments</h3>
+<p>Before looking at the curves, here is what the three chart views compare (all on the same <code>6.8M</code> <code>2</code>-layer core):</p>
 <ol type="1">
-<li><strong>State-Flow Ablation (<code>B0 → A1 → A2 → A3</code> at <code>12</code> training loops):</strong> Starting from <code>InfiLoop</code>’s single running-average vector (<code>B0</code>), we change <strong>one piece at a time</strong> — replacing the vector with one shared delta matrix at pass end (<code>A1</code>), splitting it into <code>S_attn</code> and <code>S_mlp</code> at pass end (<code>A2</code>), and finally moving the update inside every layer (<code>A3</code>). Notably, <strong><code>A2</code> and <code>A3</code> have the exact same parameter count</strong>: Layer 0 and Layer 1 share <code>attn_cell</code> and <code>mlp_cell</code> weights, so the only difference in <code>A3</code> is that Layer 0 writes to <code>S</code> immediately and Layer 1 reads that fresh update inside the same pass.</li>
-<li><strong>Deeper Training Loops (<code>12 → 24 → 36</code> training loops, tested out to <code>320</code> loops):</strong> Models trained on <code>12</code> loops never practice long multi-step revisions during training. We next train <code>InfiLoop</code> and <code>A3</code> on <code>24</code> and <code>36</code> loops per puzzle — checking both matched training FLOPs (fewer distinct puzzles) and matched puzzle diversity (<code>1,200</code> puzzle batches) — and roll them out to <code>N = 320</code> loops (<code>13,440</code> layer visits).</li>
+<li><strong>Ours vs.&nbsp;Prior Loop Designs (<code>12</code> training loops → <code>160</code> test loops):</strong> Because prior looped architectures were originally evaluated on multi-billion-parameter language models, we re-implement each cross-loop state rule inside our identical <code>6.8M</code> core (<code>14,400</code> steps, seed <code>991231</code>) to compare <code>MeSH</code>, <code>Window-8</code>, <code>LOOM</code>, <code>Carry-Last (Huginn)</code>, <code>InfiLoop</code>, <code>1-Pass Bank Lookup</code> (Inkling-style), and <code>Ours (A3)</code> head-to-head.</li>
+<li><strong>State-Flow Ablation (<code>B0 → A1 → A2 → A3</code> at <code>12</code> training loops):</strong> Starting from <code>InfiLoop</code> (<code>B0</code>), we change <strong>one piece at a time</strong> — one shared delta matrix at pass end (<code>A1</code>), separate <code>S_attn</code> and <code>S_mlp</code> at pass end (<code>A2</code>), and updating <code>S_attn</code> and <code>S_mlp</code> inside every layer (<code>A3</code>). <strong><code>A2</code> and <code>A3</code> have the exact same parameter count</strong>: Layer 0 and Layer 1 share <code>attn_cell</code> and <code>mlp_cell</code> weights, so the only difference in <code>A3</code> is that Layer 0 writes to <code>S</code> immediately and Layer 1 reads that fresh update inside the same pass.</li>
+<li><strong>Deeper Training Loops (<code>12 → 24 → 36</code> training loops, tested out to <code>320</code> loops):</strong> Models trained on <code>12</code> loops never practice long revision chains during training. We next train <code>InfiLoop</code> and <code>A3</code> on <code>24</code> and <code>36</code> loops per puzzle — checking both matched training FLOPs and matched puzzle diversity (<code>1,200</code> puzzle batches) — and roll them out to <code>N = 320</code> loops (<code>13,440</code> layer visits).</li>
 </ol>
 <p>Hover across the chart below to compare exact board solve rate, broken boards (<code>Lost</code>), and newly solved boards (<code>Gained</code>) across test-time FLOP budgets:</p>
 <style>
@@ -1742,9 +1744,9 @@ body.quarto-dark .lfw-res-widget {
 <div class="lfw-res-widget" id="lfwResWidget">
   <div class="lfw-rbar">
     <div class="lfw-rrounds">
-      <button class="lfw-rround active" data-r="v2">State-Flow Ablation (B0–A3)</button>
+      <button class="lfw-rround active" data-r="v1">Ours vs. Prior Designs</button>
+      <button class="lfw-rround" data-r="v2">State-Flow Ablation (B0–A3)</button>
       <button class="lfw-rround" data-r="v3">Deeper Training Loops (N=24, 36)</button>
-      <button class="lfw-rround" data-r="v1">Prior Loop Connections (Re-implemented)</button>
     </div>
     <div class="lfw-rtabs">
       <button class="lfw-rtab active" data-m="exact">Exact Board (%) ↑</button>
@@ -1821,27 +1823,28 @@ body.quarto-dark .lfw-res-widget {
     },
     v1: {
       series: [
-        { key: "last_lookup", label: "2-State Lookup (1-pass bank)", color: "var(--rc-last)", w: 3.0, gf: 28.60 },
-        { key: "carry_last",  label: "Carry-Last (Huginn)",          color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
-        { key: "infiloop",    label: "InfiLoop (1-slot avg)",        color: "var(--rc-infi)", w: 2.5, gf: 28.55 },
-        { key: "loom_ema",    label: "LOOM (uniform avg)",           color: "var(--rc-loom)", w: 2.5, gf: 28.54 },
-        { key: "window_8",    label: "Window-8 (8-pass buffer)",     color: "var(--rc-win8)", w: 2.5, gf: 28.70 },
-        { key: "mesh",        label: "MeSH (step-indexed sum)",      color: "var(--rc-mesh)", w: 2.5, gf: 28.60 }
+        { key: "gd_dual_layer", label: "Ours (A3: per-layer S_attn+S_mlp)", color: "var(--rc-a3)",   w: 3.3, gf: 29.09 },
+        { key: "last_lookup",   label: "1-Pass Bank Lookup (Inkling-style)", color: "var(--rc-last)", w: 2.6, gf: 28.60 },
+        { key: "infiloop",      label: "InfiLoop (scored running avg)",     color: "var(--rc-infi)", w: 2.5, gf: 28.55 },
+        { key: "carry_last",    label: "Carry-Last (Huginn)",               color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
+        { key: "loom_ema",      label: "LOOM (uniform running avg)",        color: "var(--rc-loom)", w: 2.4, gf: 28.54 },
+        { key: "window_8",      label: "Window-8 (8-pass buffer)",          color: "var(--rc-win8)", w: 2.3, gf: 28.70 },
+        { key: "mesh",          label: "MeSH (step-indexed sum)",           color: "var(--rc-mesh)", w: 2.5, gf: 28.60 }
       ],
       data: {
-        last_lookup: { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], gained:[0,0,0,0,0,1.52,3.18,4.57,5.08,5.08,5.34,5.27,5.40], cell:[65.60,69.96,73.41,74.95,75.09,75.24,75.33,75.36,75.38,75.44,75.47,75.46,75.48], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
-        kda_loop:    { exact:[0.15,2.59,8.20,16.70,19.43,20.17,20.61,20.80,20.90,20.95,20.95,21.00,20.85], lost:[99.25,86.68,57.79,14.32,0,0,0,0,0.25,0,0,0,0.50], gained:[0,0,0,0,0,0.91,1.45,1.70,1.88,1.88,1.88,1.94,1.88], cell:[64.86,69.08,71.98,73.22,73.46,73.53,73.58,73.61,73.62,73.60,73.61,73.62,73.62], mem:[22.83,22.83,22.83,22.83,22.83,22.83,22.83] },
-        carry_last:  { exact:[0.15,2.59,6.05,15.72,18.46,19.73,20.17,20.41,20.70,20.80,20.85,20.85,20.85], lost:[99.21,85.98,67.20,14.81,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.56,2.10,2.40,2.75,2.87,2.93,2.93,2.93], cell:[64.92,68.41,71.27,72.60,72.87,72.97,73.05,73.08,73.08,73.11,73.12,73.11,73.11], mem:[4.55,4.55,4.55,4.55,4.55,4.55,4.55] },
-        infiloop:    { exact:[0.29,2.64,10.94,18.65,20.21,20.90,21.19,21.24,21.24,20.51,20.75,20.56,20.61], lost:[98.55,86.96,45.89,7.73,0,0.24,1.21,2.42,3.62,7.25,6.52,7.49,7.73], gained:[0,0,0,0,0,0.92,1.53,1.90,2.20,2.20,2.33,2.33,2.45], cell:[65.19,69.67,72.92,74.14,74.36,74.43,74.47,74.50,74.48,74.46,74.50,74.50,74.52], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
-        loom_ema:    { exact:[0.59,2.69,11.72,19.38,21.04,21.34,21.09,21.04,20.61,20.61,20.41,20.36,20.41], lost:[97.22,87.24,44.32,7.89,0,0.70,3.94,4.87,6.96,5.80,7.66,7.66,8.12], gained:[0,0,0,0,0,0.56,1.11,1.30,1.30,0.99,1.24,1.17,1.36], cell:[65.48,69.73,73.06,74.30,74.52,74.57,74.59,74.64,74.59,74.52,74.54,74.49,74.52], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
-        window_8:    { exact:[0.78,2.59,4.88,8.94,11.33,12.70,14.06,15.28,15.87,16.46,16.75,16.85,16.89], lost:[93.10,77.16,56.90,21.12,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.54,3.09,4.46,5.12,5.78,6.11,6.22,6.28], cell:[65.66,68.68,70.14,70.69,70.85,70.88,70.90,70.95,70.91,70.83,70.70,70.51,70.37], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] },
-        mesh:        { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], gained:[0,0,0,0,0,0.18,0.18,0.18,0.18,0.12,0.12,0.12,0.12], cell:[66.65,69.31,71.51,72.41,72.49,72.22,71.45,70.51,69.89,69.03,68.50,67.99,67.64], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
+        gd_dual_layer: { exact:[2.54,13.62,33.64,38.96,40.38,40.92,41.85,42.24,42.43,42.53,42.58,42.63,42.63], lost:[93.71,66.26,16.69,3.51,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.90,2.46,3.11,3.44,3.60,3.69,3.77,3.77], cell:[68.31,75.54,79.26,80.29,80.46,80.62,80.77,80.88,80.84,80.88,80.92,80.89,80.89], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        last_lookup:   { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], gained:[0,0,0,0,0,1.52,3.18,4.57,5.08,5.08,5.34,5.27,5.40], cell:[65.60,69.96,73.41,74.95,75.09,75.24,75.33,75.36,75.38,75.44,75.47,75.46,75.48], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
+        infiloop:      { exact:[0.20,2.59,10.69,18.21,20.07,21.09,21.48,21.68,21.53,21.53,21.39,21.14,21.04], lost:[99.03,87.10,46.72,9.25,0,0,0.24,0.49,1.22,1.22,1.95,2.92,3.41], gained:[0,0,0,0,0,1.28,1.83,2.14,2.14,2.14,2.14,2.08,2.08], cell:[65.33,69.68,72.68,74.13,74.30,74.28,72.74,69.57,67.99,66.69,66.13,65.61,65.24], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        carry_last:    { exact:[0.15,2.59,6.05,15.72,18.46,19.73,20.17,20.41,20.70,20.80,20.85,20.85,20.85], lost:[99.21,85.98,67.20,14.81,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.56,2.10,2.40,2.75,2.87,2.93,2.93,2.93], cell:[64.92,68.41,71.27,72.60,72.87,72.97,73.05,73.08,73.08,73.11,73.12,73.11,73.11], mem:[4.55,4.55,4.55,4.55,4.55,4.55,4.55] },
+        loom_ema:      { exact:[0.59,2.69,11.72,19.38,21.04,21.34,21.09,21.04,20.61,20.61,20.41,20.36,20.41], lost:[97.22,87.24,44.32,7.89,0,0.70,3.94,4.87,6.96,5.80,7.66,7.66,8.12], gained:[0,0,0,0,0,0.56,1.11,1.30,1.30,0.99,1.24,1.17,1.36], cell:[65.48,69.73,73.06,74.30,74.52,74.57,74.59,74.64,74.59,74.52,74.54,74.49,74.52], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
+        window_8:      { exact:[0.78,2.59,4.88,8.94,11.33,12.70,14.06,15.28,15.87,16.46,16.75,16.85,16.89], lost:[93.10,77.16,56.90,21.12,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.54,3.09,4.46,5.12,5.78,6.11,6.22,6.28], cell:[65.66,68.68,70.14,70.69,70.85,70.88,70.90,70.95,70.91,70.83,70.70,70.51,70.37], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] },
+        mesh:          { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], gained:[0,0,0,0,0,0.18,0.18,0.18,0.18,0.12,0.12,0.12,0.12], cell:[66.65,69.31,71.51,72.41,72.49,72.22,71.45,70.51,69.89,69.03,68.50,67.99,67.64], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
       },
       cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 30, u: "%", cap: "All 6 connections re-implemented and trained head-to-head on our identical 6.8M 2-layer core (14.4k steps, N_train=12): 2-state softmax lookup (27.20%) beats blind running averages (InfiLoop 20.61%, LOOM 20.41%) and step-indexed MeSH (16.31%)." },
-        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards: InfiLoop (7.7%) and LOOM (8.1%) break ~1 in 12 solved puzzles by N=160 loops; 2-state lookup cuts regressions to 0.4%." },
+        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Head-to-head on our identical 6.8M 2-layer core (14.4k steps, N_train=12): Ours (A3, 42.63%) beats 1-pass bank lookup (27.20%), InfiLoop (21.04%), Carry-Last (20.85%), LOOM (20.41%), Window-8 (16.89%), and MeSH (16.31%)." },
+        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards past N_train=12: LOOM (8.1%), MeSH (4.1%), and InfiLoop (3.4%) lose already-solved puzzles as loops grow; Ours (A3) holds 0.00% broken boards." },
         gained: { s0: 4, ymin: 0, ymax: 7, u: "%", cap: "Newly solved boards past training depth (N > 12 loops)." },
-        cell:   { s0: 4, ymin: 67, ymax: 76, u: "%", cap: "Square accuracy (N=12..160 loops): MeSH drops −4.85% because its step-indexed additive state grows unboundedly past loop 12." },
+        cell:   { s0: 4, ymin: 64, ymax: 82, u: "%", cap: "Square accuracy (N=12..160 loops): MeSH (−4.85%) and InfiLoop (−9.06%) degrade past training depth, while Ours (A3) climbs to 80.89%." },
         mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "Measured A100 state memory (batch=32): full cross-loop softmax attention (dashed red) grows 80× to 1,098 MB; recurrent states stay flat." }
       }
     }
@@ -1849,7 +1852,7 @@ body.quarto-dark .lfw-res-widget {
   const FULL_MEM = [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07];
   const TICK_SEGS = new Set([1, 4, 12, 24, 48, 96, 160, 320]);
 
-  let curR = "v2", curM = "exact", hIdx = null;
+  let curR = "v1", curM = "exact", hIdx = null;
   function el(t, a = {}, txt = null) {
     const n = document.createElementNS(NS, t);
     for (const [k, v] of Object.entries(a)) n.setAttribute(k, v);
@@ -2005,11 +2008,99 @@ body.quarto-dark .lfw-res-widget {
 </script>
 
 </section>
-<section id="state-flow-ablation-12-train-loops-160-test-loops" class="level3">
-<h3 class="anchored" data-anchor-id="state-flow-ablation-12-train-loops-160-test-loops">1. State-Flow Ablation (<code>12</code> Train Loops → <code>160</code> Test Loops)</h3>
-<p>Starting from <code>InfiLoop</code> (<code>B0</code>), each arm changes one design choice at the exact same <code>14,400</code>-step training budget:</p>
+<section id="head-to-head-against-prior-loop-designs-12-train-loops-160-test-loops" class="level3">
+<h3 class="anchored" data-anchor-id="head-to-head-against-prior-loop-designs-12-train-loops-160-test-loops">1. Head-to-Head Against Prior Loop Designs (<code>12</code> Train Loops → <code>160</code> Test Loops)</h3>
+<p>Trained under identical compute (<code>14,400</code> steps, <code>N_train = 12</code>), the cross-loop state rule alone spans a <code>2.6×</code> gap in exact board solve rate:</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Controlled state-flow ladder on <code>2,048</code> held-out boards (<code>12</code> training loops, evaluated out to <code>160</code> loops).</caption>
+<caption><strong>Table 2.</strong> Head-to-head comparison of cross-loop state rules re-implemented on the identical <code>6.8M</code> <code>2</code>-layer core (<code>14,400</code> steps, evaluated on <code>2,048</code> held-out boards).</caption>
+<colgroup>
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 18%">
+<col style="width: 18%">
+<col style="width: 18%">
+<col style="width: 18%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Cross-Loop Design (<code>6.8M</code> core)</th>
+<th>Per-Token State</th>
+<th style="text-align: right;"><code>4</code> Loops (<code>116G</code>)</th>
+<th style="text-align: right;"><code>12</code> Loops (<code>1×</code>)</th>
+<th style="text-align: right;"><code>160</code> Loops (<code>13×</code>)</th>
+<th style="text-align: right;">Broken (<code>Lost</code>) ↓</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span> <em>(step-indexed sum)</em></td>
+<td><code>M: [4, D]</code></td>
+<td style="text-align: right;"><code>8.8%</code></td>
+<td style="text-align: right;"><code>16.9%</code></td>
+<td style="text-align: right;"><code>16.3%</code></td>
+<td style="text-align: right;"><code>4.1%</code></td>
+</tr>
+<tr class="even">
+<td><strong>Window-8</strong> <em>(8-pass softmax buffer)</em></td>
+<td><code>buf: [8, D]</code></td>
+<td style="text-align: right;"><code>4.9%</code></td>
+<td style="text-align: right;"><code>11.3%</code></td>
+<td style="text-align: right;"><code>16.9%</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>LOOM</strong> <em>(uniform running avg)</em></td>
+<td><code>num: [D], den: [1]</code></td>
+<td style="text-align: right;"><code>11.7%</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>20.4%</code></td>
+<td style="text-align: right;"><code>8.1%</code></td>
+</tr>
+<tr class="even">
+<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span></td>
+<td><code>h: [D]</code></td>
+<td style="text-align: right;"><code>6.1%</code></td>
+<td style="text-align: right;"><code>18.5%</code></td>
+<td style="text-align: right;"><code>20.9%</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>InfiLoop (<code>B0</code>)</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> <em>(scored avg)</em></td>
+<td><code>num: [D], den: [1]</code></td>
+<td style="text-align: right;"><code>10.7%</code></td>
+<td style="text-align: right;"><code>20.1%</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>3.4%</code></td>
+</tr>
+<tr class="even">
+<td><strong>1-Pass Bank Lookup</strong> <em>(Inkling-style <code>[prev, v]</code>)</em></td>
+<td><code>bank: [1, D]</code></td>
+<td style="text-align: right;"><code>12.7%</code></td>
+<td style="text-align: right;"><code>23.1%</code></td>
+<td style="text-align: right;"><code>27.2%</code></td>
+<td style="text-align: right;"><code>0.4%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>Ours (<code>A3</code>: per-layer <code>S_attn + S_mlp</code>)</strong></td>
+<td><code>2 × [8, D]</code></td>
+<td style="text-align: right;"><strong><code>33.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>40.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>42.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Step-indexed additive buffers degrade past training depth (<code>MeSH</code>).</strong> Clamping <code>W[p]</code> past <code>N_train = 12</code> and summing into <code>M</code> without erasing old guesses drops accuracy as loops grow.</li>
+<li><strong>Blind running averages overthink solved boards (<code>LOOM</code>, <code>InfiLoop</code>).</strong> Both plateau near <code>20–21%</code> and break <code>3–8%</code> of already-solved puzzles by <code>160</code> loops.</li>
+<li><strong>Selective lookup helps, but per-layer delta state goes much further.</strong> Softmax lookup over <code>[prev, v]</code> (<code>27.2%</code>) beats running averages by letting tokens choose whether to keep <code>prev</code> or take <code>v</code>, while per-layer <code>S_attn + S_mlp</code> (<code>42.6%</code>) adds <code>+15.4</code> points on top by remembering multi-pass history without Attention/MLP collisions.</li>
+</ul>
+</section>
+<section id="state-flow-ablation-12-train-loops-160-test-loops" class="level3">
+<h3 class="anchored" data-anchor-id="state-flow-ablation-12-train-loops-160-test-loops">2. State-Flow Ablation (<code>12</code> Train Loops → <code>160</code> Test Loops)</h3>
+<p>To isolate which ingredient of <code>A3</code> drives that gain, each row below changes <strong>one design choice</strong> starting from <code>InfiLoop</code> (<code>B0</code>):</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Controlled state-flow ladder on <code>2,048</code> held-out boards (<code>12</code> training loops, evaluated out to <code>160</code> loops).</caption>
 <colgroup>
 <col style="width: 11%">
 <col style="width: 11%">
@@ -2076,10 +2167,10 @@ body.quarto-dark .lfw-res-widget {
 </ul>
 </section>
 <section id="deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" class="level3">
-<h3 class="anchored" data-anchor-id="deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">2. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</h3>
+<h3 class="anchored" data-anchor-id="deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">3. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</h3>
 <p>Next we train <code>InfiLoop</code> and <code>A3</code> on <code>24</code> and <code>36</code> loops per board and evaluate out to <code>320</code> loops (<code>13,440</code> layer visits):</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Scaling training loop depth (<code>12 → 24 → 36</code>) and test-time rollout (<code>up to 320</code> loops = <code>13,440</code> layer visits).</caption>
+<caption><strong>Table 4.</strong> Scaling training loop depth (<code>12 → 24 → 36</code>) and test-time rollout (<code>up to 320</code> loops = <code>13,440</code> layer visits).</caption>
 <colgroup>
 <col style="width: 12%">
 <col style="width: 12%">
