@@ -1,7 +1,7 @@
 ---
 title: "Learning to Post-Train"
-description: "Notes from training Inkling 2 Mini with RL to watch its own post-training runs on one B200, change data, prompts, and hyperparameters mid-run, and learn from side-by-side forks."
-date: "2026-12-01"
+description: "Notes from training Inkling 2 Mini with RL to watch its own post-training runs on one B200 GPU, change data, prompts, and settings mid-run, and learn from paired forks."
+date: "2026-12-02"
 categories: [draft, rl, data, agents]
 bibliography: rl-training-data.bib
 csl: ieee.csl
@@ -22,215 +22,137 @@ format:
 
 ## Introduction
 
-This is a running log of small-scale experiments to train a model that watches a live RL post-training run, spots what is going wrong, and changes the run so it ends with a higher held-out score than the same run left alone.
+These are notes from an ongoing experiment: training a model with RL to watch a live RL post-training run, spot what is going wrong, and change the run mid-flight so it ends with a higher held-out score than the same run left alone.
 
-The model I am using is [Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/) [@tinker2026inkling2mini]. The runs it watches are also RL runs of Inkling 2 Mini, trained with LoRA in [miles](https://github.com/radixark/miles) [@radixark2026miles] on a single B200 GPU. So the model watches runs of itself, and only the supervisor's weights carry across episodes; each inner LoRA is thrown away when its run ends.
+I am using [Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/) [@tinker2026inkling2mini] on both sides. Each episode starts a fresh RL run of Inkling 2 Mini trained with LoRA in [miles](https://github.com/radixark/miles) [@radixark2026miles] on one B200 GPU. Only the supervisor's weights carry across episodes; each inner LoRA is thrown away when its run finishes.
 
-The setup builds on [AutoRL](https://arxiv.org/abs/2611.17790) [@tang2026autorl], where frozen API models (`gpt-6.1-sol` and `glm-5.2`) supervise RL runs without being updated. Existing papers that *do* train a post-training agent either use supervised fine-tuning on collected traces ([RSI-Dojo](https://arxiv.org/abs/2611.03698) [@gao2026rsidojo]) or optimize one-shot job configs before a run starts. Here the outer supervisor is itself trained with RL on mid-run decisions, and tested on tasks it never supervised.
+The setup builds on [AutoRL](https://arxiv.org/abs/2611.17790) [@tang2026autorl], where frozen API models (`gpt-6.1-sol` and `glm-5.2`) watch and edit RL runs without being trained themselves. Papers that do train a post-training agent either fine-tune on saved transcripts ([RSI-Dojo](https://arxiv.org/abs/2611.03698) [@gao2026rsidojo]) or pick hyperparameters once before a run starts. Here I train the supervisor with RL on mid-run edits and test it on tasks it has not seen.
 
-![**Figure 1.** (a) Training. (i) Warm-up (ablation): RL on offline skill tasks (Predict, Read, Build) gives optional starting weights $\theta_0$. (ii) Supervision: each episode starts a new inner RL run of Inkling 2 Mini with a fresh LoRA on dataset $D$. At step $t$ the supervisor $\pi_\theta$ reads the run and may edit its data, harness, or training config/code, at most $B$ times per run. The run forks into a branch with the edit and a twin without it. Both run $H$ steps with shared random seeds and are scored on held-out tasks of $D$; the reward is the difference, and only $\theta$ persists across episodes. (b) Held-out evaluation. On a new dataset $D'$, with $\theta$ frozen, the same run is repeated with no supervisor, the untrained supervisor, and the trained one.](figure1_setup.png){width=100%}
+![**Figure 1.** (a) Training. (i) Optional warm-up: RL on offline tasks (Predict, Read, Build) gives optional starting weights. (ii) Supervision: each episode starts a new RL run of Inkling 2 Mini with a fresh LoRA on the training tasks. At a step boundary, the supervisor reads the run and may edit its data, prompt, or training config, up to a small cap per run. The run forks into a copy with the edit and a copy without it. Both run forward for a few steps with the same random seeds and are scored on held-out tasks. The reward is the score difference between the two copies, and only the supervisor's weights carry over to the next episode. (b) Held-out evaluation. On unseen tasks, with the supervisor's weights frozen, I compare the same run with no supervisor, the untrained supervisor, and the trained supervisor.](figure1_setup.png){width=100%}
 
-One change since the first sketch in Figure 1: instead of running the offline warm-up stage first, I now train on live supervision runs first (Figure 1, a-ii) and keep the offline warm-up (Figure 1, a-i) as an ablation. If supervision alone cannot move held-out performance on a single run family, offline warm-up will hide why.
+One change since I drew Figure 1: I skip the offline warm-up stage at first and train straight on live supervision runs (Figure 1, a-ii), keeping the offline warm-up (Figure 1, a-i) as an optional comparison for later. If live supervision cannot beat an untouched run on one task, starting from an offline warm-up makes it harder to tell what worked.
 
 ---
 
-## Finding an inner run that fits a small budget
+## Picking the inner task
 
-Cost sets almost every design choice here. Every time the supervisor acts at step $t$, we run two copies of the inner training job for $H$ steps—one with the change, one without—and evaluate both on held-out items. If one inner step costs `$2.00`, a single 5-step fork costs `$20`, and a hundred outer decisions cost `$2,000`.
+Each time the supervisor edits a run, I run two copies of the inner job forward for 5 steps (one with the edit, one without) and score both on held-out questions. If one inner step costs `$2.00`, a single 5-step fork costs `$20`, and 100 decisions cost `$2,000`. On one B200, I needed steps around `$0.20`, a starting score well below the `90%` frontier ceiling (`~30–65%`), clean unit tests, and flaws in the default setup that show up in the logs.
 
-For outer-loop RL to be affordable on one GPU, the inner task needs three properties at the same time:
+Here is what I measured in `miles` on my B200 across the main candidates:
 
-1. **Cheap, fast steps** (`~$0.20` per step, no per-episode container build or spin-up delay).
-2. **Headroom without broken graders:** base Inkling 2 Mini has to start well below the ceiling (`~30–65%` against a `90%` frontier score), and missed questions need to be real model mistakes rather than buggy unit tests.
-3. **Fixable flaws in the default recipe** that show up in the logs and rollout dumps.
-
-Getting all three took several false starts.
-
-### What we measured across candidate inner tasks
-
-All numbers below were measured in `miles` on our own B200 GPU (no external inference API):
-
-| Candidate inner set | Base Mini start | Cost of 1 step (`4×4`) | Cost of 1 fork ($H=5$ + eval) | What happened |
+| Candidate set | Base Mini start | 1 step (`4×4`) | 5-step fork + eval | Result |
 |---|---|---|---|---|
-| `BIRD-Platinum` (`miles` `text_to_sql` val, 398 items) | `72.1%` (8K, with hints)<br>`76.6%` (16K, hints withheld) | `~$0.21` | `~$2.10` | Too easy as a held-out test; keep its 69-database training split as our training pool |
-| `R2E-Gym` (tasks an external `Qwen3-32B` solved 1 of 4) | `68%` (`41 / 60`) | `~$1.70–$2.50` | `~$15–$22` | Difficulty labels from other models did not carry over; Mini is stronger on Python repos |
-| `SWE-rebench V2.1` hard band (`Qwen3-Coder-480B` $\le 0.5$) | `82%` (`49 / 60`) | `~$1.70–$2.50` | `~$15–$22` | Still far above the target band |
-| `R2E-Gym` multi-file screen $\to$ 30 tasks Mini failed | `46%` (`36 / 78`) screen<br>`19%` (`11 / 59`) confirm | `~$2.40` | `~$18–$22` | **Half of the 30 failed tasks (`15 / 30`) had broken hidden tests**; ~10× too costly per fork |
-| **`BIRD mini-dev 2026`** (SQLite, 500 items, 11 dev DBs) [@birdminidev2026] | **`60.0–64.0%`** on 200-item reward split (`41.9%` on 4 hardest DBs in Gate 1 dump) | **`~$0.21`** (`~82.5 s`) | **`~$1.65`** (`~11 min`) | **Chosen inner benchmark:** `90.0%` frontier ceiling, `0` broken tests, `$0` sandbox cost, 0 DB overlap with train |
+| `BIRD-Platinum` (`miles` `text_to_sql` val, 398 items) | `72.1%` (8K, with hints)<br>`76.6%` (16K, no hints) | `~$0.21` | `~$2.10` | Too easy for eval; kept its 69-database train split as the training pool |
+| `R2E-Gym` (tasks `Qwen3-32B` solved 1 of 4) | `68%` (`41 / 60`) | `~$1.70–$2.50` | `~$15–$22` | Difficulty labels from `Qwen3-32B` did not carry over |
+| `SWE-rebench V2.1` hard slice (`Qwen3-Coder-480B` ≤ 50%) | `82%` (`49 / 60`) | `~$1.70–$2.50` | `~$15–$22` | Still too easy for base Mini |
+| `R2E-Gym` multi-file screen → 30 tasks Mini failed | `46%` (`36 / 78`) screen<br>`19%` (`11 / 59`) re-test | `~$2.40` | `~$18–$22` | `15 / 30` failed tasks had broken hidden tests; ~10× too costly per fork |
+| **`BIRD mini-dev 2026`** (SQLite, 500 items, 11 dev DBs) [@birdminidev2026] | **`60.0–64.0%`** on 200-item reward split (`41.9%` on 4 hardest DBs) | **`~$0.21`** (`~82.5 s`) | **`~$1.65`** (`~11 min`) | **Chosen inner task:** `90.0%` ceiling, `0` broken tests, `$0` sandbox cost, 0 DB overlap with train |
 
-Two lessons stood out from the software-engineering (`R2E-Gym` and `SWE-rebench`) runs:
+On the Python repo tasks (`R2E-Gym` and `SWE-rebench`), filtering by `Qwen3-32B` or `Qwen3-Coder-480B` pass rates did not work because Mini is stronger on repo coding (`68–82%`). So I screened 78 multi-file `R2E-Gym` tasks directly with Mini and pulled 30 that it failed. Reading all 49 failed transcripts showed that half of those 30 tasks (`15 / 30`) were broken: hidden tests checked unstated error strings, required undocumented flags, or disagreed with the prompt. On one `numpy` task, the prompt said an example call must run `"without any errors"` while the hidden test required a `ValueError`. On the 15 fair tasks, Mini solved `11 / 29` (`38%`). Combined with `$0.11–$0.16` per containerized attempt, SWE tasks cost 10× too much per fork.
 
-- **Other models' failure rates are a poor difficulty filter.** Subsets picked because `Qwen3-32B` or `Qwen3-Coder-480B` struggled on them landed at `68–82%` for base Inkling 2 Mini.
-- **Filtering by your own model's failures selects for broken tests.** When we screened 78 multi-file `R2E-Gym` tasks and took 30 that Mini failed, reading all 49 failed trajectories showed that **15 of the 30 tasks were unsolvable from the prompt**: hidden tests asserted exact unstated error strings, required undocumented flags, or contradicted the issue text (on one `numpy` task, the prompt said an example call must run "without any errors" while the hidden test asserted `ValueError`). On the 15 fair tasks, Mini solved `11 / 29` (`38%`). Combined with `$0.11–$0.16` per containerized attempt, SWE tasks were the wrong inner loop for tight-budget outer RL.
+### Getting SQL to train
 
-### Three engineering traps in the SQL inner loop
+Multi-turn SQLite (`examples/text_to_sql` in `miles`, where the model runs `SELECT` queries against local databases before submitting a `<solution>` query) runs in-process on the GPU box at `$0` sandbox cost.
 
-Returning to multi-turn SQLite (`examples/text_to_sql` in `miles`, where the model runs exploratory `SELECT` queries against real databases before submitting a final `<solution>` query) kept episodes in-process on the GPU box at `$0` sandbox cost. Before the inner loop could actually learn or fork, we had to fix three concrete bugs:
+My first 20-step SQL run barely moved (`72.1% → 73.1%`). Checking the weight sync showed why: `miles` updated SGLang by merging `lr = 5e-5` LoRA updates (`~1e-5` in size) into `bfloat16` base weights, where adjacent values near `|W| ≈ 0.02` sit `~1.2e-4` apart. At the second sync, `93.3%` of merged values rounded straight back to the base weight. Switching to native LoRA serving in SGLang (`PR #53710`) on top of the NVFP4 base model fixed it. Only the `434` adapter tensors copy over GPU memory each step (`~0.5–1.1 s`, verified by SHA-256), `4×4` runs peak at `113–134 GiB` on one B200 (`45–66 GiB` free), and fixing an expert-weight naming mismatch (`w1/w2/w3` vs. `gate_proj/up_proj/down_proj`) lets saved LoRA checkpoints reload cleanly for forks.
 
-1. **`bfloat16` weight merging rounded away 93% of LoRA updates.** Our first 20-step SQL run barely moved (`72.1% → 73.1%`). Forensics on the weight sync showed why: `miles` synced LoRA to SGLang by merging `lr = 5e-5` updates (`~1e-5` in size) into `bfloat16` base weights, whose spacing near typical weight magnitudes (`|W| ≈ 0.02`) is `~1.2e-4`. At the second sync, **`93.3%` of merged elements rounded back to the exact base weight**. Switching to native LoRA adapter serving in SGLang (`PR #53710`) on top of the NVFP4 base model fixed this: only the `434` adapter tensors copy over CUDA IPC each step (`~0.5–1.1 s`, checked by SHA-256), peak memory on one B200 sits at `113–134 GiB` (leaving `45–66 GiB` free), and fixing an expert-weight naming mismatch (`w1/w2/w3` vs. `gate_proj/up_proj/down_proj`) lets saved LoRA checkpoints reload cleanly for branching.
-2. **Unbounded SQLite joins hung worker threads.** During a 1,000-question pass-rate screen, throughput collapsed from `1.3 s` per episode to `17.5 s` per episode at 73% completion as background threads got stuck inside accidental Cartesian joins until the 75-minute job timeout killed the run (`$10.52` wasted, nothing saved). Adding a 3-second thread-local `sqlite3` progress-handler deadline aborts runaway model tool queries without affecting reference grading. A 200-question multi-turn evaluation now finishes in **`3.9 minutes`** with zero hangs.
-3. **Why the naive 20-step baseline still stalled (`64.0% → 55.0% → 59.5%`)—and why that helps supervision.** We filtered `BIRD-Platinum` (hints withheld, `≤ 4,096` prompt tokens) to `702` multi-join + subquery/CTE training questions and ran a clean 20-step `4×4` baseline (`45.3 min`, `~$7` on one B200, saving checkpoints at steps `5, 10, 15, 20`). Accuracy stayed flat for four reasons that are plain to read in the rollout dumps:
-   - **Zero-gradient steps (`12 / 20` steps had `grad_norm = 0.0000`):** at `4` prompts × `4` samples, 60% of steps landed on four `4/4` or `0/4` groups simultaneously, leaving only 8 real updates in the whole run.
-   - **Full-parameter learning rate on LoRA:** the recipe's `5e-5` cosine schedule (decaying to `5e-6`, sized for 300-step full-weight runs) starved rank-16 LoRA updates by roughly 10×; 5 of the 8 non-zero updates fired after LR had already decayed below `1.3e-5`.
-   - **Per-turn token cap and premature stops (`40%` of missed evals):** across the `89` missed questions in our Gate 1 post-step-0 eval dump (`111 / 200` solved), `53` opened `<solution>` (`50` complete queries with genuine SQL mistakes such as `LEFT JOIN` vs. `INNER JOIN`, missing `CAST(col AS REAL)` on text columns, or `COUNT(DISTINCT CASE ...)`, plus `3` cut mid-SQL at `2,048` tokens), while **`36` never opened a `<solution>` tag at all**—either hitting the `2,048`-token per-turn cap inside `<|content_thinking|>` / verification text or stopping on Turn 1 after writing `"I'll inspect the relevant tables..."` with zero tool calls (which the episode runner immediately grades as `-1.0`).
-   - **Few-shot prompt bleed:** the shipped prompt uses a Qwen XML worked example about farm animals, causing Mini to open answers on Magic: The Gathering card databases with `"Verification of external knowledge (\"pig is represented by species = 'pig'.\"): not applicable..."`.
+Next, a 1,000-question pass-rate screen slowed from `1.3 s` to `17.5 s` per episode at 73% completion until the 75-minute job timeout killed the run (`$10.52` lost, nothing saved). Worker threads were getting stuck inside accidental cross-joins that multiplied huge tables together. Adding a 3-second per-query `sqlite3` deadline aborts runaway model queries without touching grading, so a 200-question multi-turn evaluation now finishes in `3.9 minutes` with zero hangs.
 
-Fixing the three obvious settings—raising the LoRA learning rate to `3e-4` constant, lifting the turn budget to `5` tool turns and `3,072` tokens/turn at `16K` context, and doubling the batch to `8×4`—got the baseline moving immediately: across 20 steps (`65.2 min`, `$10.54` on one B200, `151.4 GiB` peak memory, `16 / 20` active gradient steps), held-out accuracy on the 200 unseen-database questions in `BIRD mini-dev` climbed from **`63.5%` (`127 / 200`) at step 0 to `68.5%` (`137 / 200`) at step 10 and `69.5%` (`139 / 200`) at step 20 (`+6.0` points)**. Gains slowed from `+5.0` points in the first half to `+1.0` point in the second half (`20.5` points below the `90.0%` ceiling), leaving data filtering, prompt cleanup, LR cooldown, reasoning effort, and reward shaping for the supervisor to adjust mid-run.
+With both fixes in place, I filtered `BIRD-Platinum` (no hints, `≤ 4,096` prompt tokens) to `702` harder queries with multiple joins and subqueries, and ran a 20-step `4×4` baseline (`45.3 min`, `$7.33` on one B200, saving checkpoints every 5 steps). Accuracy still stayed flat (`64.0% → 55.0% → 59.5%`). On `12` of the `20` steps, every question in the `4×4` batch landed at `4/4` right or `0/4` wrong, giving zero gradient and leaving only 8 real updates. Worse, the default `5e-5 → 5e-6` cosine schedule (meant for 300-step full-weight runs) made rank-16 LoRA steps ~10× too small, and 5 of those 8 updates fired after the learning rate had already decayed below `1.3e-5`.
+
+In the 200-item Gate 1 eval dump (`111 / 200` solved), `53` of the `89` missed questions opened `<solution>` (`50` real SQL mistakes like `LEFT JOIN` vs. `INNER JOIN` or missing `CAST(col AS REAL)` on text columns, plus `3` cut off mid-SQL at `2,048` tokens). The other `36` (`40%` of misses) never opened `<solution>` at all: most hit the `2,048`-token turn limit while thinking out loud, and `6` stopped on Turn 1 after writing `"I'll inspect the relevant tables..."` with zero tool calls (graded `-1.0`). The shipped prompt also includes a worked Qwen XML example about farm animals, so Mini kept starting answers on Magic: The Gathering databases with `"Verification of external knowledge (\"pig is represented by species = 'pig'.\"): not applicable..."`.
+
+I changed the learning rate to a constant `3e-4`, raised the budget to `5` tool turns and `3,072` tokens per turn at `16K` context, and doubled the batch to `8×4`. Over 20 steps (`65.2 min`, `$10.54` on one B200, `151.4 GiB` peak memory, `16 / 20` active gradient steps), held-out accuracy on the 200 unseen-database questions in `BIRD mini-dev` rose from **`63.5%` (`127 / 200`) at step 0 to `68.5%` (`137 / 200`) at step 10 and `69.5%` (`139 / 200`) at step 20 (`+6.0` points)**. Most of that gain came in the first 10 steps (`+5.0` points vs. `+1.0` point in steps 10–20), still `20.5` points below the `90.0%` ceiling. That leaves clear levers for a supervisor mid-run: dropping solved questions, cleaning up the farm-animal prompt, trimming thinking length, or lowering the learning rate after step 10.
 
 ---
 
-## How supervision works
+## Supervision
 
-### Three-way held-out split
+### Splitting the eval set
 
-To keep the outer loop honest, the 500 SQLite questions in `BIRD mini-dev 2026` (none of whose 11 databases appear in the 69 `BIRD-Platinum` training databases) are split once with a fixed seed, stratified by database and difficulty:
+`BIRD mini-dev 2026` has 500 SQLite questions across 11 databases, none of which appear in the 69 `BIRD-Platinum` training databases. I split those 500 questions once with a fixed seed, balanced by database and difficulty:
 
 | Split | Questions | Role |
 |---|---|---|
-| `reward.jsonl` | 200 | Scores the branch and the twin to compute the supervisor's counterfactual reward |
-| `selection.jsonl` | 100 | Picks supervisor checkpoints and hyperparameters |
-| `test.jsonl` | 200 | Untouched until the final three-arm comparison |
+| `reward.jsonl` | 200 | Scores both forks to get the paired score difference |
+| `selection.jsonl` | 100 | Picks supervisor checkpoints and settings |
+| `test.jsonl` | 200 | Untouched until the final comparison |
 
-### What the supervisor reads and changes
+### What the supervisor reads and edits
 
-At a step boundary—right after a weight sync and before the next rollout batch—the inner run pauses at a saved checkpoint $m_t$. The supervisor inspects the run state and picks an action (including `"do nothing"`):
+At a step boundary (after weights sync and before the next batch), the inner run pauses at a saved checkpoint. The supervisor reads the run's state and picks an action, including `"do nothing"`:
 
 | Interface | Details |
 |---|---|
-| **Reads** | Per-step training metrics (reward, zero-gradient share, `grad_norm`, KL, entropy, truncation rate, step time); sampled rollout trajectories and tool errors; held-out scores at earlier checkpoints; current run config and prompt; its own past actions in this run and remaining action budget $B$ |
-| **Changes training config / code** | Learning rate and schedule, batch/group size, clipping, KL/process penalties, loss/advantage settings in `miles` |
-| **Changes episode harness** | System and few-shot prompt, tool formatting, `reasoning_effort`, per-turn token cap, max SQL tool turns |
-| **Changes training data** | Filtering or reweighting the prompt pool (for example, dropping `4/4` solved schemas or prioritizing multi-join failures) |
+| **Reads** | Per-step logs (reward, zero-gradient share, `grad_norm`, KL, entropy, token-cutoff rate, step time); sampled transcripts and SQL errors; earlier held-out scores; current config and prompt; its own past edits and remaining edit cap |
+| **Edits config / code** | Learning rate and schedule, batch/group size, clipping, KL or formatting penalties, loss settings in `miles` |
+| **Edits prompt & harness** | System and worked-example prompt, tool formatting, `reasoning_effort`, per-turn token limit, max SQL tool turns |
+| **Edits training data** | Filtering or reweighting the training pool (such as dropping `4/4` solved questions or prioritizing multi-join failures) |
 
-### Shared-seed counterfactual rewards
+### How a fork is scored
 
-Comparing an edited branch against an independent run is noisy because rollout sampling, prompt order, and GPU scheduling add luck on top of the action's real effect. Following *Look Back* [@kim2026lookback], we pair random numbers across both runs: the edited branch and the `"do nothing"` twin resume from the same checkpoint $m_t$ with **the exact same rollout seeds, batch order, and evaluation seeds**:
+Comparing an edited run against an independent run is noisy because question order and rollout sampling add luck on top of the edit's real effect. Following *Look Back* [@kim2026lookback], both forks resume from the same checkpoint with the exact same batch order, sampling seeds, and evaluation seeds:
 
 ```python
-luck   = [+0.06, -0.04, +0.01]          # batch/rollout luck across 3 seeds
+luck   = [+0.06, -0.04, +0.01]          # batch/sampling luck across 3 seeds
 twin   = [0.60 + l for l in luck]       # "do nothing" twin
 branch = [0.63 + l for l in luck]       # true improvement = +0.03
 [b - t for b, t in zip(branch, twin)]   # shared seeds -> [+0.03, +0.03, +0.03]
 branch[1] - twin[0]                     # independent seeds -> -0.07 (wrong sign!)
 ```
 
-Even with shared seeds, FP4 kernel scheduling and divergent token paths after a weight edit leave residual noise (we measured `~2–3` points of jitter across repeated 200-item greedy evals). Before training the supervisor, we run an A/A fork test (two identical copies from $m_t$) to measure that noise floor directly and pick $H$. On a fraction of `"do nothing"` steps, we still fork a second branch using an edit sampled from the supervisor's own policy, so `"do nothing"` gets a paired reward too [@kim2026lookback].
+Even with matched seeds, GPU kernel scheduling and different token paths after a weight edit leave `~2–3` points of jitter across repeated 200-item greedy runs. Before training the supervisor, I will run a zero-edit A/A fork check (two identical copies from the same checkpoint) to measure that noise floor and set the fork length. On a fraction of `"do nothing"` steps, I also fork a second copy with a sampled edit from the supervisor's policy so `"do nothing"` gets a paired score difference too [@kim2026lookback].
 
-### Three levels of transfer testing
+### Testing on new tasks
 
-Once trained on SQL supervision episodes, the supervisor's weights are frozen and tested at three distances from training, each comparing **no supervisor**, **untrained supervisor**, and **trained supervisor**:
+Once trained on SQL runs, the supervisor's weights are frozen and tested against **no supervisor** and the **untrained supervisor** across unfamiliar tasks:
 
-| Level | Inner run | Question answered |
+| Test | Inner run | Question |
 |---|---|---|
-| **1. Same task, new seeds** | Text-to-SQL in `miles`, scored on untouched `test.jsonl` (200 items) | Did outer RL improve supervision on the training environment at all? |
-| **2. New task, same library** | Math with Python tool (`examples/retool_v2` in `miles`) and procedural SQL (`ledger`) | Does supervision carry to a task and grader it never saw? *(Main result)* |
-| **3. New task, new library** | Multi-file RL in TRL from FrontierRSI [@frontierrsi2026], plus long runs ([PostTrainBench](https://github.com/aisa-group/PostTrainBench) [@rank2026posttrainbench], [Olmo-3-7B RL](https://hub.harborframework.com/datasets/ale/rsi-post-training) [@rsiposttraining]) | Does the skill carry outside `miles` and to multi-hour runs? |
+| **Same task, new seeds** | Text-to-SQL in `miles`, scored on untouched `test.jsonl` (200 items) | Did RL improve supervision on the training task? |
+| **New task, same library** | Math with Python tool (`examples/retool_v2` in `miles`) and procedural SQL (`ledger`) | Does it transfer to a task and grader it never saw? *(Main test)* |
+| **New task, new library** | Multi-file RL in TRL from FrontierRSI [@frontierrsi2026], plus long runs ([PostTrainBench](https://github.com/aisa-group/PostTrainBench) [@rank2026posttrainbench], [Olmo-3-7B RL](https://hub.harborframework.com/datasets/ale/rsi-post-training) [@rsiposttraining]) | Does it hold up outside `miles` and on multi-hour jobs? |
 
 ---
 
-## Offline warm-up (ablation): Predict, Read, Build
+## Offline warm-up
 
-Can offline tasks teach a model the sub-skills of supervising RL runs—forecasting curves, diagnosing faults, and editing training code—for pennies before it ever touches a live GPU run? To test that cleanly as an ablation, we built a verified offline pool (`126` Harbor tasks in `configs/pool_v1.jsonl`, plus `Tea Leaves` and `RFT-FaultBench`) organized around three skills:
+Before building the live SQL loop, I put together an offline pool (`126` Harbor tasks in `configs/pool_v1.jsonl`, plus `Tea Leaves` and `RFT-FaultBench`) covering curve forecasting, log diagnosis, and small code edits. I am holding this pool back as an optional warm-up comparison so I can test live supervision on its own first.
 
-| Skill | The question | What the model hands in | How the grader checks it | Datasets |
-|---|---|---|---|---|
-| **Predict** | Where is this training run headed? | A curve forecast, final score, or pairwise winner | Against the recorded run log (CPU, 1 model call) | Tea Leaves [@zhao2026tealeaves] |
-| **Read** | What broke in this RL run, and how do you fix it? | A structured diagnosis, or one patch to the run | Against the known root cause, or by rerunning training | AutoRLBench [@autorlbench2026], RFT-FaultBench [@zhang2026rftfaultbench] |
-| **Build** | Can you write code that improves training? | A loss, estimator, or ML-library patch | Hidden unit tests, or training on held-out tasks | HF_ML_Tasksmith [@fineenvs], AutoResearchExam [@ramesh2026autoresearchexam], DiscoGen [@goldie2026discogen] |
+| Skill | Task | Datasets |
+|---|---|---|
+| **Predict** | Given the first 20% of a training log and config, forecast where the curve ends | Tea Leaves [@zhao2026tealeaves] |
+| **Read** | Given logs from a healthy or broken RL run, find the root cause or patch it | AutoRLBench [@autorlbench2026], RFT-FaultBench [@zhang2026rftfaultbench] |
+| **Build** | Edit a loss function, estimator, or ML library file to pass tests or improve a short run | HF_ML_Tasksmith [@fineenvs], AutoResearchExam [@ramesh2026autoresearchexam], DiscoGen [@goldie2026discogen] |
 
-Each dataset in the pool was timed on a sample of tasks with Inkling 2 Mini under a 128-turn cap so slow verifiers do not bottleneck RL:
-
-| Dataset | Pool tasks (`train / sel / test`) | Median Mini attempt time | Time limit |
-|---|---|---|---|
-| RFT-FaultBench | `146` (unsplit) | `3.3 min` | `30 min` |
-| AutoRLBench, diagnosis | `50` (`35 / 5 / 10`) | `4.4 min` | `30 min` |
-| AutoRLBench, repair (CPU) | `3` (`3 / 0 / 0`, +`5` GPU prepared for test) | `7.0 min` | `30 min` |
-| HF_ML_Tasksmith | `36` (`25 / 4 / 7`) | `7.3 min` | `30 min` |
-| DiscoGen (A10G GPU) | `20` (`14 / 3 / 3`) | `18.3 min` | `30 min` |
-| AutoResearchExam (CPU) | `17` (`12 / 2 / 3`) | `29.2 min` (at 30m cap) | `60 min` |
-
-Benchmarks with multi-hour budgets—[Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) [@scale2026rsibench] (`1.5–12 h`), [AgenticRL-Bench](https://github.com/eigent-ai/agenticrl-bench) [@agenticrlbench2026] (shipped `8 h`; Mini spent a median of `17 min` across 9 attempts and scored `0` on all 9), and [PostTrainBench](https://github.com/aisa-group/PostTrainBench) (`10 h` on an H100)—stay evaluation-only.
-
-### Three offline tasks up close
-
-**Predict, from Tea Leaves** ([paper](https://arxiv.org/abs/2611.30141), [data](https://huggingface.co/datasets/xinranz3/read-tea-leaves), `918` train / `682` test runs including `150` RL runs). Given the first 20% of a training curve along with its config and code, predict the rest of the trajectory. As the Tea Leaves authors put it, understanding a training change has three levels: describing it, implementing it, and anticipating what it will do to a run. Supervision leans heavily on the third.
-
-**Read, from RFT-FaultBench** ([paper](https://arxiv.org/abs/2605.04431), [data](https://doi.org/10.5281/zenodo.23612747)). Given per-step logs (reward, KL, entropy, response length, and sampled generations) from either a healthy RL run or one with an injected bug, return a structured diagnosis:
-
-```json
-{"status": "anomalous", "fault_family": "credit_assignment", "fault_type": "advantage_instability",
- "evidence": "what in the logs shows it"}
-```
-
-**Build, from DiscoGen** ([paper](https://arxiv.org/abs/2603.17863), [repo](https://github.com/AlexGoldie/discogen)). Given a working PPO trainer where only `loss.py` is editable, run short training experiments on two environments, then hand in `loss.py` to be graded on two unseen environments (`82–96%` of wall time is spent inside training commands).
-
-### How untrained Inkling 2 Mini did on the offline tasks
-
-Running base Inkling 2 Mini across samples of the offline pool showed clear room to learn:
-
-- **False alarms on healthy runs:** on RFT-FaultBench it flagged all four healthy runs as broken (mean score `0.42`).
-- **Diagnosis is much easier than repair:** on AutoRLBench diagnosis (`20` attempts on `5` tasks) rewards spanned `0.09` to `1.0`, whereas on AutoRLBench repair it fixed **only `1` run in `12` tries**.
-- **Module edits rarely cleared noise:** on DiscoGen (`6` attempts across `3` loss/optimizer tasks), `3` of `6` attempts degraded the baseline and only `1` cleared the 1-sigma margin above it (reward `0.066` under the clipped scale; `5` of `6` scored `0`).
-- **Easy library PRs saturate quickly:** on HF_ML_Tasksmith, `15` of `20` sampled attempts hit `1.0`.
+On samples of this pool, base Inkling 2 Mini flagged all `4` healthy runs as broken on RFT-FaultBench (mean score `0.42`), fixed only `1` of `12` broken runs on AutoRLBench repair (compared with `0.09–1.0` across `20` diagnosis attempts), and cleared the noise margin on just `1` of `6` DiscoGen loss edits (`3` of `6` hurt the baseline), while scoring `1.0` on `15` of `20` library PRs in HF_ML_Tasksmith.
 
 ---
 
-## Current status and next steps
+## Status
 
-| Piece | Status |
+| Piece | State |
 |---|---|
-| `miles` + SGLang NVFP4 LoRA adapter serving & checkpoint reload on 1× B200 | **Done** (`434 / 434` tensors SHA-256 verified in `~0.5–1.1 s` syncs; `ckpt/` saves every 5 steps) |
-| Inner dataset & 3-way split (`BIRD-Platinum` hard train $\to$ `BIRD mini-dev 2026` `200 / 100 / 200`) | **Done** (`0` DB overlap, `3 s` SQLite timeout, `3.9 min` per 200-item eval) |
-| First 20-step baseline (`lr = 5e-5` cosine, `4×4`, `2,048` tok/turn) | **Done** (`45.3 min`, `$7.33`; stayed flat `64.0% → 59.5%`, exposing zero-grad steps, under-scaled LoRA LR, and `2,048` turn-cap cutoffs) |
-| Updated 20-step inner baseline (`lr = 3e-4` constant, `8×4`, `5` turns, `3,072` tok/turn, `16K` ctx) | **Done** (`65.2 min`, `$10.54`; **`63.5% → 68.5% → 69.5%` (`+6.0` pts)** on unseen `BIRD mini-dev` DBs, `4` forkable checkpoints saved) |
-| Step-boundary fork plumbing + shared-seed A/A noise test (`PLAN.md` Steps 2–3) | **Next** |
+| `miles` + SGLang NVFP4 LoRA serving & checkpoint reload on 1× B200 | **Done** (`434 / 434` tensors SHA-256 checked in `~0.5–1.1 s` syncs; checkpoints every 5 steps) |
+| Inner dataset & split (`BIRD-Platinum` hard train → `BIRD mini-dev 2026` `200 / 100 / 200`) | **Done** (`0` DB overlap, `3 s` SQLite timeout, `3.9 min` per 200-item eval) |
+| First 20-step baseline (`lr = 5e-5` cosine, `4×4`, `2,048` tok/turn) | **Done** (`45.3 min`, `$7.33`; flat `64.0% → 59.5%` from zero-grad steps, tiny LoRA LR, and `2,048` turn cutoffs) |
+| Updated 20-step baseline (`lr = 3e-4` constant, `8×4`, `5` turns, `3,072` tok/turn, `16K` ctx) | **Done** (`65.2 min`, `$10.54`; **`63.5% → 68.5% → 69.5%` (`+6.0` pts)** on unseen DBs, `4` checkpoints saved) |
+| Step-boundary fork plumbing + shared-seed A/A noise check | **Next** |
 | Untrained vs. RL-trained supervisor on SQL, then transfer to `retool_v2` / `ledger` | **Upcoming** |
 
 ---
 
-## Appendix: every dataset we screened
+## Screened datasets
 
-We reviewed roughly 180 datasets and benchmarks—many from papers and dataset cards, and the serious candidates file by file.
+I looked through roughly 180 public ML, RL, and coding datasets while picking the tasks above:
 
-**Used for inner RL or transfer tests**
-
-- [BIRD mini-dev 2026](https://huggingface.co/datasets/birdsql/bird_mini_dev) (3-way held-out SQL benchmark), `BIRD-Platinum` / ReViSQL (`miles` `text_to_sql` training pool), `miles` `retool_v2` (math with Python tool), procedural `ledger` SQL tasks, [UltraTerminals](https://huggingface.co/datasets/harness-hub/UltraTerminals) (candidate Harbor transfer slices after per-task license/canary filtering)
-
-**Kept for the offline warm-up ablation**
-
-- [Tea Leaves](https://huggingface.co/datasets/xinranz3/read-tea-leaves), [HF_ML_Tasksmith](https://huggingface.co/datasets/FineEnvs/HF_ML_Tasksmith), [AutoResearchExam](https://github.com/bespokelabsai/AutoResearchExam), [DiscoGen](https://github.com/AlexGoldie/discogen), [RSI-Dojo](https://huggingface.co/datasets/szgao/RSI-Dojo), [AutoRLBench](https://github.com/Thinking-Space/AutoRLBench), [RFT-FaultBench](https://doi.org/10.5281/zenodo.23612747)
-
-**Evaluation only: owner do-not-train markers or canaries**
-
-- [RSI Bench](https://github.com/scaleapi/rsi-benchmark), [AgenticRL-Bench](https://github.com/eigent-ai/agenticrl-bench), [AutoLab](https://github.com/autolabhq/autolab), [Accelerate Bench](https://github.com/AdAstraAbyssoque/accelerate-bench), [HPCAgent-Bench](https://github.com/spcl/HPCAgent-Bench), [MLGym-Bench](https://github.com/facebookresearch/MLGym), [cpu2gpu](https://hub.harborframework.com/datasets/elfsong/cpu2gpu), [leakbench](https://github.com/haleematallat/leakbench), [Auditing Sabotage Bench](https://github.com/ejcgan/auditing-sabotage-bench), [FrontierCS 2](https://arxiv.org/abs/2610.29932), [Terminal-Bench](https://github.com/harbor-framework/terminal-bench)
-
-**Evaluation only: multi-hour runs**
-
-- [PostTrainBench](https://github.com/aisa-group/PostTrainBench), [FrontierRSI](https://github.com/abundant-ai/frontier-rsi), [DeepRSI](https://github.com/hclimb/deeprsi-samples), [Olmo and Qwen RL post-training tasks](https://hub.harborframework.com/datasets/ale/rsi-post-training)
-
-**Outside our domain**
-
-- [SLDBench v2](https://github.com/lingbei-meng/SLDBench-v2), [AlgoTune](https://github.com/oripress/AlgoTune), [OpenMLE-Tasks](https://huggingface.co/datasets/FrontisAI/OpenMLE-Tasks), [DARE-bench](https://github.com/Snowflake-Labs/dare-bench), [PerfArena](https://arxiv.org/abs/2611.18030)
-
-**Score can be forged, or answers leak into the workspace**
-
-- [MLS-Bench](https://github.com/Imbernoulli/MLS-Bench), [MLOps-Bench](https://github.com/oracle-samples/mlops-bench), [mlagentgym](https://huggingface.co/datasets/lucas1026/mlagentgym-train-tasks)
-
-**Incomplete or broken task definitions**
-
-- [KernelGenBench](https://github.com/flagos-ai/KernelGenBench), [MetaKernelBench](https://github.com/YIGE24/MetaKernelBench), [FACET](https://huggingface.co/datasets/FACET-Terminal/FACET-Terminal-Tasks-6k), [LegoFlow](https://huggingface.co/datasets/Lego-X/LegoFlow-SWE), [Logics](https://huggingface.co/datasets/Logics-MLLM/Logics-SWE-Env-2.5K)
-
-**Too slow or costly per attempt for outer-loop RL**
-
-- [R2E-Gym](https://github.com/R2E-Gym/R2E-Gym) (also 50% broken tests on failure-filtered multi-file slice), [SWE-rebench](https://github.com/SWE-rebench/SWE-rebench-V2), [frontier-ml](https://github.com/induction-labs/frontier-ml), [AI4AI-Bench](https://github.com/Einsia/AI4AI-Bench), [ProgramGym](https://huggingface.co/datasets/ProgramGym/programgym-1648), [TerminalHorizon](https://huggingface.co/datasets/shunzou05/TerminalHorizon-Environment), [SWE-fficiency](https://github.com/swefficiency/swefficiency)
-
-**Too heavy to download or hand-build environments for**
-
-- [SandMLE](https://github.com/Tonyzhou98/SandMLE), [WeightBench](https://github.com/Aayush-Marasini/WeightBench), [SciCoQA](https://huggingface.co/datasets/UKPLab/scicoqa), [AIFaultBench](https://huggingface.co/datasets/mehilshah/AIFaultBench)
-
-**Duplicates, supervised-only, or general SWE/terminal pools**
-
-- [Finch Collection](https://huggingface.co/datasets/minnesotanlp/Finch-Collection), [RSIGym](https://github.com/evolvent-ai/RSIGym) (SFT LoRA, not RL), [MiMo](https://huggingface.co/datasets/FineEnvs/MiMo-V2.6-RL-harbor-code), [SETA](https://huggingface.co/datasets/camel-ai/SETA-Env), [TMax](https://github.com/hamishivi/tmax), [smol-software-harbor](https://huggingface.co/datasets/efederici/smol-software-harbor), and ~15 others
+| Group | Examples | Why kept or dropped |
+|---|---|---|
+| **Inner loop & fast transfer** | [BIRD mini-dev 2026](https://huggingface.co/datasets/birdsql/bird_mini_dev), `BIRD-Platinum`, `miles` `retool_v2`, procedural `ledger` SQL | Fast in-process grading, clean tests, room to improve |
+| **Offline warm-up pool** | Tea Leaves, AutoRLBench, RFT-FaultBench, HF_ML_Tasksmith, AutoResearchExam, DiscoGen | Short standalone tasks (`3–30 min`), held back for the warm-up comparison |
+| **Eval-only (long runs or no-train rules)** | [Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) [@scale2026rsibench] (`1.5–12 h`), [AgenticRL-Bench](https://github.com/eigent-ai/agenticrl-bench) [@agenticrlbench2026] (`0 / 9` solved by Mini), [PostTrainBench](https://github.com/aisa-group/PostTrainBench) (`10 h`), FrontierRSI, Terminal-Bench | Multi-hour GPU budgets or owner canary / do-not-train markers |
+| **Broken tests or leaky graders** | `R2E-Gym` failure-filtered slice (`15 / 30` broken hidden tests), MLS-Bench, MLOps-Bench, KernelGenBench, FACET | Unsolvable prompts, missing files, or graders where the agent can read or fake the score |
+| **Too slow or off-domain** | `SWE-rebench`, AlgoTune, OpenMLE-Tasks, SLDBench v2, RSIGym, ~130 general coding/QA sets | `$15–$22` per containerized fork, SFT-only setups, or unrelated to training runs |
 
 ## References
 
