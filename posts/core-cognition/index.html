@@ -1,0 +1,3312 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-01">
+<meta name="description" content="Maximizing accuracy per FLOP in a 6.8M 2-layer cognitive core via separate per-layer gated-delta state and early stopping across Sudoku-Extreme (9×9) and Maze-Hard (30×30).">
+
+<title>Core Cognition and Looped Transformers – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-8cfffea11fb62241c4725fb24e2693a5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-2fd4e68ab445558c3e98e38a0986ceb9.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-8cfffea11fb62241c4725fb24e2693a5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="rl-training-data.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#information-flow-across-loop-iterations" id="toc-information-flow-across-loop-iterations" class="nav-link" data-scroll-target="#information-flow-across-loop-iterations">Information Flow Across Loop Iterations</a>
+  <ul class="collapse">
+  <li><a href="#per-layer-state-s-s_attn-s_mlp" id="toc-per-layer-state-s-s_attn-s_mlp" class="nav-link" data-scroll-target="#per-layer-state-s-s_attn-s_mlp">Per-Layer State <code>S</code> (<code>S_attn</code> + <code>S_mlp</code>)</a></li>
+  </ul></li>
+  <li><a href="#tasks-and-data-samples" id="toc-tasks-and-data-samples" class="nav-link" data-scroll-target="#tasks-and-data-samples">Tasks and Data Samples</a>
+  <ul class="collapse">
+  <li><a href="#sudoku-extreme-99-81-tokens" id="toc-sudoku-extreme-99-81-tokens" class="nav-link" data-scroll-target="#sudoku-extreme-99-81-tokens">1. Sudoku-Extreme (<code>9×9</code>, <code>81</code> Tokens)</a></li>
+  <li><a href="#maze-hard-3030-900-tokens" id="toc-maze-hard-3030-900-tokens" class="nav-link" data-scroll-target="#maze-hard-3030-900-tokens">2. Maze-Hard (<code>30×30</code>, <code>900</code> Tokens)</a></li>
+  </ul></li>
+  <li><a href="#results-and-ablations" id="toc-results-and-ablations" class="nav-link" data-scroll-target="#results-and-ablations">Results and Ablations</a>
+  <ul class="collapse">
+  <li><a href="#state-flow-ablation-b0-a1-a2-a3-across-both-tasks" id="toc-state-flow-ablation-b0-a1-a2-a3-across-both-tasks" class="nav-link" data-scroll-target="#state-flow-ablation-b0-a1-a2-a3-across-both-tasks">1. State-Flow Ablation (<code>B0 → A1 → A2 → A3</code> Across Both Tasks)</a></li>
+  <li><a href="#head-to-head-against-prior-loop-designs" id="toc-head-to-head-against-prior-loop-designs" class="nav-link" data-scroll-target="#head-to-head-against-prior-loop-designs">2. Head-to-Head Against Prior Loop Designs</a></li>
+  <li><a href="#deeper-training-loops-12-24-36-train-loops" id="toc-deeper-training-loops-12-24-36-train-loops" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-train-loops">3. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops)</a></li>
+  <li><a href="#stopping-rule-on-s-flop-savings-and-accuracy-tflop" id="toc-stopping-rule-on-s-flop-savings-and-accuracy-tflop" class="nav-link" data-scroll-target="#stopping-rule-on-s-flop-savings-and-accuracy-tflop">4. Stopping Rule on <code>S</code>: FLOP Savings and Accuracy / TFLOP</a></li>
+  </ul></li>
+  <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
+  <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
+  <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Why Early Stopping Uses <code>S_after - S_before</code> Instead of Raw <code>err</code></a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Core Cognition and Looped Transformers</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">reasoning</div>
+    <div class="quarto-category">architecture</div>
+    <div class="quarto-category">looped-transformers</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    Maximizing accuracy per FLOP in a 6.8M 2-layer cognitive core via separate per-layer gated-delta state and early stopping across Sudoku-Extreme (9×9) and Maze-Hard (30×30).
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 1, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>Looped Transformers enable more compute per parameter by repeatedly applying the same layers onto hidden representations. Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a></span> show that <code>N</code> loop iterations can simulate <code>N</code> chain-of-thought steps in latent space, and recent models such as <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> match or beat much larger unlooped Transformers on reasoning tasks at a fraction of the weight footprint. Beyond weight sharing, these architectures make different design choices in how information flows from one iteration to the next: <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span> overwrites a single hidden vector each pass; <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span> passes the previous iteration’s block outputs through gated controllers; <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span> adds step-routed vectors into a multi-slot buffer; and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> keeps a confidence-weighted running average. As iteration counts grow large, the central challenge is avoiding <strong>signal washout</strong> (forgetting useful intermediate work) and <strong>latent overthinking</strong> (corrupting tokens that were already solved on earlier passes) <span class="citation" data-cites="liu2026blog le2026survey"><a href="#ref-liu2026blog" role="doc-biblioref">[6]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[7]</a></span>.</p>
+<p>This cross-iteration axis is orthogonal to <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[8]</a></span>, which normalize and mix outputs from earlier layers <em>within a single forward pass</em> to fix the <strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[9]</a></span>, where deep Pre-LN layers get drowned out by growing residual norms.</p>
+<p>Both ideas point toward what Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[10]</a></span>: stripping away the billions of parameters spent memorizing static encyclopedic facts leaves a small, dense engine dedicated purely to reasoning, spending extra test-time FLOPs by looping longer when a problem is hard. Getting high <strong>accuracy per FLOP</strong> out of that core comes down to two things: <strong>how state flows across loops</strong> (so intermediate deductions accumulate without colliding) and <strong>when to stop looping</strong> (so settled inputs exit early instead of burning max loops).</p>
+<p>In this post, following <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span>, we hold a <code>2</code>-layer cognitive core (<code>6.8M</code> parameters) fixed on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (<code>9×9</code>, <code>81</code> tokens) <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> and <strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> (<code>30×30</code>, <code>900</code> tokens) <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> and hillclimb <strong>accuracy / FLOP</strong> along both axes:</p>
+<ul>
+<li><strong>Introducing a gated-delta memory layer on Attention and MLP layers <em>and</em> updating this memory separately</strong> inside every layer (<code>+1.5%–1.9%</code> FLOPs/loop) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> doubles exact solve rate on Sudoku-Extreme (<code>21.0% → 42.6%</code>) and raises <code>160</code>-loop Maze-Hard solve rate from <code>5.3%</code> to <code>19.4%</code>. Putting both into one shared matrix collapses to <code>5.3%</code> on Sudoku and <code>0.0%</code> on Maze-Hard.</li>
+<li><strong>Zero latent overthinking.</strong> When looped <code>13×–27×</code> past training depth (<code>160–320</code> loops), <code>0.0%</code> of already-solved Sudoku boards break, and training on <code>2×</code> deeper loops (<code>24</code> loops) climbs <code>+14.3</code> points at test time to <code>54.8%</code>.</li>
+<li><strong>By applying a simple stopping rule on <code>S</code>, we cut down FLOPs by <code>53%–87%</code> and increase Maze-Hard performance by <code>+2.7</code> points (<code>19.2% → 21.9%</code>).</strong> As a result, accuracy / TFLOP goes up <strong><code>2.1×–2.3×</code></strong> on Sudoku (<code>9.1 → 21.0% / TFLOP</code> and <code>5.9 → 12.4% / TFLOP</code>) and <strong><code>8.6×</code></strong> on Maze-Hard (<code>0.49 → 4.25% / TFLOP</code>).</li>
+<li><strong>Further, we ablate across cross-loop designs</strong> (<code>Carry-Last</code>, <code>LOOM</code>, <code>InfiLoop</code>, <code>MeSH</code>, <code>Window-8</code>, <code>1-Pass Bank Lookup</code>, and <code>A1 → A2 → A3</code>), state separation, update frequency, and training loop depth on the same <code>6.8M</code> core across both tasks (Table 1).</li>
+</ul>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Summary across <code>2,048</code> unseen <code>9×9</code> Sudoku-Extreme boards and <code>1,000</code> unseen <code>30×30</code> Maze-Hard grids (<code>Acc / TFLOP</code> = exact solve percentage per TFLOP of test-time compute).</caption>
+<colgroup>
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 15%">
+<col style="width: 15%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Task (<code>6.8M</code> 2-layer core)</th>
+<th>Method</th>
+<th style="text-align: right;">Mean Loops</th>
+<th style="text-align: right;">Test FLOPs</th>
+<th style="text-align: right;">Exact Solve ↑</th>
+<th style="text-align: right;">Acc / TFLOP ↑</th>
+<th style="text-align: right;">Broken (<code>Lost</code>) ↓</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Sudoku-Extreme</strong> <em>(<code>12</code> train loops)</em></td>
+<td><code>InfiLoop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>4.59 T</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>4.6% / T</code></td>
+<td style="text-align: right;"><code>3.4%</code></td>
+</tr>
+<tr class="even">
+<td></td>
+<td><code>Ours (A3)</code></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>4.67 T</code></td>
+<td style="text-align: right;"><code>42.6%</code></td>
+<td style="text-align: right;"><code>9.1% / T</code></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><code>Ours (A3) + Stop on S</code></strong></td>
+<td style="text-align: right;"><strong><code>69.5</code></strong></td>
+<td style="text-align: right;"><strong><code>2.03 T</code></strong></td>
+<td style="text-align: right;"><strong><code>42.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>21.0% / T</code> (<code>2.3×</code>)</strong></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+</tr>
+<tr class="even">
+<td><strong>Sudoku-Extreme</strong> <em>(<code>24</code> train loops)</em></td>
+<td><code>InfiLoop</code></td>
+<td style="text-align: right;"><code>320.0</code></td>
+<td style="text-align: right;"><code>9.17 T</code></td>
+<td style="text-align: right;"><code>33.6%</code></td>
+<td style="text-align: right;"><code>3.7% / T</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><code>Ours (A3)</code></td>
+<td style="text-align: right;"><code>320.0</code></td>
+<td style="text-align: right;"><code>9.34 T</code></td>
+<td style="text-align: right;"><strong><code>54.8%</code></strong></td>
+<td style="text-align: right;"><code>5.9% / T</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><code>Ours (A3) + Stop on S</code></strong></td>
+<td style="text-align: right;"><strong><code>150.9</code></strong></td>
+<td style="text-align: right;"><strong><code>4.40 T</code></strong></td>
+<td style="text-align: right;"><strong><code>54.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>12.4% / T</code> (<code>2.1×</code>)</strong></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+</tr>
+<tr class="odd">
+<td><strong>Maze-Hard <code>30×30</code></strong> <em>(<code>12</code> train loops)</em></td>
+<td><code>InfiLoop</code></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>38.29 T</code></td>
+<td style="text-align: right;"><code>5.3%</code></td>
+<td style="text-align: right;"><code>0.14% / T</code></td>
+<td style="text-align: right;"><code>74.3%</code></td>
+</tr>
+<tr class="even">
+<td></td>
+<td><code>Ours (A3)</code></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>38.88 T</code></td>
+<td style="text-align: right;"><code>19.4%</code></td>
+<td style="text-align: right;"><code>0.50% / T</code></td>
+<td style="text-align: right;"><code>18.3%</code></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><code>Ours (A3) + Stop on S</code></strong></td>
+<td style="text-align: right;"><strong><code>21.2</code></strong></td>
+<td style="text-align: right;"><strong><code>5.15 T</code></strong></td>
+<td style="text-align: right;"><strong><code>21.9%</code></strong></td>
+<td style="text-align: right;"><strong><code>4.25% / T</code> (<code>8.6×</code>)</strong></td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="information-flow-across-loop-iterations" class="level2">
+<h2 class="anchored" data-anchor-id="information-flow-across-loop-iterations">Information Flow Across Loop Iterations</h2>
+<p>Inside a single pass, <code>2</code> layers are shallow enough that standard <code>rms_norm(x + u)</code> needs no extra depth connection. Across <code>N = 160+</code> passes, keeping every past pass for softmax attention grows state memory <code>80×</code> (<code>14 MB → 1,098 MB</code> on Sudoku, <code>&gt;10 GB</code> on Maze), so looped architectures compress cross-pass history into a fixed-size state per token (<code>D = 512</code>; across a batch of <code>B</code> grids of <code>T</code> tokens, prefix every shape below with <code>[B, T, ...]</code>). Calling a pass or sublayer’s fresh output <code>v</code> (<code>[D]</code>), the five designs update and read state as follows:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Architecture</th>
+<th>Per-Token State</th>
+<th>Update Rule</th>
+<th>Readout to Next Pass</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span></td>
+<td><code>h: [D]</code></td>
+<td><code>h = v</code> <em>(overwrites)</em></td>
+<td><code>h</code></td>
+</tr>
+<tr class="even">
+<td><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span></td>
+<td><code>bank: [2, D]</code></td>
+<td><code>bank = [v_B2, v_B3]</code> <em>(overwrites)</em></td>
+<td><code>(1 - f) * dest + g * msg(bank)</code></td>
+</tr>
+<tr class="odd">
+<td><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span></td>
+<td><code>num: [D], den: [1]</code></td>
+<td><code>num = b*num + w(v)*v</code>, <code>den = b*den + w(v)</code></td>
+<td><code>h = num / den</code></td>
+</tr>
+<tr class="even">
+<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span></td>
+<td><code>M: [K, D]</code></td>
+<td><code>M = M + softmax(v @ W_w[p]) * v</code></td>
+<td><code>softmax(x @ W_r[p]) @ M</code></td>
+</tr>
+<tr class="odd">
+<td><strong>Ours (<code>A3</code>)</strong></td>
+<td><code>S_attn, S_mlp: 2 × [dk, D]</code></td>
+<td><code>S = a*S + b*outer(k, v - (a*k)@S)</code> <em>(per sublayer)</em></td>
+<td><code>(1 - g) * v + g * (q @ S)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Single-vector averages (<code>InfiLoop</code>, <code>LOOM</code>) merge Attention and MLP into one vector without checking whether <code>h</code> already solved the token, while <code>MeSH</code> uses step-indexed routers <code>W[p]</code> (untrained past <code>N_train</code>) and purely additive writes (<code>M += w * v</code>). <code>Ours (A3)</code> shares <code>W_k, W_q</code> across all passes, keeps separate <code>S_attn</code> and <code>S_mlp</code> matrices (<code>dk = 8</code>), updates inside every layer, and writes only the delta prediction error <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span>.</p>
+<p>Switch between the five designs below and hover any block in <strong>Pass 2</strong> or <strong>Pass N-1</strong> to see which earlier passes remain reachable:</p>
+<style>
+.lfw-widget {
+  --w-bg: #fcfcfb;
+  --w-card: #f5f4f0;
+  --w-card2: #ecebe6;
+  --w-ink: #1d1d1b;
+  --w-muted: #5f5e5a;
+  --w-line: #dcdad4;
+
+  --w-res: #0284c7;
+  --w-res-bg: #e0f2fe;
+  --w-ar: #0d9488;
+  --w-ar-bg: #ccfbf1;
+  --w-lp: #7c3aed;
+  --w-lp-bg: #ede9fe;
+  --w-warn: #dc2626;
+  --w-warn-bg: #fee2e2;
+  --w-kda: #15803d;
+  --w-kda-bg: #dcfce7;
+  --w-tgt: #b45309;
+  --w-tgt-bg: #fef3c7;
+
+  margin: 1.5rem 0 2rem;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+  background: var(--w-bg);
+  padding: 18px;
+  color: var(--w-ink);
+}
+body.quarto-dark .lfw-widget {
+  --w-bg: #181816;
+  --w-card: #21211e;
+  --w-card2: #2a2a26;
+  --w-ink: #e8e6e1;
+  --w-muted: #9c9a92;
+  --w-line: #343430;
+
+  --w-res: #38bdf8;
+  --w-res-bg: rgba(56, 189, 248, 0.18);
+  --w-ar: #2dd4bf;
+  --w-ar-bg: rgba(45, 212, 191, 0.18);
+  --w-lp: #c084fc;
+  --w-lp-bg: rgba(192, 132, 252, 0.20);
+  --w-warn: #f87171;
+  --w-warn-bg: rgba(248, 113, 113, 0.18);
+  --w-kda: #4ade80;
+  --w-kda-bg: rgba(74, 222, 128, 0.18);
+  --w-tgt: #fbbf24;
+  --w-tgt-bg: rgba(251, 191, 36, 0.17);
+}
+
+.lfw-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.lfw-tab {
+  background: var(--w-card);
+  color: var(--w-ink);
+  border: 1px solid var(--w-line);
+  border-radius: 8px;
+  padding: 7px 13px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.lfw-tab:hover { border-color: var(--w-ink); }
+.lfw-tab.active {
+  background: var(--w-ink);
+  color: var(--w-bg);
+  border-color: var(--w-ink);
+}
+
+.lfw-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  font-size: 0.83rem;
+  color: var(--w-muted);
+  padding: 9px 14px;
+  background: var(--w-card);
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+.lfw-sw {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--w-ink);
+  font-weight: 500;
+}
+.lfw-box {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.lfw-hint { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
+
+/* Full-width SVG on top, roomy 2-column inspector underneath */
+.lfw-svgwrap {
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  padding: 14px 14px 10px;
+  margin-bottom: 14px;
+}
+.lfw-svgwrap svg { width: 100%; height: auto; display: block; user-select: none; }
+
+.lfw-panel {
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  padding: 15px 18px;
+  font-size: 0.88rem;
+}
+.lfw-ptop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--w-line);
+}
+.lfw-arch-tag {
+  display: inline-block;
+  font: 700 0.73rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--w-tgt-bg);
+  color: var(--w-tgt);
+  border: 1px solid var(--w-tgt);
+}
+.lfw-ptitle { font-size: 1.04rem; font-weight: 680; margin: 0; }
+.lfw-pmeta  { font: 450 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--w-muted); margin-left: auto; }
+
+.lfw-pcols {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 780px) { .lfw-pcols { grid-template-columns: 1fr; } }
+
+.lfw-kv { margin-bottom: 10px; font-size: 0.86rem; line-height: 1.5; }
+.lfw-kv:last-child { margin-bottom: 0; }
+.lfw-kv strong.lfw-kvhdr {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--w-muted);
+  margin-bottom: 3px;
+}
+.lfw-pre {
+  margin: 0 0 10px !important;
+  background: var(--w-card2) !important;
+  color: var(--w-ink) !important;
+  border: 1px solid var(--w-line) !important;
+  padding: 11px 13px !important;
+  border-radius: 8px !important;
+  font: 450 0.8rem/1.52 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  overflow-x: auto;
+}
+.lfw-note {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--w-card2);
+  font-size: 0.84rem;
+  color: var(--w-ink);
+  line-height: 1.48;
+}
+
+/* SVG internal classes — larger for readability */
+.mx-chdr { font: 700 13px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.mx-csub { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.mx-rhdr { font: 650 11.8px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.mx-rsub { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.mx-ghost { fill: none; stroke: var(--w-line); stroke-width: 1.3; stroke-dasharray: 4 4; }
+.mx-gtxt  { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); opacity: 0.72; }
+
+.mx-node { cursor: pointer; transition: opacity 0.14s ease; }
+.mx-node.dim { opacity: 0.23; }
+.mx-rect { fill: var(--w-bg); stroke: var(--w-line); stroke-width: 1.6; }
+.mx-ntitle { font: 650 12px -apple-system, system-ui, sans-serif; fill: var(--w-ink); pointer-events: none; }
+.mx-nsub   { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); pointer-events: none; }
+.mx-badge  { font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
+
+.mx-node.is-tgt  .mx-rect { fill: var(--w-tgt-bg);  stroke: var(--w-tgt);  stroke-width: 2.7; }
+.mx-node.is-res  .mx-rect { fill: var(--w-res-bg);  stroke: var(--w-res);  stroke-width: 2.2; }
+.mx-node.is-ar   .mx-rect { fill: var(--w-ar-bg);   stroke: var(--w-ar);   stroke-width: 2.2; }
+.mx-node.is-lp   .mx-rect { fill: var(--w-lp-bg);   stroke: var(--w-lp);   stroke-width: 2.3; }
+.mx-node.is-warn .mx-rect { fill: var(--w-warn-bg); stroke: var(--w-warn); stroke-width: 2.4; }
+.mx-node.is-kda  .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 2.3; }
+.mx-node.is-anc  .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 1.7; stroke-dasharray: 4 3; }
+.mx-node.is-anc-lp .mx-rect { fill: var(--w-lp-bg); stroke: var(--w-lp);   stroke-width: 1.7; stroke-dasharray: 4 3; }
+.mx-node.is-anc-wn .mx-rect { fill: var(--w-warn-bg); stroke: var(--w-warn); stroke-width: 1.7; stroke-dasharray: 4 3; }
+</style>
+
+<div class="lfw-widget" id="lfwMxnWidget">
+  <div class="lfw-tabs">
+    <button class="lfw-tab" data-arch="huginn">1. Carry-Last (Huginn)</button>
+    <button class="lfw-tab" data-arch="inkling">2. Inkling 2 Mini (AttnRes + Bank)</button>
+    <button class="lfw-tab" data-arch="mesh">3. MeSH (Step-Router + Sum)</button>
+    <button class="lfw-tab" data-arch="infiloop">4. InfiLoop (1-Slot Avg)</button>
+    <button class="lfw-tab active" data-arch="delta">5. Ours: Per-Layer State S</button>
+  </div>
+
+  <div class="lfw-subbar" id="lfwLegend"></div>
+
+  <div class="lfw-svgwrap">
+    <svg id="lfwMxnSvg" viewbox="0 0 920 495" role="img" aria-label="Interactive M by N information flow across 5 looped Transformer designs"></svg>
+  </div>
+
+  <div class="lfw-cap" id="lfwCap" style="font-size:0.86rem;color:var(--w-muted);line-height:1.45;padding:2px 4px 0;"></div>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("lfwMxnSvg");
+  const legendEl = document.getElementById("lfwLegend");
+
+  // Consistent 4 pass columns and 5 rows across ALL 5 architectures!
+  const COLS = [218, 412, 606, 816];
+  const CW = 172, CH = 56;
+  const ROW_Y = { anchor: 52, u0: 138, u1: 222, state: 316, out: 414 };
+
+  function buildArch(mode) {
+    const isInk = (mode === "inkling");
+    const isWarn = (mode === "mesh");
+    const nodes = {};
+
+    nodes.x0 = {
+      id: "x0", col: 0, row: 0, x: COLS[0] - CW/2, y: ROW_Y.anchor,
+      label: isInk ? "Anchor · Prelude" : "Anchor · Input x0",
+      sub: isInk ? "[B0, B1]: [2, D]" : "x0: [D] per token",
+      vIn: [], hRead: null, hChain: [], hDirect: [], useAr: isInk,
+      vTxt: "", hTxt: "", code: "", note: ""
+    };
+
+    const keys = ["p0", "p1", "p2", "pn"];
+
+    keys.forEach((pk, cIdx) => {
+      const prevK = keys[cIdx - 1];
+      const u0 = "u0" + pk, u1 = "u1" + pk, st = "st" + pk;
+
+      if (mode === "huginn") {
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "x = x0" : `reads h_${cIdx-1} + x0`,
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: [], hDirect: []
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
+          label: `Layer 1 (${pk})`, sub: "outputs v: [D]",
+          vIn: [u0], hRead: null, hChain: [], hDirect: []
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `h_${cIdx} (Carry-Last)`, sub: "h: [D] (h = v, overwrites)",
+          vIn: [], hRead: null, hChain: [], hDirect: [u1]
+        };
+      } else if (mode === "inkling") {
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0, useAr: true,
+          label: `Layer 0 / B2 (${pk})`, sub: cIdx === 0 ? "AttnRes shelf" : `AttnRes + gate(bank_${cIdx-1})`,
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: cIdx > 0 ? [{from: "u0"+prevK, to: "st"+prevK}, {from: "u1"+prevK, to: "st"+prevK}] : [],
+          hDirect: []
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1, useAr: true,
+          label: `Layer 1 / B3 (${pk})`, sub: cIdx === 0 ? "AttnRes [B0..B2]" : `AttnRes + gate(bank_${cIdx-1})`,
+          vIn: ["x0", u0], hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: cIdx > 0 ? [{from: "u0"+prevK, to: "st"+prevK}, {from: "u1"+prevK, to: "st"+prevK}] : [],
+          hDirect: []
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `bank_${cIdx} [B2, B3]`, sub: "bank: [2, D] (1 pass back)",
+          vIn: [], hRead: null, hChain: [], hDirect: [u0, u1]
+        };
+      } else if (mode === "mesh") {
+        const chain = [];
+        if (cIdx === 1) chain.push({from: "u1p0", to: "stp0"});
+        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
+        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "x = x0" : (cIdx === 3 ? "W_r[11] CLAMPED!" : `reads M via W_r[${cIdx}]`),
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: []
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
+          label: `Layer 1 (${pk})`, sub: cIdx === 3 ? "M += w_w[11] * v" : `M += w_w[${cIdx}] * v`,
+          vIn: [u0], hRead: null, hChain: [], hDirect: []
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true, isWarnNode: cIdx === 3,
+          label: cIdx === 3 ? `M_159 (DRIFTS 10×)` : `M_${cIdx} (Sum Buffer)`, sub: "M: [K, D] (add-only)",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
+          hDirect: cIdx === 0 ? [u1] : ["st" + prevK, u1]
+        };
+      } else if (mode === "infiloop") {
+        const chain = [];
+        if (cIdx === 1) chain.push({from: "u1p0", to: "stp0"});
+        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
+        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "x = x0" : "reads h = num/den + x0",
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: []
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
+          label: `Layer 1 (${pk})`, sub: "num = b*num + w(v)*v",
+          vIn: [u0], hRead: null, hChain: [], hDirect: []
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `avg_${cIdx} (h = num/den)`, sub: "num: [D], den: [1]",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
+          hDirect: cIdx === 0 ? [u1] : ["st" + prevK, u1]
+        };
+      } else {
+        // OURS: PER-LAYER STATE S (S_attn + S_mlp)
+        const chain = [];
+        if (cIdx === 1) chain.push({from: "u0p0", to: "stp0"}, {from: "u1p0", to: "stp0"});
+        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
+        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+          label: `Layer 0 (${pk})`, sub: "writes + reads S_attn, S_mlp",
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: []
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
+          label: `Layer 1 (${pk})`, sub: "reads live S from Layer 0",
+          vIn: [u0], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: [], hDirect: []
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `S_${cIdx} (S_attn, S_mlp)`, sub: "2 × [dk, D] (delta)",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
+          hDirect: cIdx === 0 ? [u0, u1] : ["st" + prevK, u0, u1]
+        };
+      }
+    });
+
+    nodes.out = {
+      id: "out", col: 3, row: 4, x: COLS[3] - CW/2, y: ROW_Y.out, useAr: isInk,
+      label: isInk ? "Coda · Output Head" : "Readout · Output Head",
+      sub: isInk ? "L18..23 + logits: [V]" : "logits: [V] per token",
+      vIn: isInk ? ["x0", "u0pn", "u1pn"] : [],
+      hRead: isInk ? null : "stpn", hChain: [], hDirect: []
+    };
+
+    return { isInk, isWarn, nodes, defaultNode: "u0p2" };
+  }
+
+  const ARCHS = {
+    huginn:   { badge: "1 · CARRY-LAST (HUGINN)",         build: () => buildArch("huginn") },
+    inkling:  { badge: "2 · INKLING 2 MINI (ATTNRES+BANK)", build: () => buildArch("inkling") },
+    mesh:     { badge: "3 · MESH (STEP-ROUTER + SUM)",    build: () => buildArch("mesh") },
+    infiloop: { badge: "4 · INFILOOP (1-SLOT AVG)",       build: () => buildArch("infiloop") },
+    delta:    { badge: "5 · OURS: PER-LAYER STATE S",     build: () => buildArch("delta") }
+  };
+
+  let curArchKey = "delta";
+  let curModel = ARCHS.delta.build();
+  let curNodeId = curModel.defaultNode;
+  let pinnedId = null;
+
+  function el(tag, attrs = {}, txt = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function renderLegend() {
+    const vColor = curModel.isInk ? "var(--w-ar)" : "var(--w-res)";
+    const vText  = curModel.isInk ? "Vertical AttnRes (within pass)" : "Vertical Residual (within pass)";
+    const hColor = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
+    const hText  = curArchKey === "delta" ? "State S Delta (v - k@S)" : (curArchKey === "mesh" ? "MeSH Additive Buffer (+ w*v)" : "Cross-Pass State");
+    legendEl.innerHTML =
+      `<span class="lfw-sw"><i class="lfw-box" style="background:var(--w-tgt-bg);border:2px solid var(--w-tgt)"></i>Selected Block</span>` +
+      `<span class="lfw-sw"><i class="lfw-box" style="background:${vColor}"></i>${vText}</span>` +
+      `<span class="lfw-sw"><i class="lfw-box" style="background:${hColor}"></i>${hText}</span>` +
+      `<span class="lfw-hint">${pinnedId ? "Pinned (click block to unpin)" : "Hover any block · Click to pin"}</span>`;
+  }
+
+  function arrowPath(src, tgt, kind) {
+    const sx = src.x, sy = src.y, tx = tgt.x, ty = tgt.y;
+    if (kind === "hRead") {
+      if (src.col === tgt.col) return `M ${sx + CW/2} ${sy + CH} L ${tx + CW/2} ${ty - 4}`;
+      const x1 = sx + CW - 10, y1 = sy;
+      const x2 = tx - 4, y2 = ty + CH/2;
+      return `M ${x1} ${y1} C ${x1 + 26} ${y1 - 46}, ${x2 - 32} ${y2}, ${x2} ${y2}`;
+    }
+    if (kind === "hWrite" || kind === "hAnc") {
+      if (src.isRail && tgt.isRail) return `M ${sx + CW} ${sy + CH/2} L ${tx - 4} ${ty + CH/2}`;
+      if (tgt.row - src.row === 1) return `M ${sx + CW*0.56} ${sy + CH} L ${tx + CW*0.56} ${ty - 4}`;
+      const xe = sx + CW;
+      return `M ${xe} ${sy + CH*0.65} C ${xe + 16} ${sy + CH*0.65}, ${xe + 16} ${ty + CH*0.35}, ${tx + CW + 3} ${ty + CH*0.35}`;
+    }
+    if (src.col === tgt.col) {
+      if (tgt.row - src.row === 1) return `M ${sx + CW*0.44} ${sy + CH} L ${tx + CW*0.44} ${ty - 4}`;
+      const xe = sx;
+      return `M ${xe} ${sy + CH/2} C ${xe - 18} ${sy + CH/2}, ${xe - 18} ${ty + CH/2}, ${tx - 3} ${ty + CH/2}`;
+    }
+    const x1 = sx + CW, y1 = sy + CH/2, x2 = tx + CW*0.45, y2 = ty - 4;
+    return `M ${x1} ${y1} C ${x2} ${y1}, ${x2} ${(y1+y2)/2}, ${x2} ${y2}`;
+  }
+
+  function renderSvg() {
+    svg.innerHTML = "";
+    const defs = el("defs");
+    [["m-res","var(--w-res)"],["m-ar","var(--w-ar)"],["m-lp","var(--w-lp)"],["m-warn","var(--w-warn)"],["m-kda","var(--w-kda)"]].forEach(([id, col]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${col}` }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    // Column headers
+    [["Pass 0","p = 0 (Initial)"],["Pass 1","p = 1"],["Pass 2","p = 2"],["Pass N-1","e.g. p = 159 (Test)"]].forEach(([h, s], i) => {
+      svg.appendChild(el("text", { class: "mx-chdr", x: COLS[i], y: 22, "text-anchor": "middle" }, h));
+      svg.appendChild(el("text", { class: "mx-csub", x: COLS[i], y: 37, "text-anchor": "middle" }, s));
+    });
+
+    // Consistent 5 Row Labels across ALL 5 tabs!
+    const isInk = curModel.isInk;
+    const stateSub = {
+      huginn: "h: [D] overwrite",
+      inkling: "bank: [2, D] 1-pass",
+      mesh: "M: [K, D] + W[p]",
+      infiloop: "num: [D], den: [1]",
+      delta: "2 × [dk, D] delta"
+    }[curArchKey];
+    const rLabels = [
+      [ROW_Y.anchor + 24, "Input Anchor", isInk ? "Prelude [2, D]" : "Clues x0: [D]"],
+      [ROW_Y.u0 + 24,     "Core Layer 0", isInk ? "Block B2 (L6..11)" : "Attn + MLP"],
+      [ROW_Y.u1 + 24,     "Core Layer 1", isInk ? "Block B3 (L12..17)" : "Attn + MLP"],
+      [ROW_Y.state + 24,  "Loop State",   stateSub],
+      [ROW_Y.out + 24,    "Readout",      isInk ? "Coda + Head" : "Output Head"]
+    ];
+    rLabels.forEach(([y, t1, t2]) => {
+      svg.appendChild(el("text", { class: "mx-rhdr", x: 10, y }, t1));
+      svg.appendChild(el("text", { class: "mx-rsub", x: 10, y: y + 15 }, t2));
+    });
+
+    // State Rail Band across Row 3
+    const rCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
+    const rBg  = curArchKey === "delta" ? "var(--w-kda-bg)" : (curArchKey === "mesh" ? "var(--w-warn-bg)" : "var(--w-lp-bg)");
+    svg.appendChild(el("rect", { x: 122, y: ROW_Y.state - 10, width: 788, height: CH + 20, rx: 10, style: `fill:${rBg};stroke:${rCol};stroke-width:1.2;stroke-dasharray:5 4;opacity:0.55` }));
+
+    // Ellipsis between Pass 2 and Pass N-1
+    [ROW_Y.u0, ROW_Y.u1, ROW_Y.state].forEach(ry => {
+      svg.appendChild(el("text", { class: "mx-chdr", x: 711, y: ry + 32, "text-anchor": "middle", style: "fill:var(--w-muted)" }, "⋯"));
+    });
+
+    // Ghost anchor boxes on cols 1..3
+    [1, 2, 3].forEach(i => {
+      svg.appendChild(el("rect", { class: "mx-ghost", x: COLS[i] - CW/2, y: ROW_Y.anchor, width: CW, height: CH, rx: 8 }));
+      svg.appendChild(el("text", { class: "mx-gtxt", x: COLS[i], y: ROW_Y.anchor + 32, "text-anchor": "middle" }, isInk ? "resets to [B0,B1]" : "+ x0 anchor"));
+    });
+
+    const arrowG = el("g");
+    const nodeG  = el("g");
+    svg.appendChild(arrowG);
+    svg.appendChild(nodeG);
+
+    const tgt = curModel.nodes[curNodeId];
+    const vSet = new Set(tgt.vIn);
+    const dSet = new Set(tgt.hDirect);
+    const aSet = new Set();
+    tgt.hChain.forEach(e => { aSet.add(e.from); aSet.add(e.to); });
+
+    const hCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)");
+    const hMark = curArchKey === "delta" ? "url(#m-kda)" : (curArchKey === "mesh" ? "url(#m-warn)" : "url(#m-lp)");
+
+    tgt.hChain.forEach(e => {
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[e.from], curModel.nodes[e.to], "hAnc"),
+        style: `fill:none;stroke:${hCol};stroke-width:1.8;stroke-dasharray:4 3;opacity:0.88`,
+        "marker-end": hMark
+      }));
+    });
+    tgt.hDirect.forEach(sId => {
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[sId], tgt, "hWrite"),
+        style: `fill:none;stroke:${hCol};stroke-width:2.3`,
+        "marker-end": hMark
+      }));
+    });
+    tgt.vIn.forEach(sId => {
+      const vCol = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
+      const vMk  = tgt.useAr ? "url(#m-ar)" : "url(#m-res)";
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[sId], tgt, "v"),
+        style: `fill:none;stroke:${vCol};stroke-width:2.2`,
+        "marker-end": vMk
+      }));
+    });
+    if (tgt.hRead) {
+      const rdCol = curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)";
+      const rdMk  = curArchKey === "mesh" ? "url(#m-warn)" : "url(#m-lp)";
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[tgt.hRead], tgt, "hRead"),
+        style: `fill:none;stroke:${rdCol};stroke-width:2.5;stroke-dasharray:6 3`,
+        "marker-end": rdMk
+      }));
+    }
+
+    Object.values(curModel.nodes).forEach(n => {
+      let cls = "mx-node";
+      let badge = "", bCol = "var(--w-muted)";
+      if (n.id === curNodeId) { cls += " is-tgt"; badge = "SELECTED"; bCol = "var(--w-tgt)"; }
+      else if (n.id === tgt.hRead) {
+        cls += curArchKey === "mesh" ? " is-warn" : " is-lp";
+        badge = "LOOP READ";
+        bCol  = curArchKey === "mesh" ? "var(--w-warn)" : "var(--w-lp)";
+      }
+      else if (vSet.has(n.id)) {
+        cls += tgt.useAr ? " is-ar" : " is-res";
+        badge = tgt.useAr ? "ATTNRES" : "VERTICAL";
+        bCol  = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
+      }
+      else if (dSet.has(n.id)) {
+        cls += curArchKey === "delta" ? " is-kda" : (curArchKey === "mesh" ? " is-warn" : " is-lp");
+        badge = n.isRail ? "CARRY" : "WRITE";
+        bCol  = hCol;
+      }
+      else if (aSet.has(n.id)) {
+        cls += curArchKey === "delta" ? " is-anc" : (curArchKey === "mesh" ? " is-anc-wn" : " is-anc-lp");
+        badge = "FOLDED";
+        bCol  = hCol;
+      }
+      else { cls += " dim"; }
+
+      const g = el("g", { class: cls });
+      g.appendChild(el("rect", { class: "mx-rect", x: n.x, y: n.y, width: CW, height: CH, rx: n.isRail ? 10 : 8 }));
+      g.appendChild(el("text", { class: "mx-ntitle", x: n.x + 10, y: n.y + 21 }, n.label));
+      g.appendChild(el("text", { class: "mx-nsub",   x: n.x + 10, y: n.y + 37 }, n.sub));
+      if (badge) {
+        g.appendChild(el("text", { class: "mx-badge", x: n.x + CW - 8, y: n.y + 50, "text-anchor": "end", style: `fill:${bCol}` }, badge));
+      }
+      g.addEventListener("mouseenter", () => { if (!pinnedId) { curNodeId = n.id; updateAll(); } });
+      g.addEventListener("click", () => {
+        pinnedId = (pinnedId === n.id) ? null : n.id;
+        curNodeId = n.id;
+        updateAll();
+      });
+      nodeG.appendChild(g);
+    });
+  }
+
+  const ARCH_CAPS = {
+    huginn:   "Carry-Last (Huginn): passes a single vector h from one pass to the next. Hover Pass 2 — Pass 0 is dark (already overwritten).",
+    inkling:  "Inkling 2 Mini: uses Attention Residuals inside each pass, and passes a 1-step bank [B2, B3] to the next pass. Hover Pass 2 — Pass 0 is dark.",
+    mesh:     "MeSH: adds outputs into K slots using a step-specific router W[p]. Past N_train (Pass N-1), W[p] is untrained and slot values drift.",
+    infiloop: "InfiLoop: folds all past passes into one running-average vector (num / den), without checking whether stored memory is already solved.",
+    delta:    "Ours (A3): both Layer 0 and Layer 1 update and read separate state matrices (S_attn, S_mlp) using the delta rule (v − k @ S)."
+  };
+
+  function updatePanel() {
+    document.getElementById("lfwCap").textContent = ARCH_CAPS[curArchKey];
+  }
+
+  function updateAll() {
+    renderLegend();
+    renderSvg();
+    updatePanel();
+  }
+
+  document.querySelectorAll("#lfwMxnWidget .lfw-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#lfwMxnWidget .lfw-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curArchKey = btn.dataset.arch;
+      curModel = ARCHS[curArchKey].build();
+      pinnedId = null;
+      curNodeId = curModel.defaultNode;
+      updateAll();
+    });
+  });
+
+  updateAll();
+})();
+</script>
+
+<section id="per-layer-state-s-s_attn-s_mlp" class="level3">
+<h3 class="anchored" data-anchor-id="per-layer-state-s-s_attn-s_mlp">Per-Layer State <code>S</code> (<code>S_attn</code> + <code>S_mlp</code>)</h3>
+<p>After Attention or MLP produces a fresh vector <code>v</code> (<code>[B, T, D]</code>), the sublayer updates its state matrix <code>S</code> (<code>[B, T, dk, D]</code>, <code>dk = 8</code>) with the gated delta rule <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span>, reads <code>o = q @ S</code>, and blends <code>v</code> with <code>o</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v, S, cell):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># v: [B, T, D] fresh sublayer output (Attention or MLP)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># S: [B, T, dk, D] per-token loop state matrix</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    vn    <span class="op">=</span> rms_norm(v)                                                    <span class="co"># [B, T, D]</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    k     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    q     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_q.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.W_a.T <span class="op">+</span> cell.alpha_bias)               <span class="co"># [B, T, dk]</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_b.T <span class="op">+</span> cell.beta_bias)                <span class="co"># [B, T, 1]</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                                        <span class="co"># decay old rows</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> v <span class="op">-</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, k, S)                        <span class="co"># gap vs. decayed state</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    S     <span class="op">=</span> S <span class="op">+</span> beta.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> torch.einsum(<span class="st">'btk,btd-&gt;btkd'</span>, k, err) <span class="co"># write only the gap</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    o     <span class="op">=</span> torch.einsum(<span class="st">'btk,btkd-&gt;btd'</span>, q, S)                            <span class="co"># read loop memory</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_g.T <span class="op">+</span> cell.g_bias)                   <span class="co"># [B, T, 1] mix knob</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (<span class="fl">1.0</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o, S                                        <span class="co"># blend fresh v + memory o</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>S_attn <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>S_mlp  <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0                                                             <span class="co"># re-inject input clues</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        v_attn         <span class="op">=</span> layers[m].softmax_attn(x)                         <span class="co"># [B, T, D] fresh Attention</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(v_attn, S_attn, attn_cell)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>        v_mlp          <span class="op">=</span> layers[m].mlp(x)                                  <span class="co"># [B, T, D] fresh MLP</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(v_mlp,  S_mlp,  mlp_cell)</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li><strong>Equilibrium and early stopping:</strong> Once a token settles on an answer, the inflow <code>beta * outer(k, err)</code> balances the <code>alpha</code> decay so the net pass change <code>S_after - S_before</code> goes to zero (derivation in <a href="#appendix-early-stopping">Appendix B</a>).</li>
+<li><strong>Why <code>(1 - g) * v + g * o</code> appears on the loop axis:</strong> Unlike token-axis Gated DeltaNet, <code>v</code> here is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> reads earlier passes from <code>S</code>, so <code>g</code> preserves both (worked trace in <a href="#appendix-loop-blend">Appendix A</a>).</li>
+</ul>
+</section>
+</section>
+<section id="tasks-and-data-samples" class="level2">
+<h2 class="anchored" data-anchor-id="tasks-and-data-samples">Tasks and Data Samples</h2>
+<p>We evaluate the exact same <code>6.8M</code> <code>2</code>-layer core (<code>D = 512</code>, <code>H = 8</code>, seed <code>991231</code>) on two non-autoregressive grid tasks where <code>98%+</code> of FLOPs sit inside Attention and MLP, so adding per-layer <code>S_attn</code> and <code>S_mlp</code> adds only <code>+1.9%</code> FLOPs/loop on Sudoku (<code>~29.2 GFLOPs</code>/loop) and <code>+1.5%</code> FLOPs/loop on Maze-Hard (<code>~243 GFLOPs</code>/loop).</p>
+<section id="sudoku-extreme-99-81-tokens" class="level3">
+<h3 class="anchored" data-anchor-id="sudoku-extreme-99-81-tokens">1. Sudoku-Extreme (<code>9×9</code>, <code>81</code> Tokens)</h3>
+<p>Each <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> board pairs given clues (<code>1..9</code>) with blank squares (<code>0</code>) that often have <code>4–6</code> legal candidates on Pass 0. Click through three held-out test boards below:</p>
+<style>
+.lfw-sdk-widget {
+  --s-bg: #fcfcfb;
+  --s-card: #f5f4f0;
+  --s-card2: #ecebe6;
+  --s-ink: #1d1d1b;
+  --s-muted: #5f5e5a;
+  --s-line: #dcdad4;
+  --s-box: #494844;
+
+  --s-clue-bg: #edece7;
+  --s-peer-bg: #f1f5f9;
+  --s-sel-bg: #fef3c7;
+  --s-sel-bd: #d97706;
+  --s-easy: #15803d;
+  --s-easy-bg: #dcfce7;
+  --s-hard: #b45309;
+  --s-hard-bg: #fef3c7;
+  --s-sol: #0284c7;
+
+  margin: 1.3rem 0 1.8rem;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: var(--s-bg);
+  padding: 16px 18px;
+  color: var(--s-ink);
+}
+body.quarto-dark .lfw-sdk-widget {
+  --s-bg: #181816;
+  --s-card: #21211e;
+  --s-card2: #2a2a26;
+  --s-ink: #e8e6e1;
+  --s-muted: #9c9a92;
+  --s-line: #343430;
+  --s-box: #8d8b83;
+
+  --s-clue-bg: #262622;
+  --s-peer-bg: rgba(148, 163, 184, 0.12);
+  --s-sel-bg: rgba(251, 191, 36, 0.20);
+  --s-sel-bd: #fbbf24;
+  --s-easy: #4ade80;
+  --s-easy-bg: rgba(74, 222, 128, 0.18);
+  --s-hard: #fbbf24;
+  --s-hard-bg: rgba(251, 191, 36, 0.18);
+  --s-sol: #38bdf8;
+}
+
+.lfw-sdk-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.lfw-sdk-grp { display: flex; flex-wrap: wrap; gap: 6px; }
+.lfw-sdk-btn {
+  background: var(--s-card);
+  color: var(--s-ink);
+  border: 1px solid var(--s-line);
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.lfw-sdk-btn:hover { border-color: var(--s-ink); }
+.lfw-sdk-btn.active {
+  background: var(--s-ink);
+  color: var(--s-bg);
+  border-color: var(--s-ink);
+}
+
+.lfw-sdk-body {
+  display: grid;
+  grid-template-columns: 342px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 780px) {
+  .lfw-sdk-body { grid-template-columns: 1fr; }
+}
+
+.lfw-sdk-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  border: 2.2px solid var(--s-box);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--s-bg);
+  max-width: 342px;
+  aspect-ratio: 1 / 1;
+  user-select: none;
+}
+.lfw-sdk-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--s-line);
+  border-bottom: 1px solid var(--s-line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.02rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+.lfw-sdk-cell.b-r { border-right: 2px solid var(--s-box); }
+.lfw-sdk-cell.b-b { border-bottom: 2px solid var(--s-box); }
+.lfw-sdk-cell.c-9 { border-right: none; }
+.lfw-sdk-cell.r-9 { border-bottom: none; }
+
+.lfw-sdk-cell.is-clue {
+  background: var(--s-clue-bg);
+  color: var(--s-ink);
+}
+.lfw-sdk-cell.is-blank { color: var(--s-muted); font-weight: 450; }
+.lfw-sdk-cell.is-solved { color: var(--s-sol); font-weight: 700; }
+.lfw-sdk-cell.is-peer { background: var(--s-peer-bg); }
+.lfw-sdk-cell.is-easy {
+  background: var(--s-easy-bg);
+  color: var(--s-easy);
+  box-shadow: inset 0 0 0 2px var(--s-easy);
+}
+.lfw-sdk-cell.is-hard {
+  background: var(--s-hard-bg);
+  color: var(--s-hard);
+  box-shadow: inset 0 0 0 2px var(--s-hard);
+}
+.lfw-sdk-cell.is-sel {
+  box-shadow: inset 0 0 0 2.4px var(--s-sel-bd);
+}
+.lfw-sdk-mini {
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.86;
+}
+
+.lfw-sdk-info {
+  background: var(--s-card);
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.87rem;
+  line-height: 1.5;
+}
+.lfw-sdk-ihdr {
+  font: 700 0.82rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--s-line);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lfw-sdk-kv { margin-bottom: 9px; }
+.lfw-sdk-kv:last-child { margin-bottom: 0; }
+.lfw-sdk-pill {
+  display: inline-block;
+  font: 600 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--s-card2);
+  border: 1px solid var(--s-line);
+  margin: 1px 2px;
+}
+.lfw-sdk-foot {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--s-line);
+  font-size: 0.82rem;
+  color: var(--s-muted);
+}
+</style>
+
+<div class="lfw-sdk-widget" id="lfwSdkWidget">
+  <div class="lfw-sdk-top">
+    <div class="lfw-sdk-grp" id="lfwSdkPuzzles">
+      <button class="lfw-sdk-btn active" data-p="0">Board 1 (27 clues · Rating 1)</button>
+      <button class="lfw-sdk-btn" data-p="1">Board 2 (25 clues · Rating 6)</button>
+      <button class="lfw-sdk-btn" data-p="2">Board 3 (23 clues · Extreme 112)</button>
+    </div>
+    <div class="lfw-sdk-grp" id="lfwSdkModes">
+      <button class="lfw-sdk-btn" data-v="prompt">Input Prompt</button>
+      <button class="lfw-sdk-btn active" data-v="cands">Easy vs. Hard Square</button>
+      <button class="lfw-sdk-btn" data-v="solved">Solved Board</button>
+    </div>
+  </div>
+
+  <div class="lfw-sdk-body">
+    <div class="lfw-sdk-grid" id="lfwSdkGrid" role="grid" aria-label="Interactive 9x9 Sudoku-Extreme sample board"></div>
+    <div class="lfw-sdk-info" id="lfwSdkInfo"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const PUZZLES = [
+    {
+      name: "Test Board #1 · 27 Clues (Backtrack Rating 1)",
+      puz: "090001200030028406060000080070000140020050700003000002010900000000705000087206004",
+      sol: "598461273731528496264397581879632145426159738153874962615943827342785619987216354",
+      easyIdx: 12, // (r=1, c=3) -> only {5}
+      hardIdx: 45, // (r=5, c=0) -> 6 candidates
+      desc: "Two blank squares are forced in 1 hop on Pass 0 (green), unlocking neighbors across subsequent loops."
+    },
+    {
+      name: "Test Board #2 · 25 Clues (Backtrack Rating 6)",
+      puz: "008000105200001700010500030000004007001070080904005000060300000000602801800000900",
+      sol: "698743125235861749417529638586134297321976584974285316169358472743692851852417963",
+      easyIdx: 77, // (r=8, c=5) -> only {6}
+      hardIdx: 31, // (r=3, c=4) -> 6 candidates
+      desc: "Only a single blank square on the entire board is directly forced on Pass 0 (`r9c6 = 6`); the other 55 blanks need multi-pass propagation."
+    },
+    {
+      name: "Test Board #3 · 23 Clues (Extreme Rating 112)",
+      puz: "400501900300000000005060040700000800001200050030000009006005020000040008070620000",
+      sol: "467531982312894675985762341724159836691283457538476219846915723259347168173628594",
+      easyIdx: 1,  // (r=0, c=1) -> 3 candidates (0 naked singles!)
+      hardIdx: 41, // (r=4, c=5) -> 6 candidates
+      desc: "Zero blank squares have a single candidate on Pass 0 — even the easiest blank still has 3 legal digits, requiring trial hypotheses and error correction across deep loops."
+    }
+  ];
+
+  let pIdx = 0;
+  let mode = "cands";
+  let selIdx = PUZZLES[0].hardIdx;
+
+  const gridEl = document.getElementById("lfwSdkGrid");
+  const infoEl = document.getElementById("lfwSdkInfo");
+
+  function getCandidates(puz, idx) {
+    if (puz[idx] !== "0") return [Number(puz[idx])];
+    const r = Math.floor(idx / 9), c = idx % 9;
+    const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+    const used = new Set();
+    for (let i = 0; i < 9; i++) {
+      used.add(puz[r * 9 + i]);
+      used.add(puz[i * 9 + c]);
+    }
+    for (let dr = 0; dr < 3; dr++) {
+      for (let dc = 0; dc < 3; dc++) used.add(puz[(br + dr) * 9 + (bc + dc)]);
+    }
+    const out = [];
+    for (let d = 1; d <= 9; d++) if (!used.has(String(d))) out.push(d);
+    return out;
+  }
+
+  function samePeer(a, b) {
+    if (a === b) return false;
+    const ra = Math.floor(a / 9), ca = a % 9;
+    const rb = Math.floor(b / 9), cb = b % 9;
+    return ra === rb || ca === cb || (Math.floor(ra / 3) === Math.floor(rb / 3) && Math.floor(ca / 3) === Math.floor(cb / 3));
+  }
+
+  function render() {
+    const P = PUZZLES[pIdx];
+    gridEl.innerHTML = "";
+    let nOnes = 0, nBlanks = 0;
+    for (let i = 0; i < 81; i++) {
+      if (P.puz[i] === "0") {
+        nBlanks++;
+        if (getCandidates(P.puz, i).length === 1) nOnes++;
+      }
+    }
+
+    for (let i = 0; i < 81; i++) {
+      const r = Math.floor(i / 9), c = i % 9;
+      const isClue = P.puz[i] !== "0";
+      const cands = getCandidates(P.puz, i);
+      const cell = document.createElement("div");
+      let cls = "lfw-sdk-cell";
+      if (c === 2 || c === 5) cls += " b-r";
+      if (r === 2 || r === 5) cls += " b-b";
+      if (c === 8) cls += " c-9";
+      if (r === 8) cls += " r-9";
+
+      if (isClue) cls += " is-clue";
+      else if (mode === "solved") cls += " is-solved";
+      else cls += " is-blank";
+
+      if (samePeer(i, selIdx) && !isClue) cls += " is-peer";
+      if (mode === "cands" && i === P.easyIdx) cls += " is-easy";
+      if (mode === "cands" && i === P.hardIdx) cls += " is-hard";
+      if (i === selIdx) cls += " is-sel";
+
+      cell.className = cls;
+      if (isClue) {
+        cell.textContent = P.puz[i];
+      } else if (mode === "solved") {
+        cell.textContent = P.sol[i];
+      } else if (mode === "cands") {
+        const sp = document.createElement("span");
+        sp.className = "lfw-sdk-mini";
+        sp.textContent = cands.length === 1 ? `→${cands[0]}` : `${cands.length}?`;
+        cell.appendChild(sp);
+      } else {
+        cell.textContent = "·";
+      }
+
+      cell.addEventListener("click", () => {
+        selIdx = i;
+        render();
+      });
+      gridEl.appendChild(cell);
+    }
+
+    const sr = Math.floor(selIdx / 9) + 1, sc = (selIdx % 9) + 1;
+    const isSelClue = P.puz[selIdx] !== "0";
+    const selCands = getCandidates(P.puz, selIdx);
+    const easyR = Math.floor(P.easyIdx / 9) + 1, easyC = (P.easyIdx % 9) + 1;
+    const easyCands = getCandidates(P.puz, P.easyIdx);
+    const hardR = Math.floor(P.hardIdx / 9) + 1, hardC = (P.hardIdx % 9) + 1;
+    const hardCands = getCandidates(P.puz, P.hardIdx);
+
+    infoEl.innerHTML =
+      `<div class="lfw-sdk-ihdr">` +
+        `<span>${P.name}</span>` +
+        `<span>${81 - nBlanks} clues · ${nBlanks} blanks · ${nOnes} Pass-0 singles</span>` +
+      `</div>` +
+      `<div class="lfw-sdk-kv"><strong>Selected Square <code>r${sr}c${sc}</code> (Token <code>t=${selIdx}</code>):</strong> ` +
+        (isSelClue
+          ? `Given prompt clue <span class="lfw-sdk-pill">${P.puz[selIdx]}</span> (re-injected via <code>+ x0</code> every pass).`
+          : `Prompt input is blank (<code>0</code>); Pass-0 legal digits: ` +
+            selCands.map(d => `<span class="lfw-sdk-pill">${d}</span>`).join("") +
+            ` → solved target digit is <strong><code>${P.sol[selIdx]}</code></strong>.`) +
+      `</div>` +
+      `<div class="lfw-sdk-kv">` +
+        `<span style="color:var(--s-easy);font-weight:700;">■ Most Constrained Blank (<code>r${easyR}c${easyC}</code>):</span> ` +
+        `${easyCands.length} candidate${easyCands.length > 1 ? "s" : ""} <code>{${easyCands.join(",")}}</code> → target <code>${P.sol[P.easyIdx]}</code>.<br>` +
+        `<span style="color:var(--s-hard);font-weight:700;">■ High-Ambiguity Blank (<code>r${hardR}c${hardC}</code>):</span> ` +
+        `${hardCands.length} candidates <code>{${hardCands.join(",")}}</code> → target <code>${P.sol[P.hardIdx]}</code>.` +
+      `</div>` +
+      `<div class="lfw-sdk-foot">${P.desc} <em>(Click any square to inspect its token and row/col/box peers; exact board accuracy requires all 81 tokens right simultaneously.)</em></div>`;
+  }
+
+  document.querySelectorAll("#lfwSdkPuzzles .lfw-sdk-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#lfwSdkPuzzles .lfw-sdk-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      pIdx = Number(btn.dataset.p);
+      selIdx = PUZZLES[pIdx].hardIdx;
+      render();
+    });
+  });
+
+  document.querySelectorAll("#lfwSdkModes .lfw-sdk-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#lfwSdkModes .lfw-sdk-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.v;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+</section>
+<section id="maze-hard-3030-900-tokens" class="level3">
+<h3 class="anchored" data-anchor-id="maze-hard-3030-900-tokens">2. Maze-Hard (<code>30×30</code>, <code>900</code> Tokens)</h3>
+<p>Each <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a> <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> grid has <code>900</code> tokens (<code>11×</code> longer than Sudoku) with shortest paths of <code>110</code> to <code>154</code> steps winding past <code>400+</code> dead-end decoy cells; exact solve rate requires all <code>900</code> tokens predicted simultaneously:</p>
+<style>
+.lfw-mz-widget {
+  --m-bg: #fcfcfb;
+  --m-card: #f5f4f0;
+  --m-card2: #ecebe6;
+  --m-ink: #1d1d1b;
+  --m-muted: #5f5e5a;
+  --m-line: #dcdad4;
+  --m-box: #494844;
+
+  --m-wall: #2f2f2b;
+  --m-open: #fcfcfb;
+  --m-dead: #fef3c7;
+  --m-junc: #fde68a;
+  --m-path: #bae6fd;
+  --m-path-ink: #0369a1;
+  --m-start: #16a34a;
+  --m-goal: #dc2626;
+  --m-sel: #d97706;
+
+  margin: 1.3rem 0 1.8rem;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-bg);
+  padding: 16px 18px;
+  color: var(--m-ink);
+}
+body.quarto-dark .lfw-mz-widget {
+  --m-bg: #181816;
+  --m-card: #21211e;
+  --m-card2: #2a2a26;
+  --m-ink: #e8e6e1;
+  --m-muted: #9c9a92;
+  --m-line: #343430;
+  --m-box: #8d8b83;
+
+  --m-wall: #353530;
+  --m-open: #161614;
+  --m-dead: rgba(251, 191, 36, 0.16);
+  --m-junc: rgba(251, 191, 36, 0.34);
+  --m-path: rgba(56, 189, 248, 0.36);
+  --m-path-ink: #38bdf8;
+  --m-start: #22c55e;
+  --m-goal: #f87171;
+  --m-sel: #fbbf24;
+}
+
+.lfw-mz-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.lfw-mz-grp { display: flex; flex-wrap: wrap; gap: 6px; }
+.lfw-mz-btn {
+  background: var(--m-card);
+  color: var(--m-ink);
+  border: 1px solid var(--m-line);
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.lfw-mz-btn:hover { border-color: var(--m-ink); }
+.lfw-mz-btn.active {
+  background: var(--m-ink);
+  color: var(--m-bg);
+  border-color: var(--m-ink);
+}
+
+.lfw-mz-body {
+  display: grid;
+  grid-template-columns: 342px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 780px) {
+  .lfw-mz-body { grid-template-columns: 1fr; }
+}
+
+.lfw-mz-grid {
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  border: 2px solid var(--m-box);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--m-wall);
+  width: 342px;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  user-select: none;
+}
+.lfw-mz-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.5rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 0.35px rgba(128,128,120,0.16);
+}
+.lfw-mz-cell.is-wall { background: var(--m-wall); }
+.lfw-mz-cell.is-open { background: var(--m-open); }
+.lfw-mz-cell.is-dead { background: var(--m-dead); }
+.lfw-mz-cell.is-junc { background: var(--m-junc); }
+.lfw-mz-cell.is-path { background: var(--m-path); }
+.lfw-mz-cell.is-start { background: var(--m-start); color: #fff; }
+.lfw-mz-cell.is-goal  { background: var(--m-goal);  color: #fff; }
+.lfw-mz-cell.is-sel {
+  outline: 2px solid var(--m-sel);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.lfw-mz-info {
+  background: var(--m-card);
+  border: 1px solid var(--m-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.87rem;
+  line-height: 1.5;
+}
+.lfw-mz-ihdr {
+  font: 700 0.82rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--m-line);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lfw-mz-kv { margin-bottom: 9px; }
+.lfw-mz-kv:last-child { margin-bottom: 0; }
+.lfw-mz-pill {
+  display: inline-block;
+  font: 600 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--m-card2);
+  border: 1px solid var(--m-line);
+  margin: 1px 2px;
+}
+.lfw-mz-foot {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--m-line);
+  font-size: 0.82rem;
+  color: var(--m-muted);
+}
+</style>
+
+<div class="lfw-mz-widget" id="lfwMzWidget">
+  <div class="lfw-mz-top">
+    <div class="lfw-mz-grp" id="lfwMzPuzzles">
+      <button class="lfw-mz-btn active" data-p="0">Maze 1 (110-step path)</button>
+      <button class="lfw-mz-btn" data-p="1">Maze 2 (113-step path)</button>
+      <button class="lfw-mz-btn" data-p="2">Maze 3 (154-step path · Max)</button>
+    </div>
+    <div class="lfw-mz-grp" id="lfwMzModes">
+      <button class="lfw-mz-btn" data-v="prompt">Input Prompt</button>
+      <button class="lfw-mz-btn active" data-v="branches">Dead-End Branches</button>
+      <button class="lfw-mz-btn" data-v="solved">Solved Path</button>
+    </div>
+  </div>
+
+  <div class="lfw-mz-body">
+    <div class="lfw-mz-grid" id="lfwMzGrid" role="grid" aria-label="Interactive 30x30 Maze-Hard sample"></div>
+    <div class="lfw-mz-info" id="lfwMzInfo"></div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const MAZES = [
+  {
+    "btn": "Maze 1 (110-step path)",
+    "name": "Test Maze #1 \u00b7 110-Step Shortest Path",
+    "puz": " # # #  S#     ##       #   #   G ###  # # # #### #   ### #   #####  # #  #    ###  #      # ##  #   #   #  #     ##          #      # #### #       #      #  #### #     #   ##       #  # #   ## #  ##   ####      ##  #####  #  # #        ###             #   #            #####  ##  ### # #    #   #  #####   #  # ##   #   #    ### #  ####   ##        # # # ###    ##       # ###  #   ##   ##       #    ## ##  ###    #  ###   ##  #   #      ##      # #    ###  #   ###     ####   ##  ####  ## ## ##    ## #     #  ##      #  #  ##  # ##    #### ## ## ## # # # ## ### ######    #          # # ###  #   ##        ##     # #      #  ##           ###   #   ##           # #  # #  #   ## ####     # #      #       # ### ###    #    # # #  # #        ##       ##     ##  ## #### #     #   ##   # # # # ###      # #     # # #### ##  ## ##   # ##       #  #  #    # ###   ##         ### ##   #     # ##   #  #",
+    "sol": " # # #  S#     ##       #   #  oG ### o# # # #### #   ### # oo##### o# #  #    ###  #     o# ##  #o  #ooo#  #     ##    o     # ooooo#o#### #       # o    #  #### #oo   #   ##     o #  # #   ## #o ##   ####    o ##  #####  # o# #        ###oooooooooo   # oo#   ooo      #####  ##o ### #o#  oo#o  #  #####   # o# ##  o# oo# ooo### #  ####  o##    oooo# # #o###    ##    o  # ###  #   ##o  ##       #oo  ## ##  ###   o#  ###   ## o#   #      ##   oo # #    ###o #   ###     ####o  ##  #### o## ## ##    ## # o   #  ##   oo #  #  ##  # ##oo  #### ## ##o## # # # ## ###o######    #  o       # # ### o#   ##       o##     # #     o#  ##        ooo###   #   ## oo        # #  #o#  #   ## ####oo   # #      #oooooo # ### ###o   #    # # #  # #oooooooo## o     ##     ##  ## #### #ooooo#   ##   # # # # ###      # #     # # #### ##  ## ##   # ##       #  #  #    # ###   ##         ### ##   #     # ##   #  #",
+    "sIdx": 8,
+    "gIdx": 32,
+    "juncIdx": 31,
+    "desc": "Start `r1c9` and Goal `r2c3` sit just 7 squares apart in straight-line distance, yet walls force a 110-step detour around the board past 461 dead-end decoy squares."
+  },
+  {
+    "btn": "Maze 2 (113-step path)",
+    "name": "Test Maze #2 \u00b7 113-Step Shortest Path",
+    "puz": "   #         #        #  # #    # # ## ###        #    ###   ##  ### # # #     #    # #  #  #        #  ###  #            # # #  ##  ## ##  # #    # # S #  ##  # ###    # ##    #        #  #  # ##  ##  ##  #      # ## #     ##                  #    # #   ##    #######         #### ## #  ###   ##    # ##  #     ## ####  ## #  #    ## #    #   ##### ##      # # ##  ##        #  #  #  ## ##    ###### # ##  # # #   ## # # # # ##  # ##   # ###  # #         #         ## #     #   #      #     # #  # ###  #        ##  #  ###   # # # ##     ##### # ###  #           #  #  ## ## # ## ## ##  # #  #  #           #       #  ###  #   #  #   ##### # # #  # #    #  #    #  ##   #     #   #   #  #   #    ## #    # ##     #  ## # G#       ##     # #   # ##### #     # #  ## # ## #      # # ## # # ##  #  ##         #   # ####   ### # # #    # ##    #    #    #   ##    # #  # #   #     # #  # #    #    #   #",
+    "sol": "   #    ooooo#        #  # #    # # ##o###ooo     #    ###   ##  ###o# # #oooo #    # #  #  #  oooo  #  ###oo#            # #o#  ##  ## ##o # #    # # S # o##  # ###  oo# ##    #   ooooo#  #  # ## o##  ##  #      # ## #     ## oooooooooooo     #    # #   ##    #######o        #### ## #  ###   ##ooo # ##  #     ## ####  ## # o#    ## #    #   ##### ##    oo# # ##  ##        #  #  #  ##o##    ###### # ##  # # #   ##o# # # # ##  # ##   # ###  # #o        #         ## #     # o #      #     # #  # ###  #  o     ##  #  ###   # # # ##  oo ##### # ###  #ooooooooo  #oo#  ## ## # ## ##o##  # #oo# o#           # oooo  #  ###o #oo #  #ooo#####o# # #  # # o  #o #  oo#o ## oo#     #   #o  #o #  o# o  ##o#    # ##   o #oo## #oG#oooooo ##     # # o #o##### #     # #  ## # ## #oooo  # # ## # # ##  #  ##         #   # ####   ### # # #    # ##    #    #    #   ##    # #  # #   #     # #  # #    #    #   #",
+    "sIdx": 151,
+    "gIdx": 722,
+    "juncIdx": 8,
+    "desc": "581 open squares branch into 468 dead-end decoy cells; only one 113-step corridor connects `S` (`r6c2`) to `G` (`r25c3`)."
+  },
+  {
+    "btn": "Maze 3 (154-step path \u00b7 Max)",
+    "name": "Test Maze #3 \u00b7 154-Step Shortest Path",
+    "puz": "#######      # ##     #   # #    ##  # ###  #    #  ##   ## # ##      #  #   #        #   #  #   ##   #     # # ##   # # #    #     ##  # ####   #   #  ##       #    ##  ##  # # #       #   #  #   #   ##       ####   ##   #  #      #   #    #     #   ## #  ##  # #  #        #      ###  ##  # ###   ##  #   ##    #  ## ## #      # #      ### #  #   # #               ### #  #     ## ##  # #     ##  # #### S ## ## #       #       #####  #        ###  # # ####   #  #  ## #  ##  ####  #     ####   # #   #  #   ##   ####    #   ## # ##  # ##   # # # #        ##     #      #  #    ##      ##    # #    # #G #  #   #  ##  #   #   #    # ##   ###   #          #    #  #####  #### ######   # #    ##      # # #    # # ##  #  #     # # #  ##       #   #  #  #     # ##   ###     #          #  #  ##  #     #         #       #    #         # ##  #  #        # ##     ## #  ## #  # #  # ##     # ##  #     #",
+    "sol": "#######      # ##     #   # #    ##  # ###  # ooo#  ##   ## # ##      #  #  o#ooooooo #   #  #   ##   #  oo # # ##ooo# # #    #     ## o# ####   #oo #  ##       #oooo##  ##  # #o#       #   #oo#   #   ##    o  ####   ## oo#  #      #   #o   #     #  o## #  ##  # #  #o       #ooooo ###  ##  # ### o ##  #  o##    #  ## ## #    o # #    o ### #  #   # #    oo      ooo### #  #     ## ## o# #    o##  # #### S ## ## #oo     # oooooo##### o#     ooo###  # # ####o  #  #o ## #oo##  ####  #    o####  o# # oo#  #   ##ooo####oo  #  o## #o##  # ## oo#o# # #ooooooo ## o   #    oo# o#    ##      ## o  # #oooo# #G #  #   #  ##  #o  # oo#oo  # ##   ###   #    oooooo# oo #  #####  #### ######   # #oooo##      # # #    # # ##  #o #o    # # #  ##       #   # o# o#     # ##   ###     #    o  o  #  #  ##  #     # ooooooo #ooo    # ooo#     oooo# ##  #  #oooooooo#o##ooooo## #  ## #  # #  # ## oooo# ##  #     #",
+    "sIdx": 406,
+    "gIdx": 604,
+    "juncIdx": 46,
+    "desc": "The longest test maze in Maze-Hard (154 steps): the path winds across all four quadrants while pruning 441 dead-end squares."
+  }
+];
+
+  let pIdx = 0;
+  let mode = "branches";
+  let selIdx = MAZES[0].juncIdx;
+
+  const gridEl = document.getElementById("lfwMzGrid");
+  const infoEl = document.getElementById("lfwMzInfo");
+
+  function openDegree(puz, idx) {
+    if (puz[idx] === "#") return 0;
+    const r = Math.floor(idx / 30), c = idx % 30;
+    let d = 0;
+    if (r > 0 && puz[(r - 1) * 30 + c] !== "#") d++;
+    if (r < 29 && puz[(r + 1) * 30 + c] !== "#") d++;
+    if (c > 0 && puz[r * 30 + (c - 1)] !== "#") d++;
+    if (c < 29 && puz[r * 30 + (c + 1)] !== "#") d++;
+    return d;
+  }
+
+  function render() {
+    const M = MAZES[pIdx];
+    gridEl.innerHTML = "";
+    let nOpen = 0, nPath = 0, nJunc = 0;
+    for (let i = 0; i < 900; i++) {
+      if (M.puz[i] !== "#") {
+        nOpen++;
+        if (openDegree(M.puz, i) >= 3) nJunc++;
+      }
+      if (M.sol[i] === "o" || M.sol[i] === "S" || M.sol[i] === "G") nPath++;
+    }
+    const nDead = nOpen - nPath;
+
+    for (let i = 0; i < 900; i++) {
+      const ch = M.puz[i];
+      const sc = M.sol[i];
+      const deg = openDegree(M.puz, i);
+      const cell = document.createElement("div");
+      let cls = "lfw-mz-cell";
+      if (ch === "#") {
+        cls += " is-wall";
+      } else if (ch === "S") {
+        cls += " is-start";
+        cell.textContent = "S";
+      } else if (ch === "G") {
+        cls += " is-goal";
+        cell.textContent = "G";
+      } else if (mode === "solved") {
+        cls += (sc === "o") ? " is-path" : " is-open";
+      } else if (mode === "branches") {
+        if (sc === "o") cls += " is-path";
+        else cls += (deg >= 3 ? " is-junc" : " is-dead");
+      } else {
+        cls += " is-open";
+      }
+      if (i === selIdx) cls += " is-sel";
+      cell.className = cls;
+      cell.addEventListener("click", () => {
+        selIdx = i;
+        render();
+      });
+      gridEl.appendChild(cell);
+    }
+
+    const sr = Math.floor(selIdx / 30) + 1, scCol = (selIdx % 30) + 1;
+    const ch = M.puz[selIdx], solCh = M.sol[selIdx];
+    const deg = openDegree(M.puz, selIdx);
+    const sR = Math.floor(M.sIdx / 30) + 1, sC = (M.sIdx % 30) + 1;
+    const gR = Math.floor(M.gIdx / 30) + 1, gC = (M.gIdx % 30) + 1;
+    const manhattan = Math.abs(sR - gR) + Math.abs(sC - gC);
+
+    let cellDesc = "";
+    if (ch === "#") {
+      cellDesc = `Wall token <span class="lfw-mz-pill">#</span> (impassable barrier).`;
+    } else if (ch === "S" || ch === "G") {
+      cellDesc = `${ch === "S" ? "Start" : "Goal"} anchor <span class="lfw-mz-pill">${ch}</span> (re-injected every loop).`;
+    } else {
+      const role = (solCh === "o") ? `<strong>ON shortest path</strong> (<code>o</code>)` : `<strong>Dead-end decoy corridor</strong> (must remain blank)`;
+      cellDesc = `Open corridor (${deg} open neighbors) → ${role}.`;
+    }
+
+    infoEl.innerHTML =
+      `<div class="lfw-mz-ihdr">` +
+        `<span>${M.name}</span>` +
+        `<span>900 tokens · ${nPath} path · ${nDead} dead-end cells</span>` +
+      `</div>` +
+      `<div class="lfw-mz-kv"><strong>Selected Square <code>r${sr}c${scCol}</code> (Token <code>t=${selIdx}</code>):</strong> ${cellDesc}</div>` +
+      `<div class="lfw-mz-kv">` +
+        `<span style="color:var(--m-start);font-weight:700;">■ Start <code>S</code> (<code>r${sR}c${sC}</code>)</span> → ` +
+        `<span style="color:var(--m-goal);font-weight:700;">■ Goal <code>G</code> (<code>r${gR}c${gC}</code>):</span> ` +
+        `Manhattan distance is <code>${manhattan}</code>, true shortest path is <strong><code>${nPath}</code> steps</strong> across <code>${nJunc}</code> 3/4-way junctions.<br>` +
+        `<span style="color:var(--m-path-ink);font-weight:700;">■ Blue = True Path (${nPath} tokens)</span> · ` +
+        `<span style="color:#b45309;font-weight:700;">■ Amber = Dead-End Decoys (${nDead} tokens)</span>` +
+      `</div>` +
+      `<div class="lfw-mz-foot">${M.desc} <em>(Click any square to inspect its token; exact solve rate requires all 900 tokens predicted simultaneously.)</em></div>`;
+  }
+
+  document.querySelectorAll("#lfwMzPuzzles .lfw-mz-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#lfwMzPuzzles .lfw-mz-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      pIdx = Number(btn.dataset.p);
+      selIdx = MAZES[pIdx].juncIdx;
+      render();
+    });
+  });
+
+  document.querySelectorAll("#lfwMzModes .lfw-mz-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#lfwMzModes .lfw-mz-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.v;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+</section>
+</section>
+<section id="results-and-ablations" class="level2">
+<h2 class="anchored" data-anchor-id="results-and-ablations">Results and Ablations</h2>
+<p>Switch between <strong>Sudoku-Extreme</strong> and <strong>Maze-Hard <code>30×30</code></strong> below, and toggle <strong>Exact Solve (%)</strong> vs.&nbsp;<strong>Acc / TFLOP</strong> across test-time FLOP budgets (<code>★</code> marks <code>Ours (A3)</code> with the <code>S_after - S_before</code> stopping rule):</p>
+<style>
+.lfw-res-widget {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --rc-a3:   #15803d;
+  --rc-a4:   #0f766e;
+  --rc-a2:   #7c3aed;
+  --rc-a1:   #d97706;
+  --rc-last: #7c3aed;
+  --rc-infi: #0284c7;
+  --rc-loom: #d97706;
+  --rc-cary: #64748b;
+  --rc-win8: #db2777;
+  --rc-mesh: #dc2626;
+  --rc-full: #991b1b;
+
+  margin: 1.4rem 0 1.8rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 18px 20px;
+  color: var(--r-ink);
+}
+body.quarto-dark .lfw-res-widget {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --rc-a3:   #4ade80;
+  --rc-a4:   #2dd4bf;
+  --rc-a2:   #c084fc;
+  --rc-a1:   #fbbf24;
+  --rc-last: #c084fc;
+  --rc-infi: #38bdf8;
+  --rc-loom: #fbbf24;
+  --rc-cary: #94a3b8;
+  --rc-win8: #f472b6;
+  --rc-mesh: #f87171;
+  --rc-full: #ef4444;
+}
+
+.lfw-rbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 12px;
+}
+.lfw-rtabs, .lfw-rrounds { display: flex; flex-wrap: wrap; gap: 6px; }
+.lfw-rtab, .lfw-rround {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 0.81rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.lfw-rtab.active, .lfw-rround.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+
+.lfw-rsvg { width: 100%; margin-bottom: 14px; }
+.lfw-rsvg svg { width: 100%; height: auto; display: block; }
+
+.lfw-rboard {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+.lfw-rshdr {
+  font: 700 0.82rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--r-line);
+  color: var(--r-ink);
+}
+.lfw-rrows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 8px;
+}
+.lfw-rrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+.lfw-rlabel {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lfw-rdot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+  margin-right: 7px;
+}
+.lfw-rcap {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--r-muted);
+}
+</style>
+
+<div class="lfw-res-widget" id="lfwResWidget">
+  <div class="lfw-rbar">
+    <div class="lfw-rrounds">
+      <button class="lfw-rround active" data-r="v2">Sudoku: B0–A3 Ablation</button>
+      <button class="lfw-rround" data-r="v1">Sudoku: Prior Designs</button>
+      <button class="lfw-rround" data-r="v3">Sudoku: Deeper Train (24, 36)</button>
+      <button class="lfw-rround" data-r="m2">Maze 30×30: B0–A3 Ablation</button>
+      <button class="lfw-rround" data-r="m1">Maze 30×30: Prior Designs</button>
+    </div>
+    <div class="lfw-rtabs">
+      <button class="lfw-rtab active" data-m="exact">Exact Solve (%) ↑</button>
+      <button class="lfw-rtab" data-m="eff">Acc / TFLOP ↑</button>
+      <button class="lfw-rtab" data-m="lost">Broken (Lost %) ↓</button>
+      <button class="lfw-rtab" data-m="gained">Newly Solved (%) ↑</button>
+      <button class="lfw-rtab" data-m="mem">State Memory (MB) ↓</button>
+    </div>
+  </div>
+  <div class="lfw-rsvg">
+    <svg id="lfwResSvg" viewbox="0 0 920 420" role="img" aria-label="Solve rate and FLOP efficiency across loop budgets"></svg>
+  </div>
+  <div class="lfw-rboard">
+    <div class="lfw-rshdr" id="lfwResHdr"></div>
+    <div class="lfw-rrows" id="lfwResRows"></div>
+  </div>
+  <div class="lfw-rcap" id="lfwResCap"></div>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("lfwResSvg");
+  const SEGS = [1, 2, 4, 8, 12, 16, 24, 36, 48, 72, 96, 128, 160];
+  const SEGS_DEEP = [1, 2, 4, 8, 12, 16, 24, 36, 48, 72, 96, 128, 160, 240, 320];
+  const MSEGS = [1, 4, 12, 24, 48, 96, 160];
+  const MAZE_DATA = {"mesh": {"exact": [3.5, 13.2, 18.2, 20.5, 20.6, 21.0, 21.4, 20.6, 20.4, 19.3, 18.4, 16.4, 13.5], "lost": [88.83, 43.69, 16.99, 4.37, 0.0, 3.4, 2.91, 8.25, 10.19, 16.99, 20.87, 30.58, 45.63], "gained": [1.51, 2.02, 1.39, 1.01, 0.0, 1.39, 1.76, 2.14, 2.39, 2.77, 2.64, 2.64, 2.9], "cell": [95.67, 96.06, 96.06, 96.07, 96.09, 96.11, 96.13, 96.16, 96.18, 96.2, 96.22, 96.26, 96.28], "mem": [286.25, 286.25, 286.25, 286.25, 286.25, 286.25, 286.25]}, "window_8": {"exact": [0.0, 6.0, 7.1, 7.2, 6.7, 7.2, 6.2, 4.9, 4.9, 4.4, 4.3, 4.4, 4.2], "lost": [100.0, 56.72, 29.85, 14.93, 0.0, 10.45, 32.84, 47.76, 52.24, 55.22, 58.21, 58.21, 59.7], "gained": [0.0, 3.32, 2.57, 1.61, 0.0, 1.29, 1.82, 1.5, 1.82, 1.5, 1.61, 1.71, 1.61], "cell": [95.53, 95.95, 96.04, 96.04, 96.1, 96.09, 96.12, 96.17, 96.18, 96.14, 96.12, 96.09, 96.08], "mem": [286.25, 286.25, 286.25, 286.25, 286.25, 286.25, 286.25]}, "loom_ema": {"exact": [0.1, 13.1, 17.9, 18.2, 18.6, 18.3, 18.6, 19.0, 18.7, 18.6, 18.7, 18.9, 19.1], "lost": [100.0, 49.46, 13.98, 5.38, 0.0, 3.23, 4.84, 5.38, 5.91, 5.91, 5.91, 6.45, 5.38], "gained": [0.12, 4.55, 2.33, 0.74, 0.0, 0.37, 1.11, 1.72, 1.47, 1.35, 1.47, 1.84, 1.84], "cell": [95.28, 95.93, 95.97, 95.94, 95.91, 95.91, 95.9, 95.89, 95.88, 95.89, 95.91, 95.91, 95.92], "mem": [114.61, 114.61, 114.61, 114.61, 114.61, 114.61, 114.61]}, "carry_last": {"exact": [0.7, 12.7, 16.6, 17.9, 18.4, 18.3, 18.3, 18.4, 18.4, 18.5, 18.3, 18.6, 18.5], "lost": [98.91, 47.83, 21.2, 5.43, 0.0, 2.17, 3.26, 2.72, 2.72, 2.72, 3.26, 2.72, 2.72], "gained": [0.61, 3.8, 2.57, 0.61, 0.0, 0.37, 0.61, 0.61, 0.61, 0.74, 0.61, 0.86, 0.74], "cell": [95.73, 95.99, 95.94, 95.93, 95.92, 95.91, 95.9, 95.89, 95.9, 95.91, 95.9, 95.9, 95.9], "mem": [57.25, 57.25, 57.25, 57.25, 57.25, 57.25, 57.25]}, "infiloop": {"exact": [0.9, 10.9, 16.1, 18.1, 17.9, 14.3, 7.0, 5.9, 5.4, 5.2, 5.3, 5.3, 5.3], "lost": [96.65, 51.4, 18.99, 6.15, 0.0, 24.58, 62.57, 69.83, 72.63, 74.3, 74.3, 74.3, 74.3], "gained": [0.37, 2.68, 1.95, 1.58, 0.0, 0.97, 0.37, 0.61, 0.61, 0.73, 0.85, 0.85, 0.85], "cell": [95.55, 95.82, 95.81, 95.83, 95.82, 95.75, 95.57, 95.22, 95.02, 94.79, 94.67, 94.56, 94.5], "mem": [114.61, 114.61, 114.61, 114.61, 114.61, 114.61, 114.61]}, "last_lookup": {"exact": [2.9, 13.3, 14.7, 16.0, 17.5, 18.3, 18.1, 17.8, 17.3, 17.3, 16.8, 16.5, 16.4], "lost": [95.43, 45.14, 29.14, 12.0, 0.0, 4.0, 10.29, 13.14, 17.71, 19.43, 23.43, 24.57, 24.57], "gained": [2.55, 4.48, 2.79, 0.73, 0.0, 1.82, 2.91, 3.15, 3.52, 3.88, 4.12, 4.0, 3.88], "cell": [95.84, 95.99, 95.94, 95.86, 95.89, 95.92, 95.89, 95.88, 95.88, 95.87, 95.83, 95.83, 95.81], "mem": [85.88, 85.88, 85.88, 85.88, 85.88, 85.88, 85.88]}, "gd_single_pass": {"exact": [0.1, 12.1, 17.5, 18.9, 20.2, 19.7, 16.3, 4.0, 0.4, 0.0, 0.0, 0.0, 0.0], "lost": [100.0, 50.99, 22.28, 9.9, 0.0, 4.95, 22.77, 80.2, 98.51, 100.0, 100.0, 100.0, 100.0], "gained": [0.13, 2.76, 2.26, 0.88, 0.0, 0.63, 0.88, 0.0, 0.13, 0.0, 0.0, 0.0, 0.0], "cell": [95.65, 95.99, 96.0, 95.99, 96.0, 95.99, 95.99, 95.78, 95.28, 92.57, 91.43, 90.48, 89.27], "mem": [515.25, 515.25, 515.25, 515.25, 515.25, 515.25, 515.25]}, "gd_dual_pass": {"exact": [0.0, 11.7, 12.6, 12.7, 12.3, 12.1, 12.0, 12.0, 11.6, 10.9, 10.8, 10.6, 10.5], "lost": [100.0, 47.97, 13.82, 3.25, 0.0, 3.25, 6.5, 8.13, 11.38, 17.07, 18.7, 22.76, 26.02], "gained": [0.0, 6.04, 2.28, 0.91, 0.0, 0.23, 0.57, 0.8, 0.8, 0.8, 0.91, 1.25, 1.6], "cell": [95.74, 95.84, 95.74, 95.77, 95.74, 95.73, 95.72, 95.7, 95.71, 95.68, 95.66, 95.62, 95.62], "mem": [973.25, 973.25, 973.25, 973.25, 973.25, 973.25, 973.25]}, "gd_dual_layer": {"exact": [0.0, 14.4, 18.4, 20.6, 21.3, 21.7, 21.6, 21.1, 20.4, 20.3, 19.3, 19.5, 19.4], "lost": [100.0, 43.66, 16.43, 5.16, 0.0, 0.0, 2.35, 6.1, 9.39, 11.27, 16.9, 17.37, 18.31], "gained": [0.0, 3.05, 0.76, 0.51, 0.0, 0.51, 1.02, 1.4, 1.4, 1.78, 2.03, 2.41, 2.54], "cell": [95.74, 95.94, 95.94, 95.96, 96.0, 96.01, 96.03, 96.03, 96.04, 96.06, 96.05, 96.06, 96.06], "mem": [973.25, 973.25, 973.25, 973.25, 973.25, 973.25, 973.25]}};
+
+  const ROUNDS = {
+    v2: {
+      baseGf: 28.8,
+      stopPt: { loops: 69.5, exact: 42.68, gf: 29.19, label: "★ A3 + Stop (69.5 loops · 42.7%)" },
+      series: [
+        { key: "gd_dual_layer",  label: "A3: per-layer S_attn+S_mlp", color: "var(--rc-a3)",   w: 3.3, gf: 29.19 },
+        { key: "gd_dual_pass",   label: "A2: pass-end S_attn+S_mlp",  color: "var(--rc-a2)",   w: 2.5, gf: 28.76 },
+        { key: "infiloop",       label: "B0: InfiLoop (1-slot avg)",  color: "var(--rc-infi)", w: 2.5, gf: 28.66 },
+        { key: "gd_single_pass", label: "A1: pass-end 1 shared S",    color: "var(--rc-a1)",   w: 2.5, gf: 28.65 }
+      ],
+      data: {
+        gd_dual_layer:  { exact:[2.54,13.62,33.64,38.96,40.38,40.92,41.85,42.24,42.43,42.53,42.58,42.63,42.63], lost:[93.71,66.26,16.69,3.51,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.90,2.46,3.11,3.44,3.60,3.69,3.77,3.77], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        gd_dual_pass:   { exact:[0.63,2.88,13.82,21.78,23.49,24.02,25.00,25.39,25.54,25.73,25.78,25.68,25.73], lost:[97.30,87.73,41.16,7.28,0,0,0,0,0,0,0,0.62,0.83], gained:[0,0,0,0,0,0.70,1.98,2.49,2.68,2.94,3.00,3.06,3.19], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        infiloop:       { exact:[0.20,2.59,10.69,18.21,20.07,21.09,21.48,21.68,21.53,21.53,21.39,21.14,21.04], lost:[99.03,87.10,46.72,9.25,0,0,0.24,0.49,1.22,1.22,1.95,2.92,3.41], gained:[0,0,0,0,0,1.28,1.83,2.14,2.14,2.14,2.14,2.08,2.08], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        gd_single_pass: { exact:[1.37,2.78,15.43,18.36,18.31,18.31,16.16,9.52,8.30,7.28,6.74,6.01,5.32], lost:[92.53,84.80,15.73,0.27,0,0,12.00,48.27,54.67,60.27,63.20,67.20,70.93], gained:[0,0,0,0.12,0,0,0.06,0.06,0,0,0,0,0], mem:[54.56,54.56,54.56,54.56,54.56,54.56,54.56] }
+      },
+      fullMem: [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07],
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Sudoku B0→A3 ablation: sharing one matrix (A1) collides past N_train=12 (5.3%); splitting S_attn+S_mlp and updating inside every layer (A3) reaches 42.6% (★ early stop hits 42.7% in 69.5 loops = 2.0 TFLOPs)." },
+        eff:    { s0: 2, ymin: 0, ymax: 310, u: "%/T", cap: "Solve % per TFLOP (4..160 loops): at 4 loops (0.12T), A3 delivers 288% / TFLOP (3× InfiLoop); ★ early stopping lifts 160-loop A3 from 9.1 to 21.0% / TFLOP (2.3×)." },
+        lost:   { s0: 4, ymin: 0, ymax: 75, u: "%", cap: "Broken boards past N_train=12: A1 loses 70.9% due to Attention/MLP collision; A3 loses 0.00%." },
+        gained: { s0: 4, ymin: 0, ymax: 4.5, u: "%", cap: "Newly solved boards past N_train=12." },
+        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "State memory (batch=32): full cross-loop attention (dashed red) grows 80× to 1,098 MB; recurrent states stay constant." }
+      }
+    },
+    v1: {
+      baseGf: 28.8,
+      stopPt: { loops: 69.5, exact: 42.68, gf: 29.19, label: "★ A3 + Stop (69.5 loops · 42.7%)" },
+      series: [
+        { key: "gd_dual_layer", label: "Ours (A3: per-layer S_attn+S_mlp)", color: "var(--rc-a3)",   w: 3.3, gf: 29.19 },
+        { key: "last_lookup",   label: "1-Pass Bank Lookup (Inkling-style)", color: "var(--rc-last)", w: 2.6, gf: 28.60 },
+        { key: "infiloop",      label: "InfiLoop (scored running avg)",     color: "var(--rc-infi)", w: 2.5, gf: 28.66 },
+        { key: "carry_last",    label: "Carry-Last (Huginn)",               color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
+        { key: "loom_ema",      label: "LOOM (uniform running avg)",        color: "var(--rc-loom)", w: 2.4, gf: 28.54 },
+        { key: "window_8",      label: "Window-8 (8-pass buffer)",          color: "var(--rc-win8)", w: 2.3, gf: 28.70 },
+        { key: "mesh",          label: "MeSH (step-indexed sum)",           color: "var(--rc-mesh)", w: 2.5, gf: 28.60 }
+      ],
+      data: {
+        gd_dual_layer: { exact:[2.54,13.62,33.64,38.96,40.38,40.92,41.85,42.24,42.43,42.53,42.58,42.63,42.63], lost:[93.71,66.26,16.69,3.51,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.90,2.46,3.11,3.44,3.60,3.69,3.77,3.77], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        last_lookup:   { exact:[0.68,2.69,12.65,21.24,23.14,24.32,25.59,26.61,27.00,26.95,27.20,27.15,27.20], lost:[97.05,88.40,45.57,8.44,0,0,0,0.21,0.21,0.42,0.21,0.21,0.42], gained:[0,0,0,0,0,1.52,3.18,4.57,5.08,5.08,5.34,5.27,5.40], mem:[6.82,6.82,6.82,6.82,6.82,6.82,6.82] },
+        infiloop:      { exact:[0.20,2.59,10.69,18.21,20.07,21.09,21.48,21.68,21.53,21.53,21.39,21.14,21.04], lost:[99.03,87.10,46.72,9.25,0,0,0.24,0.49,1.22,1.22,1.95,2.92,3.41], gained:[0,0,0,0,0,1.28,1.83,2.14,2.14,2.14,2.14,2.08,2.08], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        carry_last:    { exact:[0.15,2.59,6.05,15.72,18.46,19.73,20.17,20.41,20.70,20.80,20.85,20.85,20.85], lost:[99.21,85.98,67.20,14.81,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.56,2.10,2.40,2.75,2.87,2.93,2.93,2.93], mem:[4.55,4.55,4.55,4.55,4.55,4.55,4.55] },
+        loom_ema:      { exact:[0.59,2.69,11.72,19.38,21.04,21.34,21.09,21.04,20.61,20.61,20.41,20.36,20.41], lost:[97.22,87.24,44.32,7.89,0,0.70,3.94,4.87,6.96,5.80,7.66,7.66,8.12], gained:[0,0,0,0,0,0.56,1.11,1.30,1.30,0.99,1.24,1.17,1.36], mem:[9.11,9.11,9.11,9.11,9.11,9.11,9.11] },
+        window_8:      { exact:[0.78,2.59,4.88,8.94,11.33,12.70,14.06,15.28,15.87,16.46,16.75,16.85,16.89], lost:[93.10,77.16,56.90,21.12,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,1.54,3.09,4.46,5.12,5.78,6.11,6.22,6.28], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] },
+        mesh:          { exact:[1.95,2.64,8.79,15.04,16.89,16.80,16.65,16.65,16.60,16.46,16.36,16.31,16.31], lost:[88.44,84.39,47.98,10.98,0,1.45,2.31,2.31,2.60,3.18,3.76,4.05,4.05], gained:[0,0,0,0,0,0.18,0.18,0.18,0.18,0.12,0.12,0.12,0.12], mem:[22.73,22.73,22.73,22.73,22.73,22.73,22.73] }
+      },
+      fullMem: [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07],
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Sudoku head-to-head (6.8M core, 14.4k steps, N_train=12): Ours (A3, 42.6%) beats 1-Pass Bank (27.2%), InfiLoop (21.0%), Carry-Last (20.9%), LOOM (20.4%), Window-8 (16.9%), and MeSH (16.3%)." },
+        eff:    { s0: 2, ymin: 0, ymax: 310, u: "%/T", cap: "Solve % per TFLOP on Sudoku: Ours (A3) leads every method across every compute budget." },
+        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards past N_train=12: LOOM (8.1%), MeSH (4.1%), and InfiLoop (3.4%) lose solved boards; A3 loses 0.00%." },
+        gained: { s0: 4, ymin: 0, ymax: 7, u: "%", cap: "Newly solved boards past N_train=12." },
+        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "State memory (batch=32): full cross-loop softmax attention grows 80×; recurrent states stay flat." }
+      }
+    },
+    v3: {
+      segs: SEGS_DEEP,
+      trainSeg: 24,
+      baseGf: 28.8,
+      stopPt: { loops: 150.9, exact: 54.69, gf: 29.19, label: "★ A3(24) + Stop (151 loops · 54.7%)" },
+      series: [
+        { key: "a3_s24",   label: "A3 (N_train=24, 28.8k)",       color: "var(--rc-a3)",   w: 3.3, gf: 29.19 },
+        { key: "a3_s36",   label: "A3 (N_train=36, 43.2k)",       color: "var(--rc-a4)",   w: 2.8, gf: 29.19 },
+        { key: "infi_s36", label: "InfiLoop (N_train=36, 43.2k)", color: "var(--rc-a2)",   w: 2.5, gf: 28.66 },
+        { key: "infi_s24", label: "InfiLoop (N_train=24, 28.8k)", color: "var(--rc-infi)", w: 2.5, gf: 28.66 },
+        { key: "a3_14k",   label: "A3 (N_train=24, 14.4k half-data)", color: "var(--rc-a1)", w: 2.0, gf: 29.19 }
+      ],
+      data: {
+        a3_s24:   { exact:[0.73,2.83,16.16,30.71,34.18,36.04,40.53,44.09,47.22,50.49,51.95,52.93,53.81,54.30,54.83], lost:[98.19,93.01,60.12,24.22,15.66,11.08,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,5.99,11.25,16.75,19.21,20.85,22.33,23.15,24.06], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        a3_s36:   { exact:[1.66,5.76,27.15,38.33,42.09,44.73,47.41,50.10,51.27,52.69,53.37,53.66,53.91,54.44,54.59], lost:[96.69,88.50,45.81,23.49,15.98,10.72,5.36,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,0,2.35,5.19,6.56,7.14,7.63,8.71,9.00], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] },
+        infi_s36: { exact:[0.24,2.59,10.45,22.22,26.51,29.54,34.96,38.13,39.79,41.11,41.65,42.19,42.77,43.12,43.31], lost:[99.36,93.21,72.60,41.74,30.47,22.66,8.32,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0.08,0,0,2.68,4.81,5.68,6.55,7.50,8.05,8.37], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        infi_s24: { exact:[0.05,2.59,12.65,23.97,27.10,29.35,31.25,32.57,33.01,33.35,33.50,33.50,33.54,33.64,33.64], lost:[99.84,91.72,59.53,23.28,13.28,6.09,0,0,0,0,0,0,0,0,0], gained:[0,0,0,0,0,0,0,1.92,2.56,3.05,3.27,3.27,3.34,3.48,3.48], mem:[12.14,12.14,12.14,12.14,12.14,12.14,12.14] },
+        a3_14k:   { exact:[0.68,2.59,8.74,18.02,20.07,20.80,21.58,21.83,22.12,22.27,22.41,22.46,22.46,22.51,22.51], lost:[96.83,88.01,59.50,16.52,7.01,3.62,0,0.23,0.23,0.23,0.23,0.23,0.23,0.23,0.23], gained:[0,0,0,0,0,0,0,0.37,0.75,0.93,1.12,1.18,1.18,1.25,1.25], mem:[103.06,103.06,103.06,103.06,103.06,103.06,103.06] }
+      },
+      fullMem: [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07],
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 58, u: "%", cap: "Deeper training loops (tested to 320 loops = 9.3 TFLOPs): A3 (N_train=24) climbs +14.3 points at test time (40.5% → 54.8%); ★ early stopping reaches 54.7% in 150.9 mean loops (4.4 TFLOPs = 53% FLOPs saved)." },
+        eff:    { s0: 2, ymin: 0, ymax: 240, u: "%/T", cap: "Solve % per TFLOP: ★ stopping on S_after - S_before lifts 320-loop A3 from 5.9 to 12.4% / TFLOP (2.1×)." },
+        lost:   { s0: 6, ymin: 0, ymax: 6, u: "%", cap: "Broken boards from N=24..320 loops: 0.00% broken boards out to 320 loops." },
+        gained: { s0: 6, ymin: 0, ymax: 26, u: "%", cap: "Newly solved boards from N=24..320 loops: A3 solves 24.1% of remaining hard boards vs. 3.5% for InfiLoop." },
+        mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "State memory stays constant across all loop depths." }
+      }
+    },
+    m2: {
+      baseGf: 240.0,
+      stopPt: { loops: 21.2, exact: 21.90, gf: 242.98, label: "★ A3 + Stop (21.2 loops · 21.9%)" },
+      series: [
+        { key: "gd_dual_layer",  label: "A3: per-layer S_attn+S_mlp", color: "var(--rc-a3)",   w: 3.3, gf: 242.98 },
+        { key: "gd_dual_pass",   label: "A2: pass-end S_attn+S_mlp",  color: "var(--rc-a2)",   w: 2.5, gf: 241.00 },
+        { key: "infiloop",       label: "B0: InfiLoop (1-slot avg)",  color: "var(--rc-infi)", w: 2.5, gf: 239.30 },
+        { key: "gd_single_pass", label: "A1: pass-end 1 shared S",    color: "var(--rc-a1)",   w: 2.5, gf: 240.10 }
+      ],
+      data: {
+        gd_dual_layer:  MAZE_DATA.gd_dual_layer,
+        gd_dual_pass:   MAZE_DATA.gd_dual_pass,
+        infiloop:       MAZE_DATA.infiloop,
+        gd_single_pass: MAZE_DATA.gd_single_pass
+      },
+      fullMem: [128.8, 322.0, 837.3, 1610.2, 3156.0, 6247.5, 10369.5],
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 25, u: "%", cap: "Maze-Hard 30×30 (900 tokens, 38.4k steps, N_train=12): A1 (shared S) collides to 0.0% at 160 loops, B0 (InfiLoop) drops to 5.3%, while A3 holds 19.4% — and ★ early stopping cuts FLOPs 7.5× while reaching 21.9% (+2.7%)." },
+        eff:    { s0: 2, ymin: 0, ymax: 22, u: "%/T", cap: "Solve % per TFLOP on Maze-Hard: ★ stopping on S_after - S_before jumps 8.6× over 160-loop rollout (0.49 → 4.25% / TFLOP)." },
+        lost:   { s0: 4, ymin: 0, ymax: 100, u: "%", cap: "Broken mazes past N_train=12: A1 loses 100% and InfiLoop loses 74.3% by 160 loops; A3 cuts loss 4× (18.3%)." },
+        gained: { s0: 4, ymin: 0, ymax: 5, u: "%", cap: "Newly solved mazes past N_train=12." },
+        mem:    { s0: 0, ymin: 0, ymax: 10800, u: " MB", isMem: true, cap: "State memory on 900-token Maze (batch=32): full cross-loop softmax attention grows past 10.3 GB; recurrent states stay flat." }
+      }
+    },
+    m1: {
+      baseGf: 240.0,
+      stopPt: { loops: 21.2, exact: 21.90, gf: 242.98, label: "★ A3 + Stop (21.2 loops · 21.9%)" },
+      series: [
+        { key: "gd_dual_layer", label: "Ours (A3: per-layer S_attn+S_mlp)", color: "var(--rc-a3)",   w: 3.3, gf: 242.98 },
+        { key: "loom_ema",      label: "LOOM (uniform running avg)",        color: "var(--rc-loom)", w: 2.5, gf: 239.30 },
+        { key: "carry_last",    label: "Carry-Last (Huginn)",               color: "var(--rc-cary)", w: 2.5, gf: 239.20 },
+        { key: "last_lookup",   label: "1-Pass Bank Lookup (Inkling-style)", color: "var(--rc-last)", w: 2.5, gf: 239.80 },
+        { key: "mesh",          label: "MeSH (step-indexed sum)",           color: "var(--rc-mesh)", w: 2.5, gf: 239.80 },
+        { key: "infiloop",      label: "InfiLoop (scored running avg)",     color: "var(--rc-infi)", w: 2.5, gf: 239.30 },
+        { key: "window_8",      label: "Window-8 (8-pass buffer)",          color: "var(--rc-win8)", w: 2.3, gf: 240.40 }
+      ],
+      data: MAZE_DATA,
+      fullMem: [128.8, 322.0, 837.3, 1610.2, 3156.0, 6247.5, 10369.5],
+      cfg: {
+        exact:  { s0: 0, ymin: 0, ymax: 25, u: "%", cap: "Maze-Hard 30×30 head-to-head: Ours (A3) leads every method across 4, 12, 16, 24, and 160 loops — and ★ early stopping reaches 21.9% in 21.2 mean loops (5.15 TFLOPs)." },
+        eff:    { s0: 2, ymin: 0, ymax: 22, u: "%/T", cap: "Solve % per TFLOP on Maze-Hard (4..160 loops)." },
+        lost:   { s0: 4, ymin: 0, ymax: 80, u: "%", cap: "Broken mazes past N_train=12: InfiLoop (74.3%), Window-8 (59.7%), and MeSH (45.6%) degrade sharply past training depth." },
+        gained: { s0: 4, ymin: 0, ymax: 5, u: "%", cap: "Newly solved mazes past N_train=12." },
+        mem:    { s0: 0, ymin: 0, ymax: 10800, u: " MB", isMem: true, cap: "State memory on 900-token Maze (batch=32): full cross-loop softmax attention grows past 10.3 GB." }
+      }
+    }
+  };
+
+  const TICK_SEGS = new Set([1, 4, 12, 24, 48, 96, 160, 320]);
+
+  let curR = "v2", curM = "exact", hIdx = null;
+  function el(t, a = {}, txt = null) {
+    const n = document.createElementNS(NS, t);
+    for (const [k, v] of Object.entries(a)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function fmtFlops(s, baseGf) {
+    const gf = s * baseGf;
+    return gf >= 1000 ? (gf / 1000).toFixed(1) + "T" : Math.round(gf) + "G";
+  }
+
+  function getSeriesArr(R, sObj, baseSegs, c) {
+    const d = R.data[sObj.key];
+    if (c.isMem) return d.mem;
+    if (curM === "eff") {
+      return d.exact.map((ex, idx) => ex / ((baseSegs[idx] * sObj.gf) / 1000.0)).slice(c.s0);
+    }
+    return d[curM].slice(c.s0);
+  }
+
+  function draw() {
+    svg.setAttribute("viewBox", "0 0 920 420");
+    svg.innerHTML = "";
+    const R = ROUNDS[curR];
+    const c = R.cfg[curM];
+    const baseSegs = R.segs || SEGS;
+    const tSeg = R.trainSeg || 12;
+    const xs = c.isMem ? MSEGS : baseSegs.slice(c.s0);
+    const pL = 62, pR = 26, pT = 22, pB = 54;
+    const W = 920 - pL - pR, H = 420 - pT - pB;
+    const l0 = Math.log2(xs[0]), l1 = Math.log2(xs[xs.length - 1]);
+    const xp = s => pL + ((Math.log2(s) - l0) / (l1 - l0)) * W;
+    const yp = v => pT + H - ((v - c.ymin) / (c.ymax - c.ymin)) * H;
+
+    for (let i = 0; i <= 5; i++) {
+      const v = c.ymin + ((c.ymax - c.ymin) * i) / 5;
+      const y = yp(v);
+      svg.appendChild(el("line", {
+        x1: pL, y1: y, x2: pL + W, y2: y,
+        style: "stroke:var(--r-line);stroke-width:1.15;opacity:0.85"
+      }));
+      svg.appendChild(el("text", {
+        x: pL - 8, y: y + 4, "text-anchor": "end",
+        style: "font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
+      }, (c.ymax <= 10 ? v.toFixed(1) : Math.round(v)) + c.u));
+    }
+
+    xs.forEach(s => {
+      if (!TICK_SEGS.has(s) && xs.length > 9) return;
+      const x = xp(s);
+      svg.appendChild(el("text", {
+        x, y: pT + H + 19, "text-anchor": "middle",
+        style: "font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-ink)"
+      }, fmtFlops(s, R.baseGf)));
+      svg.appendChild(el("text", {
+        x, y: pT + H + 34, "text-anchor": "middle",
+        style: "font:400 11.2px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
+      }, `${s} loops`));
+    });
+    svg.appendChild(el("text", {
+      x: pL + W / 2, y: 414, "text-anchor": "middle",
+      style: "font:500 11.8px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
+    }, `Test-Time Compute Budget per Example (FLOPs, log scale · Train N=${tSeg} = ${fmtFlops(tSeg, R.baseGf)})`));
+
+    if (xs[0] <= tSeg && !c.isMem) {
+      const tx = xp(tSeg);
+      svg.appendChild(el("line", {
+        x1: tx, y1: pT, x2: tx, y2: pT + H,
+        style: "stroke:var(--r-muted);stroke-width:1.4;stroke-dasharray:5 4"
+      }));
+      svg.appendChild(el("text", {
+        x: tx + 6, y: pT + 14, "text-anchor": "start",
+        style: "font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
+      }, `Train N=${tSeg}`));
+    }
+
+    const idx = (hIdx !== null && hIdx < xs.length) ? hIdx : xs.length - 1;
+    const hx = xp(xs[idx]);
+    svg.appendChild(el("line", {
+      x1: hx, y1: pT, x2: hx, y2: pT + H,
+      style: "stroke:var(--r-ink);stroke-width:1.4;opacity:0.42"
+    }));
+
+    if (c.isMem) {
+      const fMem = R.fullMem;
+      const pts = xs.map((s, i) => `${xp(s)},${yp(fMem[i])}`).join(" ");
+      svg.appendChild(el("polyline", {
+        points: pts,
+        style: "fill:none;stroke:var(--rc-full);stroke-width:3.0;stroke-dasharray:6 4"
+      }));
+      xs.forEach((s, i) => svg.appendChild(el("circle", {
+        cx: xp(s), cy: yp(fMem[i]), r: i === idx ? 5.6 : 4,
+        style: `fill:var(--rc-full);stroke:var(--r-bg);stroke-width:${i === idx ? 1.6 : 0}`
+      })));
+    }
+
+    R.series.forEach(sObj => {
+      const arr = getSeriesArr(R, sObj, baseSegs, c);
+      const pts = xs.map((s, i) => `${xp(s)},${yp(arr[i])}`).join(" ");
+      svg.appendChild(el("polyline", {
+        points: pts,
+        style: `fill:none;stroke:${sObj.color};stroke-width:${sObj.w};stroke-linejoin:round;stroke-linecap:round`
+      }));
+      xs.forEach((s, i) => svg.appendChild(el("circle", {
+        cx: xp(s), cy: yp(arr[i]), r: i === idx ? 5.8 : 4,
+        style: `fill:${sObj.color};stroke:var(--r-bg);stroke-width:${i === idx ? 1.8 : 0}`
+      })));
+    });
+
+    // Plot early-stopped star marker on Exact & Acc/TFLOP!
+    if (R.stopPt && (curM === "exact" || curM === "eff")) {
+      const sp = R.stopPt;
+      const sx = xp(sp.loops);
+      const val = curM === "exact" ? sp.exact : (sp.exact / ((sp.loops * sp.gf) / 1000.0));
+      const sy = yp(val);
+      svg.appendChild(el("circle", {
+        cx: sx, cy: sy, r: 7.5,
+        style: "fill:var(--rc-a3);stroke:var(--r-ink);stroke-width:2.2"
+      }));
+      svg.appendChild(el("text", {
+        x: sx - 10, y: Math.max(pT + 14, sy - 10), "text-anchor": "end",
+        style: "font:700 11.4px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--rc-a3)"
+      }, sp.label));
+    }
+
+    const xCoords = xs.map(xp);
+    xs.forEach((s, i) => {
+      const left = i === 0 ? pL : (xCoords[i - 1] + xCoords[i]) / 2;
+      const right = i === xs.length - 1 ? pL + W : (xCoords[i] + xCoords[i + 1]) / 2;
+      const hit = el("rect", {
+        x: left, y: pT, width: Math.max(8, right - left), height: H,
+        fill: "transparent", style: "cursor:pointer"
+      });
+      hit.addEventListener("mouseenter", () => { hIdx = i; draw(); });
+      svg.appendChild(hit);
+    });
+
+    const seg = xs[idx];
+    const gflops = Math.round(seg * R.baseGf);
+    document.getElementById("lfwResHdr").textContent =
+      `Selected Budget: ~${gflops.toLocaleString()} GFLOPs · N=${seg} loops (${(seg / tSeg).toFixed(seg >= tSeg ? 1 : 2)}× N_train=${tSeg})`;
+    const rows = [];
+    if (c.isMem) rows.push({ label: "full_attn (all passes)", color: "var(--rc-full)", val: R.fullMem[idx] });
+    R.series.forEach(sObj => {
+      const arr = getSeriesArr(R, sObj, baseSegs, c);
+      rows.push({ label: sObj.label, color: sObj.color, val: arr[idx] });
+    });
+    const higherBetter = (curM === "exact" || curM === "eff" || curM === "gained");
+    rows.sort((a, b) => higherBetter ? (b.val - a.val) : (a.val - b.val));
+    document.getElementById("lfwResRows").innerHTML = rows.map(r =>
+      `<div class="lfw-rrow"><span class="lfw-rlabel"><i class="lfw-rdot" style="background:${r.color}"></i>${r.label}</span><strong>${r.val.toFixed(2) + c.u}</strong></div>`
+    ).join("");
+    document.getElementById("lfwResCap").textContent = c.cap;
+  }
+
+  document.querySelectorAll("#lfwResWidget .lfw-rtab").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#lfwResWidget .lfw-rtab").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      curM = b.dataset.m;
+      hIdx = null;
+      draw();
+    });
+  });
+
+  document.querySelectorAll("#lfwResWidget .lfw-rround").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#lfwResWidget .lfw-rround").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      curR = b.dataset.r;
+      hIdx = null;
+      draw();
+    });
+  });
+
+  draw();
+})();
+</script>
+
+<section id="state-flow-ablation-b0-a1-a2-a3-across-both-tasks" class="level3">
+<h3 class="anchored" data-anchor-id="state-flow-ablation-b0-a1-a2-a3-across-both-tasks">1. State-Flow Ablation (<code>B0 → A1 → A2 → A3</code> Across Both Tasks)</h3>
+<p>Starting from <code>InfiLoop</code> (<code>B0</code>), we change one design choice at a time (<code>12</code> training loops, evaluated out to <code>160</code> test loops). <strong><code>A2</code> and <code>A3</code> have the exact same parameter count</strong>: Layer 0 and Layer 1 share <code>attn_cell</code> and <code>mlp_cell</code> weights, so the only change in <code>A3</code> is updating <code>S</code> inside every layer rather than once at the end of the pass.</p>
+<table class="caption-top table">
+<caption><strong>Table 2.</strong> State-flow ablation on <code>2,048</code> unseen Sudoku-Extreme boards (<code>14.4k</code> steps) and <code>1,000</code> unseen <code>30×30</code> Maze-Hard grids (<code>38.4k</code> steps).</caption>
+<colgroup>
+<col style="width: 9%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Arm &amp; Design Choice</th>
+<th style="text-align: right;">Sudoku <code>@4</code> (<code>0.12T</code>)</th>
+<th style="text-align: right;">Sudoku <code>@160</code> (<code>4.7T</code>)</th>
+<th style="text-align: right;">Sudoku Acc/T <code>@12</code></th>
+<th style="text-align: right;">Sudoku <code>Lost</code> ↓</th>
+<th style="text-align: right;">Maze <code>@12</code> (<code>2.9T</code>)</th>
+<th style="text-align: right;">Maze <code>@160</code> (<code>38.9T</code>)</th>
+<th style="text-align: right;">Maze <code>Lost</code> ↓</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>B0:</strong> <code>InfiLoop</code> <em>(1 running-avg vector)</em></td>
+<td style="text-align: right;"><code>10.7%</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>58.4% / T</code></td>
+<td style="text-align: right;"><code>3.4%</code></td>
+<td style="text-align: right;"><code>17.9%</code></td>
+<td style="text-align: right;"><code>5.3%</code></td>
+<td style="text-align: right;"><code>74.3%</code></td>
+</tr>
+<tr class="even">
+<td><strong>A1:</strong> <code>1</code> shared matrix <code>S</code> <em>(pass end)</em></td>
+<td style="text-align: right;"><code>15.4%</code></td>
+<td style="text-align: right;"><code>5.3%</code></td>
+<td style="text-align: right;"><code>53.2% / T</code></td>
+<td style="text-align: right;"><code>70.9%</code></td>
+<td style="text-align: right;"><code>20.2%</code></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+</tr>
+<tr class="odd">
+<td><strong>A2:</strong> Split <strong><code>S_attn</code> + <code>S_mlp</code></strong> <em>(pass end)</em></td>
+<td style="text-align: right;"><code>13.8%</code></td>
+<td style="text-align: right;"><code>25.7%</code></td>
+<td style="text-align: right;"><code>68.1% / T</code></td>
+<td style="text-align: right;"><code>0.8%</code></td>
+<td style="text-align: right;"><code>12.3%</code></td>
+<td style="text-align: right;"><code>10.5%</code></td>
+<td style="text-align: right;"><code>26.0%</code></td>
+</tr>
+<tr class="even">
+<td><strong>A3:</strong> <strong>Update <code>S_attn</code> + <code>S_mlp</code> per layer</strong></td>
+<td style="text-align: right;"><strong><code>33.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>42.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>115.3% / T</code></strong></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>21.3%</code></strong></td>
+<td style="text-align: right;"><strong><code>19.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>18.3%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>One shared matrix collides on both tasks (<code>A1</code>).</strong> When Attention and MLP write into the same matrix <code>S</code>, looping to <code>160</code> passes breaks <code>70.9%</code> of solved Sudoku boards (<code>5.3%</code> solve) and <code>100.0%</code> of solved Mazes (<code>0.0%</code> solve).</li>
+<li><strong>Splitting <code>S_attn</code> and <code>S_mlp</code> stops that collision (<code>A2</code>), and updating per layer drives the jump (<code>A3</code>).</strong> Letting Layer 1 read Layer 0’s update inside the same pass doubles <code>Acc / TFLOP</code> at <code>12</code> loops (<code>58.4 → 115.3% / TFLOP</code> on Sudoku) and beats <code>160</code>-loop <code>InfiLoop</code> in just <code>4</code> loops (<code>33.6%</code> at <code>0.12 TFLOPs</code> vs.&nbsp;<code>21.0%</code> at <code>4.59 TFLOPs</code>, <code>39×</code> less compute).</li>
+</ul>
+</section>
+<section id="head-to-head-against-prior-loop-designs" class="level3">
+<h3 class="anchored" data-anchor-id="head-to-head-against-prior-loop-designs">2. Head-to-Head Against Prior Loop Designs</h3>
+<p>Next we compare all seven cross-loop state rules implemented inside the identical <code>6.8M</code> core (<code>12</code> train loops → <code>160</code> test loops):</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Cross-loop designs on Sudoku-Extreme (<code>2,048</code> test boards) and Maze-Hard (<code>1,000</code> test mazes). <code>Ours (A3)</code> ranks first at every loop budget on both tasks (<code>21.7%</code> at <code>16</code> loops and <code>21.9%</code> with early stopping on Maze-Hard).</caption>
+<colgroup>
+<col style="width: 8%">
+<col style="width: 8%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+<col style="width: 11%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Cross-Loop Design (<code>6.8M</code> core)</th>
+<th>State</th>
+<th style="text-align: right;">Sudoku <code>@4</code></th>
+<th style="text-align: right;">Sudoku <code>@12</code></th>
+<th style="text-align: right;">Sudoku <code>@160</code></th>
+<th style="text-align: right;">Sudoku Acc/T <code>@4</code></th>
+<th style="text-align: right;">Maze <code>@4</code></th>
+<th style="text-align: right;">Maze <code>@12</code></th>
+<th style="text-align: right;">Maze <code>@160</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Window-8</strong> <em>(8-pass softmax)</em></td>
+<td><code>[8, D]</code></td>
+<td style="text-align: right;"><code>4.9%</code></td>
+<td style="text-align: right;"><code>11.3%</code></td>
+<td style="text-align: right;"><code>16.9%</code></td>
+<td style="text-align: right;"><code>42.5% / T</code></td>
+<td style="text-align: right;"><code>7.1%</code></td>
+<td style="text-align: right;"><code>6.7%</code></td>
+<td style="text-align: right;"><code>4.2%</code></td>
+</tr>
+<tr class="even">
+<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span> <em>(step-indexed sum)</em></td>
+<td><code>[K, D]</code></td>
+<td style="text-align: right;"><code>8.8%</code></td>
+<td style="text-align: right;"><code>16.9%</code></td>
+<td style="text-align: right;"><code>16.3%</code></td>
+<td style="text-align: right;"><code>76.8% / T</code></td>
+<td style="text-align: right;"><code>18.2%</code></td>
+<td style="text-align: right;"><code>20.6%</code></td>
+<td style="text-align: right;"><code>13.5%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>LOOM</strong> <em>(uniform running avg)</em></td>
+<td><code>[D]+1</code></td>
+<td style="text-align: right;"><code>11.7%</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>20.4%</code></td>
+<td style="text-align: right;"><code>102.7% / T</code></td>
+<td style="text-align: right;"><code>17.9%</code></td>
+<td style="text-align: right;"><code>18.6%</code></td>
+<td style="text-align: right;"><code>19.1%</code></td>
+</tr>
+<tr class="even">
+<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span></td>
+<td><code>[D]</code></td>
+<td style="text-align: right;"><code>6.1%</code></td>
+<td style="text-align: right;"><code>18.5%</code></td>
+<td style="text-align: right;"><code>20.9%</code></td>
+<td style="text-align: right;"><code>53.0% / T</code></td>
+<td style="text-align: right;"><code>16.6%</code></td>
+<td style="text-align: right;"><code>18.4%</code></td>
+<td style="text-align: right;"><code>18.5%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>InfiLoop (<code>B0</code>)</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> <em>(scored avg)</em></td>
+<td><code>[D]+1</code></td>
+<td style="text-align: right;"><code>10.7%</code></td>
+<td style="text-align: right;"><code>20.1%</code></td>
+<td style="text-align: right;"><code>21.0%</code></td>
+<td style="text-align: right;"><code>93.2% / T</code></td>
+<td style="text-align: right;"><code>16.1%</code></td>
+<td style="text-align: right;"><code>17.9%</code></td>
+<td style="text-align: right;"><code>5.3%</code></td>
+</tr>
+<tr class="even">
+<td><strong>1-Pass Bank</strong> <em>(Inkling-style <code>[prev, v]</code>)</em></td>
+<td><code>[1, D]</code></td>
+<td style="text-align: right;"><code>12.7%</code></td>
+<td style="text-align: right;"><code>23.1%</code></td>
+<td style="text-align: right;"><code>27.2%</code></td>
+<td style="text-align: right;"><code>110.6% / T</code></td>
+<td style="text-align: right;"><code>14.7%</code></td>
+<td style="text-align: right;"><code>17.5%</code></td>
+<td style="text-align: right;"><code>16.4%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>Ours (<code>A3</code>: per-layer <code>S_attn + S_mlp</code>)</strong></td>
+<td><code>2×[8, D]</code></td>
+<td style="text-align: right;"><strong><code>33.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>40.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>42.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>288.1% / T</code></strong></td>
+<td style="text-align: right;"><strong><code>18.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>21.3%</code></strong></td>
+<td style="text-align: right;"><strong><code>19.4%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Step-indexed additive buffers degrade past <code>N_train</code> on both tasks (<code>MeSH</code>).</strong> Once <code>p &gt; 12</code>, clamping <code>W[p]</code> and adding into <code>M</code> without erasure drops <code>MeSH</code> on Sudoku (<code>16.9% → 16.3%</code>) and Maze-Hard (<code>20.6% → 13.5%</code>, breaking <code>45.6%</code> of solved mazes).</li>
+<li><strong>Confidence-scored single-vector averaging breaks down on long mazes (<code>InfiLoop</code>).</strong> On <code>900</code>-token <code>Maze-Hard</code>, <code>InfiLoop</code> loses <code>74.3%</code> of its <code>12</code>-loop solutions by loop <code>160</code> (<code>17.9% → 5.3%</code>), whereas per-layer <code>S_attn + S_mlp</code> holds <code>19.4%</code>.</li>
+</ul>
+</section>
+<section id="deeper-training-loops-12-24-36-train-loops" class="level3">
+<h3 class="anchored" data-anchor-id="deeper-training-loops-12-24-36-train-loops">3. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops)</h3>
+<p>Training on <code>12</code> loops never exposes the model to long revision trajectories. Below we train <code>InfiLoop</code> and <code>A3</code> on <code>24</code> and <code>36</code> loops per Sudoku board and roll them out to <code>320</code> loops (<code>9.34 TFLOPs</code>):</p>
+<table class="caption-top table">
+<caption><strong>Table 4.</strong> Deeper training loops (<code>12 → 24 → 36</code>) evaluated out to <code>320</code> test loops (<code>13,440</code> layer visits).</caption>
+<colgroup>
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 9%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+<col style="width: 12%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Train Loops</th>
+<th style="text-align: right;">Distinct Puzzle Batches (<code>Steps</code>)</th>
+<th>Method</th>
+<th style="text-align: right;"><code>1×</code> (Train Loops)</th>
+<th style="text-align: right;"><code>160</code> Loops</th>
+<th style="text-align: right;"><code>320</code> Loops</th>
+<th style="text-align: right;">Test-Time Gain</th>
+<th style="text-align: right;">Broken (<code>Lost</code>) ↓</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;"><code>12</code></td>
+<td style="text-align: right;"><code>1,200</code> (<code>14.4k</code>)</td>
+<td><code>InfiLoop</code> / <strong><code>A3</code></strong></td>
+<td style="text-align: right;"><code>20.1%</code> / <strong><code>40.4%</code></strong></td>
+<td style="text-align: right;"><code>21.0%</code> / <strong><code>42.6%</code></strong></td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>+1.0%</code> / <code>+2.2%</code></td>
+<td style="text-align: right;"><code>3.4%</code> / <strong><code>0.0%</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>24</code></td>
+<td style="text-align: right;"><code>600</code> (<code>14.4k</code>, <em>same train FLOPs</em>)</td>
+<td><code>InfiLoop</code> / <strong><code>A3</code></strong></td>
+<td style="text-align: right;"><code>18.8%</code> / <code>21.6%</code></td>
+<td style="text-align: right;"><code>19.5%</code> / <code>22.5%</code></td>
+<td style="text-align: right;"><code>19.5%</code> / <code>22.5%</code></td>
+<td style="text-align: right;"><code>+0.7%</code> / <code>+0.9%</code></td>
+<td style="text-align: right;"><code>0.0%</code> / <code>0.2%</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><strong><code>24</code></strong></td>
+<td style="text-align: right;"><strong><code>1,200</code> (<code>28.8k</code>)</strong></td>
+<td><code>InfiLoop</code> / <strong><code>A3</code></strong></td>
+<td style="text-align: right;"><code>31.3%</code> / <strong><code>40.5%</code></strong></td>
+<td style="text-align: right;"><code>33.5%</code> / <strong><code>53.8%</code></strong></td>
+<td style="text-align: right;"><code>33.6%</code> / <strong><code>54.8%</code></strong></td>
+<td style="text-align: right;"><code>+2.4%</code> / <strong><code>+14.3%</code></strong></td>
+<td style="text-align: right;"><code>0.0%</code> / <strong><code>0.0%</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><strong><code>36</code></strong></td>
+<td style="text-align: right;"><strong><code>1,200</code> (<code>43.2k</code>)</strong></td>
+<td><code>InfiLoop</code> / <strong><code>A3</code></strong></td>
+<td style="text-align: right;"><code>38.1%</code> / <strong><code>50.1%</code></strong></td>
+<td style="text-align: right;"><code>42.8%</code> / <strong><code>53.9%</code></strong></td>
+<td style="text-align: right;"><code>43.3%</code> / <strong><code>54.6%</code></strong></td>
+<td style="text-align: right;"><code>+5.2%</code> / <code>+4.5%</code></td>
+<td style="text-align: right;"><code>0.0%</code> / <strong><code>0.0%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Deeper training trajectories pay off at test time, provided puzzle diversity is preserved.</strong> At <code>1,200</code> puzzle batches, <code>24</code>-loop <code>A3</code> gains <code>+14.3</code> points from <code>24</code> to <code>320</code> test loops (<code>40.5% → 54.8%</code>, <code>0.0%</code> broken), beating <code>36</code>-loop <code>InfiLoop</code> (<code>43.3%</code>) trained <code>1.5×</code> longer. Cutting batches to <code>600</code> hurts both models (<code>22.5%</code>), showing loop depth should not come at the cost of unique puzzles seen.</li>
+</ul>
+</section>
+<section id="stopping-rule-on-s-flop-savings-and-accuracy-tflop" class="level3">
+<h3 class="anchored" data-anchor-id="stopping-rule-on-s-flop-savings-and-accuracy-tflop">4. Stopping Rule on <code>S</code>: FLOP Savings and Accuracy / TFLOP</h3>
+<p>Running every puzzle to <code>160</code> or <code>320</code> loops wastes compute on puzzles that already converged (and risks late-loop drift on <code>Maze-Hard</code>). Halting each board once its relative pass-level state change <code>||S_after - S_before||_F / ||S_after||_F</code> stays below a threshold <code>τ</code> for <code>2</code> consecutive loops requires <strong>zero extra parameters</strong>, <strong>zero <code>LM_head</code> calls</strong>, and <strong>zero task rules</strong> (see <a href="#appendix-early-stopping">Appendix B</a> for why <code>S_after - S_before</code> cancels the <code>alpha</code> decay leak where raw <code>err</code> fails):</p>
+<table class="caption-top table">
+<caption><strong>Table 5.</strong> Zero-shot early stopping on <code>S</code> across all three <code>A3</code> checkpoints. <em>(Note: on <code>54.8%</code> Sudoku, the <code>45.2%</code> unsolved boards never converge and run all <code>320</code> loops, setting a <code>0.452 × 320 = 145</code>-loop floor; boards that do solve exit in <code>~35</code> loops instead of <code>320</code>.)</em></caption>
+<colgroup>
+<col style="width: 13%">
+<col style="width: 13%">
+<col style="width: 18%">
+<col style="width: 18%">
+<col style="width: 18%">
+<col style="width: 18%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Checkpoint (<code>Ours A3</code>)</th>
+<th>Stopping Rule</th>
+<th style="text-align: right;">Mean Loops</th>
+<th style="text-align: right;">Test FLOPs (<code>Saved</code>)</th>
+<th style="text-align: right;">Solve Rate (<code>Δ Acc</code>)</th>
+<th style="text-align: right;">Acc / TFLOP (<code>Gain</code>) ↑</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Sudoku</strong> <em>(<code>12</code> train loops)</em></td>
+<td>No early stop</td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>4.67 T</code> (<code>0.0%</code>)</td>
+<td style="text-align: right;"><code>42.7%</code></td>
+<td style="text-align: right;"><code>9.1% / T</code> (<code>1.0×</code>)</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><code>Stop on S_after - S_before</code></strong></td>
+<td style="text-align: right;"><strong><code>69.5</code></strong></td>
+<td style="text-align: right;"><strong><code>2.03 T</code> (<code>56.6%</code> saved)</strong></td>
+<td style="text-align: right;"><strong><code>42.7%</code> (<code>0.0%</code>)</strong></td>
+<td style="text-align: right;"><strong><code>21.0% / T</code> (<code>2.3×</code>)</strong></td>
+</tr>
+<tr class="odd">
+<td><strong>Sudoku</strong> <em>(<code>24</code> train loops)</em></td>
+<td>No early stop</td>
+<td style="text-align: right;"><code>320.0</code></td>
+<td style="text-align: right;"><code>9.34 T</code> (<code>0.0%</code>)</td>
+<td style="text-align: right;"><code>54.8%</code></td>
+<td style="text-align: right;"><code>5.9% / T</code> (<code>1.0×</code>)</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><code>Stop on S_after - S_before</code></strong></td>
+<td style="text-align: right;"><strong><code>150.9</code></strong></td>
+<td style="text-align: right;"><strong><code>4.40 T</code> (<code>52.8%</code> saved)</strong></td>
+<td style="text-align: right;"><strong><code>54.7%</code> (<code>-0.1%</code>)</strong></td>
+<td style="text-align: right;"><strong><code>12.4% / T</code> (<code>2.1×</code>)</strong></td>
+</tr>
+<tr class="odd">
+<td><strong>Maze-Hard <code>30×30</code></strong> <em>(<code>12</code> train loops)</em></td>
+<td>No early stop</td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>38.88 T</code> (<code>0.0%</code>)</td>
+<td style="text-align: right;"><code>19.2%</code></td>
+<td style="text-align: right;"><code>0.49% / T</code> (<code>1.0×</code>)</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><code>Stop on S_after - S_before</code></strong></td>
+<td style="text-align: right;"><strong><code>21.2</code></strong></td>
+<td style="text-align: right;"><strong><code>5.15 T</code> (<code>86.8%</code> saved)</strong></td>
+<td style="text-align: right;"><strong><code>21.9%</code> (<code>+2.7%</code>)</strong></td>
+<td style="text-align: right;"><strong><code>4.25% / T</code> (<code>8.6×</code>)</strong></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="next-directions" class="level2">
+<h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
+<ol type="1">
+<li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[14]</a></span>).</strong> Board-level stopping still runs all <code>81</code> or <code>900</code> tokens until the hardest token on the board settles. Using per-token <code>||S_after - S_before||</code> to skip MLP (<code>54%–66%</code> of FLOPs) and state updates on settled tokens while keeping their latest <code>K, V</code> live in Attention can cut FLOPs inside partially solved boards during both training and inference.</li>
+<li><strong>KV Replay and scaling beyond <code>6.8M</code> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[15]</a></span>.</strong> In causal decoding, <code>S_attn</code> and <code>S_mlp</code> (<code>[B, 1, dk, D]</code>) live only on the single active token being decoded and add <code>0</code> bytes to the past-token KV cache, pairing naturally with strided KV Replay (<code>r % s_c == 0</code> writers) when scaling to larger depth-recurrent language models.</li>
+<li><strong>Puzzle diversity vs.&nbsp;state capacity.</strong> When we trained the <code>6.8M</code> Sudoku core for <code>5×</code> more steps (<code>78k</code> steps) on <code>InfiLoop</code>’s default <code>1,000</code> base puzzles, <code>A3</code> led up to <code>39k</code> steps (<code>81.1%</code> vs.&nbsp;<code>77.2%</code>), peaked at <code>83.7%</code> (<code>52k</code>), and then memorized the <code>1,000</code> underlying puzzle graphs (<code>95.1%</code> train vs.&nbsp;<code>80.0%</code> test, <code>0.0%</code> broken at <code>320</code> loops). Scaling base puzzle diversity alongside state capacity (<code>dk</code> sweep) is the next data-side check.</li>
+</ol>
+</section>
+<section id="appendix-loop-blend" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></h2>
+<p>Standard <strong>token-axis</strong> Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> and our <strong>loop-axis</strong> cell use the same state update <code>S = alpha * S + beta * outer(k, v - (alpha * k) @ S)</code>, yet only the loop-axis cell blends <code>(1 - g) * v + g * o</code> at the end. Comparing where <code>v</code>, <code>k</code>, and <code>q</code> come from shows why:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Token-axis Gated DeltaNet (REPLACES Softmax Attention across tokens t)</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>q, k, v <span class="op">=</span> l2_norm(x <span class="op">@</span> W_q.T), l2_norm(x <span class="op">@</span> W_k.T), x <span class="op">@</span> W_v.T   <span class="co"># project input x</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> (alpha <span class="op">*</span> k) <span class="op">@</span> S)          <span class="co"># S: [B, dk, D] across tokens</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> q <span class="op">@</span> S                                                     <span class="co"># sole cross-token output</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rms_norm(x <span class="op">+</span> o <span class="op">@</span> W_o.T)                                   <span class="co"># x is already kept by "x + ..."</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Loop-axis Gated Delta (WRAPS Softmax Attention or MLP across passes p)</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>v  <span class="op">=</span> sublayer(x)                                              <span class="co"># [B, T, D] NEW Attention or MLP work!</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>vn <span class="op">=</span> rms_norm(v)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(vn <span class="op">@</span> W_k.T), l2_norm(vn <span class="op">@</span> W_q.T)               <span class="co"># [B, T, dk] write &amp; read addresses from v</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> (alpha <span class="op">*</span> k) <span class="op">@</span> S)          <span class="co"># S: [B, T, dk, D] across passes</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> q <span class="op">@</span> S                                                     <span class="co"># past-pass memory readout</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>u <span class="op">=</span> (<span class="dv">1</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o                                       <span class="co"># keep current-pass v AND past-pass o</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>x <span class="op">=</span> rms_norm(x <span class="op">+</span> u)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In token-axis Gated DeltaNet, <code>v = x @ W_v.T</code> is just a projection of <code>x</code> (already preserved on the residual stream), and <code>o = q @ S</code> is the <em>only</em> cross-token work. In our loop-axis wrapper, <code>sublayer(x)</code> runs first to compute <strong>fresh cross-token Attention or MLP work <code>v</code></strong> that is not in <code>x</code> yet, and two learned <code>[dk, D]</code> matrices project <code>v</code> into a <strong>write address <code>k</code></strong> (<em>which row of <code>S</code> stores this deduction</em>) and a <strong>read address <code>q</code></strong> (<em>which row of <code>S</code> holds complementary earlier work</em>).</p>
+<p>Because <code>W_k</code> and <code>W_q</code> are separate learned matrices (<code>q != k</code>), <code>k</code> can write pass <code>p</code>’s deduction into one row of <code>S</code> while <code>q</code> reads an earlier pass’s deduction from another row, leaving <code>v</code> absent from <code>o</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Toy trace for 1 token (D = 3, dk = 2 rows in S, alpha = 1, beta = 0.5, g = 0.5)</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>W_k <span class="op">=</span> [[<span class="fl">1.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>],   <span class="co"># dim 0 active -&gt; write Row 0;  dim 1 active -&gt; write Row 1</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">0.</span>, <span class="fl">1.</span>, <span class="fl">0.</span>]]</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>W_q <span class="op">=</span> [[<span class="fl">0.</span>, <span class="fl">1.</span>, <span class="fl">0.</span>],   <span class="co"># dim 1 active -&gt; read Row 0;   dim 0 active -&gt; read Row 1</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">1.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>S   <span class="op">=</span> [[<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>],   <span class="co"># Row 0 (empty before Pass 0)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>       [<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]   <span class="co"># Row 1 (empty before Pass 0)</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Pass 0: sublayer(x) finds clue in dim 0 -&gt; v = [10., 0., 0.]</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(v <span class="op">@</span> W_k.T), l2_norm(v <span class="op">@</span> W_q.T)  <span class="co"># k = [1., 0.] (Row 0), q = [0., 1.] (Row 1)</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]]            <span class="co"># writes 0.5 * v into Row 0</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 1 -&gt; [0., 0., 0.] (v is missing!)</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [5., 0., 0.] (Pass 0's v survives into x)</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Pass 1: sublayer(x) finds clue in dim 1 -&gt; v = [0., 20., 0.]</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>k, q <span class="op">=</span> l2_norm(v <span class="op">@</span> W_k.T), l2_norm(v <span class="op">@</span> W_q.T)  <span class="co"># k = [0., 1.] (Row 1), q = [1., 0.] (Row 0)</span></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">10.</span>, <span class="fl">0.</span>]]           <span class="co"># writes 0.5 * v into Row 1</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 0 -&gt; [5., 0., 0.] (Pass 0 only!)</span></span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Returning <code>u = o</code> alone would discard current-pass sublayer work whenever <code>q</code> reads a different slot than <code>k</code> just wrote (or shrink it by <code>beta</code> on Pass 0 when <code>S = 0</code>). Mixing <code>(1 - g) * v + g * o</code> preserves both current-pass computation and past-pass memory.</p>
+</section>
+<section id="appendix-early-stopping" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Why Early Stopping Uses <code>S_after - S_before</code> Instead of Raw <code>err</code></h2>
+<p>At first glance, halting when the delta prediction gap <code>err = v - (alpha * k) @ S</code> approaches <code>0</code> looks natural <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[7]</a></span>. In practice, <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak.</p>
+<p>Compare <code>err</code> (measured <em>mid-pass</em>, after the drain and before the refill) against <code>S_after - S_before</code> (measured <em>end-of-pass</em>, after the refill puts back what leaked):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1-token converged trace (v = 10.0 forever, k = 1.0, alpha = 0.8, beta = 0.5)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># By Loop 20, S has already converged to 8.33:</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>S_before  <span class="op">=</span> <span class="fl">8.33</span>                        <span class="co"># 1. Start of pass: bucket sits at 8.33</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>S_decayed <span class="op">=</span> <span class="fl">0.8</span> <span class="op">*</span> S_before   <span class="co"># = 6.67   # 2. Mid-pass: alpha drains leak = 1.67 out</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>err       <span class="op">=</span> <span class="fl">10.0</span> <span class="op">-</span> S_decayed <span class="co"># = 3.33   #    -&gt; raw err stays stuck at 3.33 &gt; 0!</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>S_after   <span class="op">=</span> S_decayed <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> err       <span class="co"># 3. End of pass: inflow = +1.67 refills -&gt; 8.33</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Since S_after = S_before - leak + inflow, subtracting S_before cancels the leak:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>net_change <span class="op">=</span> S_after <span class="op">-</span> S_before         <span class="co"># == inflow - leak == 1.67 - 1.67 == 0.00!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In our <code>2</code>-layer core (<code>A3</code>), Layer 0 and Layer 1 also write into overlapping slots of the shared <code>S</code> matrix (<code>mean |cos(k_L0, k_L1)| ≈ 0.40</code>), nudging <code>S</code> in opposite directions inside a pass (<code>+d</code> then <code>-d</code>). Measuring <code>||S_after - S_before||_F / ||S_after||_F</code> across the full <code>2</code>-layer pass cancels both the <code>alpha</code> leak and the within-pass push-pull (<code>54.7%</code> vs.&nbsp;<code>36.4%</code> for raw <code>err</code> at <code>~155</code> mean loops on <code>24</code>-loop Sudoku, with zero extra memory allocations because <code>S_before</code> is already the input tuple to <code>Block.forward</code>).</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">N. Saunshi, S. Nishikawa, S. Singh, S. J. Reddi, and S. Kumar, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
+</div>
+<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+</div>
+<div id="ref-li2026infiloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">P. Li, D. Muhtar, Y. He, J. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
+</div>
+<div id="ref-yu2026mesh" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
+</div>
+<div id="ref-liu2026blog" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
+</div>
+<div id="ref-le2026survey" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
+</div>
+<div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
+</div>
+<div id="ref-sun2025cod" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
+</div>
+<div id="ref-karpathy2025cognitivecore" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">A. Karpathy, <span>“Andrej <span>Karpathy</span> on the cognitive core (<span>Dwarkesh</span> podcast).”</span> Dwarkesh Podcast, Oct. 2025. Available: <a href="https://www.dwarkesh.com/p/andrej-karpathy">https://www.dwarkesh.com/p/andrej-karpathy</a></div>
+</div>
+<div id="ref-sudokuextreme2025" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Sudoku-extreme dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">https://huggingface.co/datasets/sapientinc/sudoku-extreme</a></div>
+</div>
+<div id="ref-mazehard2025" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Maze-30x30-hard-1k dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k</a></div>
+</div>
+<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
+</div>
+<div id="ref-bae2025mor" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
+</div>
+<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">L. Licakova, N. Schmidinger, L. Hauzenberger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> <em>arXiv preprint arXiv:2611.19446</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
