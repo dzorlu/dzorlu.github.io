@@ -2800,8 +2800,10 @@ body.quarto-dark .lfw-ds-widget {
 <section id="next-directions" class="level2">
 <h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
 <ol type="1">
-<li><strong>Scaling up the model.</strong> <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> recently showed that clean stream separation lets a <code>1.3B</code> looped Transformer outperform a <code>2B</code> dense baseline on math and coding tasks. Scaling our shared <code>(S_attn, S_mlp)</code> core to larger Prelude–Core–Coda language models paired with <strong>Parallel KV</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> or <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[19]</a></span> keeps <code>S_attn</code> and <code>S_mlp</code> only on the active token being decoded, adding zero bytes to the past-token KV cache.</li>
-<li><strong>Token-level early exit (<code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[20]</a></span>).</strong> Puzzle-level stopping still runs all <code>81</code> or <code>900</code> tokens until the hardest token settles. Skipping MLP and state writes on tokens whose <code>ΔS</code> has already settled—while keeping their latest <code>K, V</code> live in Attention—can cut FLOPs inside partially solved inputs.</li>
+<li><strong>Scaling-law ladder and larger causal LMs.</strong> Fit a small causal language-modeling scaling ladder on fresh tokens to measure the pretraining FLOP multiplier and extrapolate toward <code>1B+</code> Prelude–Core–Coda models paired with <strong>Parallel KV</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> or <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[19]</a></span>.</li>
+<li><strong>Multi-stream residual mixing (<code>Hyper-Connections</code> / <code>mHC</code>).</strong> Ablate two-stream residual mixing <span class="citation" data-cites="zhu2025hc deepseek2025mhc feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[20]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[21]</a></span> alongside <code>(S_attn, S_mlp)</code> so clean token embeddings stay on a dedicated lane while carried loop and cross-token state updates on another.</li>
+<li><strong>Ablating the <code>(1.0 - g) * v + g * o</code> blend.</strong> Remove <code>(1.0 - g) * v + g * o</code> at the end of <code>delta_step</code> (returning <code>o = q @ S</code> alone) to measure directly how much keeping current-pass work <code>v</code> contributes beyond our trace in <a href="#appendix-loop-blend">Appendix A</a>.</li>
+<li><strong>Token-level early exit (<code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[22]</a></span>).</strong> Skip MLP and state writes on tokens whose <code>ΔS</code> has already settled—while keeping their latest <code>K, V</code> live in Attention—to cut FLOPs inside partially solved inputs.</li>
 </ol>
 </section>
 <section id="appendix-loop-blend" class="level2">
@@ -3138,8 +3140,14 @@ body.quarto-dark .lfw-ds-widget {
 <div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[19] </div><div class="csl-right-inline">L. Licakova, N. Schmidinger, L. Hauzenberger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> <em>arXiv preprint arXiv:2611.19446</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
 </div>
+<div id="ref-zhu2025hc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
+</div>
+<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+</div>
 <div id="ref-bae2025mor" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
 </div>
 </div>
 
