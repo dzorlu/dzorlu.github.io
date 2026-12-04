@@ -417,10 +417,13 @@ div.csl-indent {
 
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>Looped Transformers enable more compute per parameter by repeatedly applying the same layers onto hidden representations. Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a></span> show that <code>N</code> loop iterations can simulate <code>N</code> chain-of-thought steps in latent space, and recent models such as <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> match or beat much larger unlooped Transformers on reasoning tasks at a fraction of the weight footprint. Beyond weight sharing, these architectures make different design choices in how information flows from one iteration to the next: <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span> overwrites a single hidden vector each pass; <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span> passes the previous iteration’s block outputs through gated controllers; <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span> adds step-routed vectors into a multi-slot buffer; and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> keeps a confidence-weighted running average. As iteration counts grow large, the central challenge is avoiding <strong>signal washout</strong> (forgetting useful intermediate work) and <strong>latent overthinking</strong> (corrupting tokens that were already solved on earlier passes) <span class="citation" data-cites="liu2026blog le2026survey"><a href="#ref-liu2026blog" role="doc-biblioref">[6]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[7]</a></span>.</p>
-<p>This cross-iteration axis is orthogonal to <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[8]</a></span>, which normalize and mix outputs from earlier layers <em>within a single forward pass</em> to fix the <strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[9]</a></span>, where deep Pre-LN layers get drowned out by growing residual norms.</p>
-<p>Both ideas point toward what Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[10]</a></span>: stripping away the billions of parameters spent memorizing static encyclopedic facts leaves a small, dense engine dedicated purely to reasoning, spending extra test-time FLOPs by looping longer when a problem is hard. Getting high <strong>accuracy per FLOP</strong> out of that core comes down to two things: <strong>how state flows across loops</strong> (so intermediate deductions accumulate without colliding) and <strong>when to stop looping</strong> (so settled inputs exit early instead of burning max loops).</p>
-<p>In this post, following <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span>, we hold a <code>2</code>-layer cognitive core (<code>6.8M</code> parameters) fixed on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (<code>9×9</code>, <code>81</code> tokens) <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> and <strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> (<code>30×30</code>, <code>900</code> tokens) <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> and hillclimb <strong>accuracy / FLOP</strong> along both axes:</p>
+<p>What Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away the billions of parameters spent memorizing static encyclopedic facts, leaving a small, dense engine dedicated purely to reasoning and spending extra test-time FLOPs by looping longer when a problem is hard. <strong>Looped Transformers</strong> are a natural fit for that core: Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> show that <code>N</code> loop iterations over shared layers can simulate <code>N</code> chain-of-thought steps in latent space, and recent models such as <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> match or beat much larger unlooped Transformers on reasoning tasks at a fraction of the weight footprint.</p>
+<p>Getting high <strong>accuracy per FLOP</strong> out of a small looped core comes down to two questions:</p>
+<ol type="1">
+<li><strong>How state flows from one loop to the next.</strong> Existing designs make very different choices: <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> overwrites a single hidden vector each pass; <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span> passes the previous iteration’s block outputs through gated controllers; <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span> adds step-routed vectors into a multi-slot buffer; and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> keeps a confidence-weighted running average. <em>(This cross-iteration axis is orthogonal to <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[7]</a></span>, which mix earlier layers within a single forward pass to fix the <strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[8]</a></span>.)</em> As iteration counts grow large, weak state flow leads to <strong>signal washout</strong> (forgetting useful intermediate work) and <strong>latent overthinking</strong> (corrupting tokens that were already solved on earlier passes) <span class="citation" data-cites="liu2026blog le2026survey"><a href="#ref-liu2026blog" role="doc-biblioref">[9]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>.</li>
+<li><strong>When to stop looping.</strong> Easy inputs settle in a few passes while hard inputs need dozens; running every input to a fixed maximum depth wastes FLOPs on solved problems and risks late-loop drift <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>.</li>
+</ol>
+<p>In this post, following <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span>, we hold a <code>2</code>-layer cognitive core (<code>6.8M</code> parameters) fixed on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (<code>9×9</code>, <code>81</code> tokens) <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> and <strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> (<code>30×30</code>, <code>900</code> tokens) <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> and hillclimb <strong>accuracy / FLOP</strong> along both axes:</p>
 <ul>
 <li><strong>Introducing a gated-delta memory layer on Attention and MLP layers <em>and</em> updating this memory separately</strong> inside every layer (<code>+1.5%–1.9%</code> FLOPs/loop) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> doubles exact solve rate on Sudoku-Extreme (<code>21.0% → 42.6%</code>) and raises <code>160</code>-loop Maze-Hard solve rate from <code>5.3%</code> to <code>19.4%</code>. Putting both into one shared matrix collapses to <code>5.3%</code> on Sudoku and <code>0.0%</code> on Maze-Hard.</li>
 <li><strong>Zero latent overthinking.</strong> When looped <code>13×–27×</code> past training depth (<code>160–320</code> loops), <code>0.0%</code> of already-solved Sudoku boards break, and training on <code>2×</code> deeper loops (<code>24</code> loops) climbs <code>+14.3</code> points at test time to <code>54.8%</code>.</li>
@@ -452,7 +455,7 @@ div.csl-indent {
 <tbody>
 <tr class="odd">
 <td><strong>Sudoku-Extreme</strong> <em>(<code>12</code> train loops)</em></td>
-<td><code>InfiLoop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span></td>
+<td><code>InfiLoop</code> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span></td>
 <td style="text-align: right;"><code>160.0</code></td>
 <td style="text-align: right;"><code>4.59 T</code></td>
 <td style="text-align: right;"><code>21.0%</code></td>
@@ -554,25 +557,25 @@ div.csl-indent {
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span></td>
+<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span></td>
 <td><code>h: [D]</code></td>
 <td><code>h = v</code> <em>(overwrites)</em></td>
 <td><code>h</code></td>
 </tr>
 <tr class="even">
-<td><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[3]</a></span></td>
+<td><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span></td>
 <td><code>bank: [2, D]</code></td>
 <td><code>bank = [v_B2, v_B3]</code> <em>(overwrites)</em></td>
 <td><code>(1 - f) * dest + g * msg(bank)</code></td>
 </tr>
 <tr class="odd">
-<td><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span></td>
+<td><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span></td>
 <td><code>num: [D], den: [1]</code></td>
 <td><code>num = b*num + w(v)*v</code>, <code>den = b*den + w(v)</code></td>
 <td><code>h = num / den</code></td>
 </tr>
 <tr class="even">
-<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span></td>
+<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span></td>
 <td><code>M: [K, D]</code></td>
 <td><code>M = M + softmax(v @ W_w[p]) * v</code></td>
 <td><code>softmax(x @ W_r[p]) @ M</code></td>
@@ -2532,7 +2535,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>4.2%</code></td>
 </tr>
 <tr class="even">
-<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[5]</a></span> <em>(step-indexed sum)</em></td>
+<td><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span> <em>(step-indexed sum)</em></td>
 <td><code>[K, D]</code></td>
 <td style="text-align: right;"><code>8.8%</code></td>
 <td style="text-align: right;"><code>16.9%</code></td>
@@ -2554,7 +2557,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>19.1%</code></td>
 </tr>
 <tr class="even">
-<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[2]</a></span></td>
+<td><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span></td>
 <td><code>[D]</code></td>
 <td style="text-align: right;"><code>6.1%</code></td>
 <td style="text-align: right;"><code>18.5%</code></td>
@@ -2565,7 +2568,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>18.5%</code></td>
 </tr>
 <tr class="odd">
-<td><strong>InfiLoop (<code>B0</code>)</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[4]</a></span> <em>(scored avg)</em></td>
+<td><strong>InfiLoop (<code>B0</code>)</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> <em>(scored avg)</em></td>
 <td><code>[D]+1</code></td>
 <td style="text-align: right;"><code>10.7%</code></td>
 <td style="text-align: right;"><code>20.1%</code></td>
@@ -2804,7 +2807,7 @@ body.quarto-dark .lfw-res-widget {
 </section>
 <section id="appendix-early-stopping" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Why Early Stopping Uses <code>S_after - S_before</code> Instead of Raw <code>err</code></h2>
-<p>At first glance, halting when the delta prediction gap <code>err = v - (alpha * k) @ S</code> approaches <code>0</code> looks natural <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[7]</a></span>. In practice, <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak.</p>
+<p>At first glance, halting when the delta prediction gap <code>err = v - (alpha * k) @ S</code> approaches <code>0</code> looks natural <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>. In practice, <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak.</p>
 <p>Compare <code>err</code> (measured <em>mid-pass</em>, after the drain and before the refill) against <code>S_after - S_before</code> (measured <em>end-of-pass</em>, after the refill puts back what leaked):</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1-token converged trace (v = 10.0 forever, k = 1.0, alpha = 0.8, beta = 0.5)</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># By Loop 20, S has already converged to 8.33:</span></span>
@@ -2820,35 +2823,35 @@ body.quarto-dark .lfw-res-widget {
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
 <div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-karpathy2025cognitivecore" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">A. Karpathy, <span>“Andrej <span>Karpathy</span> on the cognitive core (<span>Dwarkesh</span> podcast).”</span> Dwarkesh Podcast, Oct. 2025. Available: <a href="https://www.dwarkesh.com/p/andrej-karpathy">https://www.dwarkesh.com/p/andrej-karpathy</a></div>
+</div>
 <div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[1] </div><div class="csl-right-inline">N. Saunshi, S. Nishikawa, S. Singh, S. J. Reddi, and S. Kumar, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">N. Saunshi, S. Nishikawa, S. Singh, S. J. Reddi, and S. Kumar, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
 </div>
 <div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[2] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
 </div>
 <div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[3] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
 </div>
 <div id="ref-li2026infiloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[4] </div><div class="csl-right-inline">P. Li, D. Muhtar, Y. He, J. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">P. Li, D. Muhtar, Y. He, J. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
 </div>
 <div id="ref-yu2026mesh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[5] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
-</div>
-<div id="ref-liu2026blog" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
-</div>
-<div id="ref-le2026survey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
 </div>
 <div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
 </div>
 <div id="ref-sun2025cod" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
 </div>
-<div id="ref-karpathy2025cognitivecore" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">A. Karpathy, <span>“Andrej <span>Karpathy</span> on the cognitive core (<span>Dwarkesh</span> podcast).”</span> Dwarkesh Podcast, Oct. 2025. Available: <a href="https://www.dwarkesh.com/p/andrej-karpathy">https://www.dwarkesh.com/p/andrej-karpathy</a></div>
+<div id="ref-liu2026blog" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
+</div>
+<div id="ref-le2026survey" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
 </div>
 <div id="ref-sudokuextreme2025" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[11] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Sudoku-extreme dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">https://huggingface.co/datasets/sapientinc/sudoku-extreme</a></div>
