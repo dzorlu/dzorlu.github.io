@@ -360,7 +360,11 @@ div.csl-indent {
   <li><a href="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" id="toc-deeper-training-loops-12-24-36-train-loops-tested-to-320-loops" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-train-loops-tested-to-320-loops">3. Deeper Training Loops (<code>12 → 24 → 36</code> Train Loops, Tested to <code>320</code> Loops)</a></li>
   </ul></li>
   <li><a href="#next-ablations" id="toc-next-ablations" class="nav-link" data-scroll-target="#next-ablations">Next Ablations</a></li>
-  <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
+  <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
+  <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Early Stopping via Leak-Cancelled State Change (<code>S_after - S_before</code>)</a>
+  <ul class="collapse">
+  <li><a href="#why-raw-err-v---s_decayed-fails-when-alpha-1" id="toc-why-raw-err-v---s_decayed-fails-when-alpha-1" class="nav-link" data-scroll-target="#why-raw-err-v---s_decayed-fails-when-alpha-1">Why Raw <code>err = v - S_decayed</code> Fails When <code>alpha &lt; 1</code></a></li>
+  </ul></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
 </nav>
@@ -1172,8 +1176,8 @@ body.quarto-dark .lfw-widget {
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Two details explain how <code>delta_step</code> works on the loop axis:</p>
 <ul>
-<li><strong>Why <code>err = v - k @ S</code> prevents overthinking:</strong> Once a square settles on a digit, the new sublayer output <code>v</code> matches what <code>S</code> already predicts (<code>k @ S</code>), so <code>err</code> shrinks to zero and further passes leave <code>S</code> untouched.</li>
-<li><strong>Why <code>(1 - g) * v + g * o</code> appears here (unlike token-axis Gated DeltaNet):</strong> On the loop axis, <code>v</code> is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> retrieves earlier passes from <code>S</code>, so <code>g</code> keeps both (worked numerical trace in the <a href="#appendix-loop-blend">Appendix</a>).</li>
+<li><strong>Why <code>err = v - (alpha * k) @ S</code> prevents overthinking:</strong> Once a square settles on a digit, the delta write <code>beta * outer(k, err)</code> balances the <code>alpha</code> decay so the net state change <code>S_after - S_before</code> shrinks to zero and further passes leave <code>S</code> unchanged (giving a zero-parameter early-stopping signal that cuts test loops <code>2×–7.5×</code>; see <a href="#appendix-early-stopping">Appendix B</a>).</li>
+<li><strong>Why <code>(1 - g) * v + g * o</code> appears here (unlike token-axis Gated DeltaNet):</strong> On the loop axis, <code>v</code> is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> retrieves earlier passes from <code>S</code>, so <code>g</code> keeps both (worked numerical trace in <a href="#appendix-loop-blend">Appendix A</a>).</li>
 </ul>
 </section>
 </section>
@@ -2252,13 +2256,13 @@ body.quarto-dark .lfw-res-widget {
 <section id="next-ablations" class="level2">
 <h2 class="anchored" data-anchor-id="next-ablations">Next Ablations</h2>
 <ol type="1">
-<li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[13]</a></span>).</strong> <code>MoR</code> stops looping easy tokens early so only ambiguous tokens keep computing. On a board, dropping solved squares from Attention blinds remaining blank squares, while freezing them at Pass-0 features hides digits deduced on later passes. Testing <code>MoR</code> while keeping solved squares’ latest <code>K, V</code> live in Attention (skipping only their MLP and state writes) is the cleanest next step.</li>
+<li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[13]</a></span>).</strong> In <a href="#appendix-early-stopping">Appendix B</a>, board-level halting on <code>||S_after - S_before||</code> already cuts test FLOPs <code>2.1×–7.5×</code> with zero extra parameters, but still loops all tokens on a board until its hardest square settles. Extending per-token <code>||S_after - S_before||</code> to <code>MoR</code> — skipping MLP and state writes on settled squares while keeping their latest <code>K, V</code> live in Attention — can save FLOPs inside partially solved boards during both training and inference.</li>
 <li><strong>Full paper training budget (<code>6,510</code> batches).</strong> Scaling <code>A3</code> from <code>1,200</code> puzzle batches to <code>InfiLoop</code>’s full <code>78k</code>-step schedule tests how close per-layer state <code>S</code> gets to <code>100%</code> solve rate at far fewer test loops.</li>
 <li><strong>State rank <code>dk</code> sweep.</strong> Sweeping <code>dk = 1, 2, 4, 8, 16, 32</code> maps how compact <code>S</code> can get before multi-step deduction degrades.</li>
 </ol>
 </section>
 <section id="appendix-loop-blend" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-loop-blend">Appendix: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></h2>
+<h2 class="anchored" data-anchor-id="appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></h2>
 <p>Standard <strong>token-axis</strong> Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[12]</a></span> and our <strong>loop-axis</strong> cell use the same state update <code>S = alpha * S + beta * outer(k, v - k @ S)</code>, yet only the loop-axis cell blends <code>(1 - g) * v + g * o</code> at the end. Comparing where <code>v</code>, <code>k</code>, and <code>q</code> come from shows why:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Token-axis Gated DeltaNet (REPLACES Softmax Attention across tokens t)</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>q, k, v <span class="op">=</span> l2_norm(x <span class="op">@</span> W_q.T), l2_norm(x <span class="op">@</span> W_k.T), x <span class="op">@</span> W_v.T   <span class="co"># project input x</span></span>
@@ -2296,6 +2300,102 @@ body.quarto-dark .lfw-res-widget {
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 0 -&gt; [5., 0., 0.] (Pass 0 only!)</span></span>
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Returning <code>u = o</code> alone would discard current-pass sublayer work whenever <code>q</code> reads a different slot than <code>k</code> just wrote (or shrink it by <code>beta</code> on Pass 0 when <code>S = 0</code>). Mixing <code>(1 - g) * v + g * o</code> preserves both current-pass computation and past-pass memory.</p>
+</section>
+<section id="appendix-early-stopping" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Early Stopping via Leak-Cancelled State Change (<code>S_after - S_before</code>)</h2>
+<p>Rather than running every puzzle to a fixed maximum depth (<code>160</code> or <code>320</code> loops), we want a <strong>zero-parameter, domain-agnostic stopping rule</strong> <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[7]</a></span> directly from <code>S</code> — without learned halting heads or task-specific rule checkers.</p>
+<section id="why-raw-err-v---s_decayed-fails-when-alpha-1" class="level3">
+<h3 class="anchored" data-anchor-id="why-raw-err-v---s_decayed-fails-when-alpha-1">Why Raw <code>err = v - S_decayed</code> Fails When <code>alpha &lt; 1</code></h3>
+<p>At first glance, halting when the delta prediction gap <code>err = v - (alpha * k) @ S</code> approaches <code>0</code> looks natural. In practice, <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has completely settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak!</p>
+<p>Compare <code>err</code> (measured <em>mid-pass</em>, after the drain and before the refill) against <code>S_after - S_before</code> (measured <em>end-of-pass</em>, after the refill puts back what leaked):</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1-token converged trace (v = 10.0 forever, k = 1.0, alpha = 0.8, beta = 0.5)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># By Loop 20, S has already converged to 8.33:</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>S_before  <span class="op">=</span> <span class="fl">8.33</span>                        <span class="co"># 1. Start of pass: bucket sits at 8.33</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>S_decayed <span class="op">=</span> <span class="fl">0.8</span> <span class="op">*</span> S_before   <span class="co"># = 6.67   # 2. Mid-pass: alpha drains leak = 1.67 out</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>err       <span class="op">=</span> <span class="fl">10.0</span> <span class="op">-</span> S_decayed <span class="co"># = 3.33   #    -&gt; raw err stays stuck at 3.33 &gt; 0!</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>S_after   <span class="op">=</span> S_decayed <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> err       <span class="co"># 3. End of pass: inflow = +1.67 refills -&gt; 8.33</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Since S_after = S_before - leak + inflow, subtracting S_before cancels the leak:</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>net_change <span class="op">=</span> S_after <span class="op">-</span> S_before         <span class="co"># == inflow - leak == 1.67 - 1.67 == 0.00!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>In our <code>2</code>-layer core (<code>A3</code>), Layer 0 and Layer 1 also write into overlapping slots of the shared <code>S</code> matrix (<code>mean |cos(k_L0, k_L1)| ≈ 0.40</code>), nudging <code>S</code> in opposite directions inside a pass (<code>+d</code> then <code>-d</code>). Measuring the relative Frobenius change <code>||S_after - S_before||_F / ||S_after||_F</code> across the <strong>full <code>2</code>-layer pass</strong> — and halting a board once its maximum cell change stays below <code>τ</code> for <code>2</code> consecutive loops — cancels <strong>both</strong> the <code>alpha</code> leak and the within-pass push-pull with zero extra state allocations (<code>S_before</code> is already the input tuple to <code>Block.forward</code>):</p>
+<table class="caption-top table">
+<caption><strong>Table 5.</strong> Zero-shot early stopping on trained <code>A3</code> checkpoints (<code>2,048</code> unseen Sudoku boards, <code>1,000</code> unseen <code>30×30</code> mazes). Cancelling the <code>alpha</code> leak via <code>S_after - S_before</code> cuts test loops more than <code>2×</code> on Sudoku without losing solve rate, and cuts test loops <code>7.5×</code> on <code>Maze-Hard</code> while <strong>lifting solve rate <code>+2.7</code> points</strong> (<code>19.2% → 21.9%</code>) by exiting settled mazes before late-loop drift.</caption>
+<thead>
+<tr class="header">
+<th>Checkpoint (<code>Ours A3</code>)</th>
+<th>Stopping Rule</th>
+<th style="text-align: right;">Mean Loops</th>
+<th style="text-align: right;">Test FLOPs Saved ↑</th>
+<th style="text-align: right;">Solve Rate (<code>Δ Acc</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Sudoku-Extreme</strong> <em>(<code>12</code> train loops)</em></td>
+<td>No early stop <em>(<code>160</code> loops)</em></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>42.7%</code> <em>(baseline)</em></td>
+</tr>
+<tr class="even">
+<td></td>
+<td>Raw <code>err</code> <em>(before leak fix)</em></td>
+<td style="text-align: right;"><code>77.6</code></td>
+<td style="text-align: right;"><code>51.5%</code></td>
+<td style="text-align: right;"><code>41.7%</code> (<code>-1.0%</code>)</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><code>S_after - S_before</code> <em>(full pass)</em></strong></td>
+<td style="text-align: right;"><strong><code>69.5</code></strong></td>
+<td style="text-align: right;"><strong><code>56.6%</code> (<code>2.3×</code> cheaper)</strong></td>
+<td style="text-align: right;"><strong><code>42.7%</code> (<code>0.0%</code>)</strong></td>
+</tr>
+<tr class="even">
+<td><strong>Sudoku-Extreme</strong> <em>(<code>24</code> train loops)</em></td>
+<td>No early stop <em>(<code>320</code> loops)</em></td>
+<td style="text-align: right;"><code>320.0</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>54.8%</code> <em>(baseline)</em></td>
+</tr>
+<tr class="odd">
+<td></td>
+<td>Raw <code>err</code> <em>(before leak fix)</em></td>
+<td style="text-align: right;"><code>155.5</code></td>
+<td style="text-align: right;"><code>51.4%</code></td>
+<td style="text-align: right;"><code>36.4%</code> (<code>-18.4%</code>)</td>
+</tr>
+<tr class="even">
+<td></td>
+<td><strong><code>S_after - S_before</code> <em>(full pass)</em></strong></td>
+<td style="text-align: right;"><strong><code>150.9</code></strong></td>
+<td style="text-align: right;"><strong><code>52.8%</code> (<code>2.1×</code> cheaper)</strong></td>
+<td style="text-align: right;"><strong><code>54.7%</code> (<code>-0.1%</code>)</strong></td>
+</tr>
+<tr class="odd">
+<td><strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> <em>(<code>30×30</code>, <code>12</code> train loops)</em></td>
+<td>No early stop <em>(<code>160</code> loops)</em></td>
+<td style="text-align: right;"><code>160.0</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>19.2%</code> <em>(baseline)</em></td>
+</tr>
+<tr class="even">
+<td></td>
+<td>Raw <code>err</code> <em>(before leak fix)</em></td>
+<td style="text-align: right;"><code>41.1</code></td>
+<td style="text-align: right;"><code>74.3%</code></td>
+<td style="text-align: right;"><code>21.0%</code> (<code>+1.8%</code>)</td>
+</tr>
+<tr class="odd">
+<td></td>
+<td><strong><code>S_after - S_before</code> <em>(full pass)</em></strong></td>
+<td style="text-align: right;"><strong><code>21.2</code></strong></td>
+<td style="text-align: right;"><strong><code>86.8%</code> (<code>7.5×</code> cheaper)</strong></td>
+<td style="text-align: right;"><strong><code>21.9%</code> (<code>+2.7%</code>)</strong></td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
