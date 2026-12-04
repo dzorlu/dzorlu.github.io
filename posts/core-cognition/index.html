@@ -1055,7 +1055,7 @@ body.quarto-dark .lfw-widget {
 </ul>
 <section id="our-design-shared-sublayer-gated-delta-memory" class="level3">
 <h3 class="anchored" data-anchor-id="our-design-shared-sublayer-gated-delta-memory">Our Design: Shared Sublayer Gated-Delta Memory</h3>
-<p>As covered in <a href="../linear_attention.html">our earlier post on linear attention</a>, <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[16]</a></span> replaces a growing cache with a fixed-size key-value matrix <code>S</code> (<code>[dk,D]</code>). Plain linear attention writes by simple addition (<code>S += outer(k, v)</code>), so writing twice under the same key piles the new value on top of the old one instead of replacing it. The <strong>delta rule</strong> fixes this in one line: it reads what <code>S</code> currently returns for key <code>k</code> (<code>k @ S</code>) and writes <em>only the gap</em> (<code>v - k @ S</code>), paired with a forget gate <code>alpha</code> that fades stale rows of <code>S</code> and a step size <code>beta</code> that sets how strongly to write.</p>
+<p>As covered in <a href="../linear_attention.html">our earlier post on linear attention</a>, <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[16]</a></span> replaces a growing cache with a fixed-size key-value matrix <code>S</code> (<code>[dk,D]</code>), using the <strong>delta rule</strong> to modulate forgetting and error recovery: a forget gate <code>alpha</code> fades stale rows of <code>S</code>, while a step size <code>beta</code> writes only the prediction gap (<code>v - k @ S</code>) so wrong intermediate guesses are overwritten cleanly.</p>
 <p>We use a shared pair of gated-delta matrices <code>(S_attn, S_mlp)</code> per token (<code>dk = 8</code>), built around four design choices:</p>
 <ul>
 <li><strong>Separate memory for Attention and MLP (<code>S_attn</code>, <code>S_mlp</code>).</strong> Just as <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> shows that mixing fresh token features and carried history in one stream causes interference, forcing peer-routing (Attention) and value deduction (MLP) into one matrix causes severe cross-loop collision (<a href="#appendix-ablations">Appendix C</a>). Separate <code>S_attn</code> and <code>S_mlp</code> matrices keep the two channels clean.</li>
@@ -1080,19 +1080,29 @@ body.quarto-dark .lfw-widget {
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.sigmoid(vn <span class="op">@</span> cell.w_g.T <span class="op">+</span> cell.g_bias)                   <span class="co"># [B, T, 1] mix knob</span></span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (<span class="fl">1.0</span> <span class="op">-</span> g) <span class="op">*</span> v <span class="op">+</span> g <span class="op">*</span> o, S                                        <span class="co"># blend fresh v + memory o</span></span>
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>S_attn <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>S_mlp  <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0                                                             <span class="co"># re-inject input clues</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        v_attn         <span class="op">=</span> layers[m].softmax_attn(x)                         <span class="co"># [B, T, D] fresh Attention</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(v_attn, S_attn, attn_cell)</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>        v_mlp          <span class="op">=</span> layers[m].mlp(x)                                  <span class="co"># [B, T, D] fresh MLP</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(v_mlp,  S_mlp,  mlp_cell)</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> rel_change(S, S_prev):</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (S <span class="op">-</span> S_prev).flatten(<span class="op">-</span><span class="dv">2</span>).norm(dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">/</span> S.flatten(<span class="op">-</span><span class="dv">2</span>).norm(dim<span class="op">=-</span><span class="dv">1</span>).clamp_min(<span class="fl">1e-6</span>)</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>S_attn  <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>S_mlp   <span class="op">=</span> torch.zeros(B, T, dk, D)</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>settled <span class="op">=</span> <span class="dv">0</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(N_passes):</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    S_attn_prev, S_mlp_prev <span class="op">=</span> S_attn, S_mlp                                <span class="co"># start-of-pass snapshot</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    x <span class="op">=</span> h <span class="op">+</span> x0                                                             <span class="co"># re-inject input clues</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> m <span class="kw">in</span> <span class="bu">range</span>(M):</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>        v_attn         <span class="op">=</span> layers[m].softmax_attn(x)                         <span class="co"># [B, T, D] fresh Attention</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>        u_attn, S_attn <span class="op">=</span> delta_step(v_attn, S_attn, attn_cell)</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_attn)</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>        v_mlp          <span class="op">=</span> layers[m].mlp(x)                                  <span class="co"># [B, T, D] fresh MLP</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>        u_mlp,  S_mlp  <span class="op">=</span> delta_step(v_mlp,  S_mlp,  mlp_cell)</span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>        x              <span class="op">=</span> rms_norm(x <span class="op">+</span> u_mlp)</span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>    delta_S <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> (rel_change(S_attn, S_attn_prev) <span class="op">+</span> rel_change(S_mlp, S_mlp_prev))  <span class="co"># [B, T]</span></span>
+<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    settled <span class="op">=</span> settled <span class="op">+</span> <span class="dv">1</span> <span class="cf">if</span> delta_S.<span class="bu">max</span>() <span class="op">&lt;</span> tau <span class="cf">else</span> <span class="dv">0</span>                    <span class="co"># early-stopping check</span></span>
+<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> training <span class="kw">and</span> settled <span class="op">&gt;=</span> <span class="dv">2</span>:</span>
+<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a>        <span class="cf">break</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="tasks-and-data-samples" class="level2">
