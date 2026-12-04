@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-01">
-<meta name="description" content="Maximizing accuracy per FLOP in a 6.8M 2-layer cognitive core via per-layer gated-delta memory and early stopping across Sudoku-Extreme (9×9) and Maze-Hard (30×30).">
+<meta name="description" content="Pushing parameter efficiency and accuracy per FLOP in a 6.8M 2-layer cognitive core via gated-delta loop memory and calibrated early stopping on Sudoku-Extreme (9×9) and Maze-Hard (30×30).">
 
 <title>Core Cognition and Looped Transformers – Tinkerings</title>
 <style>
@@ -350,9 +350,9 @@ div.csl-indent {
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
   <li><a href="#information-flow-across-loop-iterations" id="toc-information-flow-across-loop-iterations" class="nav-link" data-scroll-target="#information-flow-across-loop-iterations">Information Flow Across Loop Iterations</a>
   <ul class="collapse">
-  <li><a href="#our-design-per-layer-gated-delta-memory" id="toc-our-design-per-layer-gated-delta-memory" class="nav-link" data-scroll-target="#our-design-per-layer-gated-delta-memory">Our Design: Per-Layer Gated-Delta Memory</a></li>
+  <li><a href="#our-design-shared-sublayer-gated-delta-memory" id="toc-our-design-shared-sublayer-gated-delta-memory" class="nav-link" data-scroll-target="#our-design-shared-sublayer-gated-delta-memory">Our Design: Shared Sublayer Gated-Delta Memory</a></li>
   </ul></li>
-  <li><a href="#tasks-and-data-samples" id="toc-tasks-and-data-samples" class="nav-link" data-scroll-target="#tasks-and-data-samples">Tasks and Data Samples</a>
+  <li><a href="#tasks-setup-and-data-samples" id="toc-tasks-setup-and-data-samples" class="nav-link" data-scroll-target="#tasks-setup-and-data-samples">Tasks, Setup, and Data Samples</a>
   <ul class="collapse">
   <li><a href="#sudoku-extreme-99-81-tokens" id="toc-sudoku-extreme-99-81-tokens" class="nav-link" data-scroll-target="#sudoku-extreme-99-81-tokens">1. Sudoku-Extreme (<code>9×9</code>, <code>81</code> Tokens)</a></li>
   <li><a href="#maze-hard-3030-900-tokens" id="toc-maze-hard-3030-900-tokens" class="nav-link" data-scroll-target="#maze-hard-3030-900-tokens">2. Maze-Hard (<code>30×30</code>, <code>900</code> Tokens)</a></li>
@@ -364,11 +364,12 @@ div.csl-indent {
   </ul></li>
   <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
   <li><a href="#appendix-loop-blend" id="toc-appendix-loop-blend" class="nav-link" data-scroll-target="#appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></a></li>
-  <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Leaky-Bucket Derivation for Early Stopping on <code>S</code></a></li>
-  <li><a href="#appendix-ablations" id="toc-appendix-ablations" class="nav-link" data-scroll-target="#appendix-ablations">Appendix C: Component Ablations and Deeper Training Loops</a>
+  <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Leaky-Bucket Derivation for Early Stopping on <code>ΔS</code></a></li>
+  <li><a href="#appendix-ablations" id="toc-appendix-ablations" class="nav-link" data-scroll-target="#appendix-ablations">Appendix C: Ablations, Deeper Loops, and 78k-Step Training</a>
   <ul class="collapse">
   <li><a href="#channel-separation-and-update-frequency-b0-a1-a2-a3" id="toc-channel-separation-and-update-frequency-b0-a1-a2-a3" class="nav-link" data-scroll-target="#channel-separation-and-update-frequency-b0-a1-a2-a3">1. Channel Separation and Update Frequency (<code>B0 → A1 → A2 → A3</code>)</a></li>
   <li><a href="#deeper-training-loops-12-24-36-on-sudoku-extreme" id="toc-deeper-training-loops-12-24-36-on-sudoku-extreme" class="nav-link" data-scroll-target="#deeper-training-loops-12-24-36-on-sudoku-extreme">2. Deeper Training Loops (<code>12 → 24 → 36</code>) on Sudoku-Extreme</a></li>
+  <li><a href="#full-78k-step-sudoku-curve-and-1000-puzzle-memorization" id="toc-full-78k-step-sudoku-curve-and-1000-puzzle-memorization" class="nav-link" data-scroll-target="#full-78k-step-sudoku-curve-and-1000-puzzle-memorization">3. Full <code>78k</code>-Step Sudoku Curve and <code>1,000</code>-Puzzle Memorization</a></li>
   </ul></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
@@ -395,7 +396,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Maximizing accuracy per FLOP in a 6.8M 2-layer cognitive core via per-layer gated-delta memory and early stopping across Sudoku-Extreme (9×9) and Maze-Hard (30×30).
+    Pushing parameter efficiency and accuracy per FLOP in a 6.8M 2-layer cognitive core via gated-delta loop memory and calibrated early stopping on Sudoku-Extreme (9×9) and Maze-Hard (30×30).
   </div>
 </div>
 
@@ -420,18 +421,18 @@ div.csl-indent {
 
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>What Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away the billions of parameters spent memorizing static encyclopedic facts, leaving a small, dense engine dedicated purely to reasoning and spending extra test-time FLOPs by looping longer when a problem is hard. <strong>Looped Transformers</strong> are a natural fit for that core: Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> show that <code>N</code> loop iterations over shared layers can simulate <code>N</code> chain-of-thought steps in latent space, and recent models such as <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> match or beat much larger unlooped Transformers on reasoning tasks at a fraction of the weight footprint.</p>
-<p>Getting high <strong>accuracy per FLOP</strong> out of a small looped core comes down to two questions:</p>
+<p>What Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away the billions of parameters spent memorizing static encyclopedic facts, leaving a small, dense engine dedicated purely to reasoning. <strong>Looped Transformers</strong> push both <strong>parameter efficiency</strong> and <strong>FLOP efficiency</strong> toward that goal: Saunshi et al. <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> show that <code>N</code> loop iterations over shared layers can simulate <code>N</code> chain-of-thought steps in latent space, and recent architectures—from <code>7M–27M</code> recursive cores (<strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[3]</a></span>, <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[4]</a></span>, <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span>) to <code>1B+</code> looped language models (<strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[6]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>, <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span>)—reuse a compact set of weights across many passes instead of stacking unique layers.</p>
+<p>Getting high <strong>accuracy per parameter and per FLOP</strong> out of a looped core comes down to two questions:</p>
 <ol type="1">
-<li><strong>How state flows from one loop to the next.</strong> Existing designs make very different choices: <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> overwrites a single hidden vector each pass; <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span> passes the previous iteration’s block outputs through gated controllers; <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span> adds step-routed vectors into a multi-slot buffer; and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> keeps a confidence-weighted running average. <em>(This cross-iteration axis is orthogonal to <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[7]</a></span>, which mix earlier layers within a single forward pass to fix the <strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[8]</a></span>.)</em> As iteration counts grow large, weak state flow leads to <strong>signal washout</strong> (forgetting useful intermediate work) and <strong>latent overthinking</strong> (corrupting tokens that were already solved on earlier passes) <span class="citation" data-cites="liu2026blog le2026survey"><a href="#ref-liu2026blog" role="doc-biblioref">[9]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>.</li>
-<li><strong>When to stop looping.</strong> Easy inputs settle in a few passes while hard inputs need dozens; running every input to a fixed maximum depth wastes FLOPs on solved problems and risks late-loop drift <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>.</li>
+<li><strong>How state flows from one loop to the next.</strong> Existing designs make very different choices: <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[6]</a></span> overwrites a single hidden vector each pass; <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> reads the previous pass’s block outputs through gated controllers; <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[9]</a></span> adds step-routed vectors into a multi-slot buffer; <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> keeps a confidence-weighted running average; and <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> separates clean token identity from carried history in two parallel streams. <em>(This cross-iteration axis is orthogonal to <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[10]</a></span>, which mix earlier layers within a single pass to fix the <strong>Curse of Depth</strong> <span class="citation" data-cites="sun2025cod"><a href="#ref-sun2025cod" role="doc-biblioref">[11]</a></span>.)</em> When everything is forced into one channel across dozens of passes, features collide or wash out <span class="citation" data-cites="feng2026recurloop liu2026blog le2026survey"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a>, <a href="#ref-liu2026blog" role="doc-biblioref">[12]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[13]</a></span>.</li>
+<li><strong>When to stop looping.</strong> Easy inputs settle in a few passes while hard inputs need dozens; running every input to a fixed maximum depth wastes FLOPs on solved inputs and causes <strong>latent overthinking</strong>—overwriting tokens that were already solved on earlier passes <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[13]</a></span>.</li>
 </ol>
-<p>In this post, following <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span>, we hold a <code>2</code>-layer cognitive core (<code>6.8M</code> parameters) fixed on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (<code>9×9</code>, <code>81</code> tokens) <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> and <strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> (<code>30×30</code>, <code>900</code> tokens) <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> and hillclimb <strong>accuracy / FLOP</strong> along both axes:</p>
+<p>In this post, building on the <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[4]</a></span> and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> <code>2</code>-layer core (<code>6.8M</code> parameters), we study both axes on <strong><a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a></strong> (<code>9×9</code>, <code>81</code> tokens) <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[14]</a></span> and <strong><a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a></strong> (<code>30×30</code>, <code>900</code> tokens) <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[15]</a></span>:</p>
 <ul>
-<li><strong>Introducing a gated-delta memory layer on Attention and MLP layers <em>and</em> updating this memory separately</strong> inside every layer (<code>+1.5%–1.9%</code> FLOPs/loop) <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> doubles exact solve rate on Sudoku-Extreme (<code>21.0% → 42.6%</code>) and raises <code>160</code>-loop Maze-Hard solve rate from <code>5.3%</code> to <code>19.4%</code>. Putting both into one shared matrix collapses to <code>5.3%</code> on Sudoku and <code>0.0%</code> on Maze-Hard.</li>
-<li><strong>Zero latent overthinking.</strong> When looped <code>13×–27×</code> past training depth (<code>160–320</code> loops), <code>0.0%</code> of already-solved Sudoku boards break, and training on <code>2×</code> deeper loops (<code>24</code> loops) climbs <code>+14.3</code> points at test time to <code>54.8%</code> (<a href="#appendix-ablations">Appendix C</a>).</li>
-<li><strong>By applying a simple stopping rule on this memory, we cut down FLOPs by <code>53%–87%</code> and increase Maze-Hard performance by <code>+2.7</code> points (<code>19.2% → 21.9%</code>).</strong> As a result, accuracy / TFLOP goes up <strong><code>2.1×–2.3×</code></strong> on Sudoku (<code>9.1 → 21.0% / TFLOP</code>) and <strong><code>8.6×</code></strong> on Maze-Hard (<code>0.49 → 4.25% / TFLOP</code>).</li>
-<li><strong>Further, we ablate across cross-loop designs</strong> (<code>Carry-Last</code>, <code>LOOM</code>, <code>InfiLoop</code>, <code>MeSH</code>, <code>Window-8</code>, and <code>1-Pass Bank Lookup</code>), channel separation, update frequency, and training loop depth on the same <code>6.8M</code> core across both tasks.</li>
+<li><strong>Introducing a gated-delta memory on Attention and MLP <em>and</em> updating this memory separately inside every layer</strong> adds only <strong><code>+52K</code> parameters (<code>+0.8%</code>)</strong> and <strong><code>+1.5%–1.9%</code> FLOPs/loop</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[16]</a></span>, doubling Sudoku-Extreme solve rate (<code>21.0% → 42.6%</code>) under matched <code>14.4k</code>-step training and lifting <code>160</code>-loop Maze-Hard solve rate over <code>InfiLoop</code> from <code>5.3%</code> to <code>19.4%</code> (tying <code>LOOM</code> at <code>19.1%</code>). Forcing Attention and MLP into one shared matrix collapses to <code>5.3%</code> on Sudoku and <code>0.0%</code> on Maze-Hard (<a href="#appendix-ablations">Appendix C</a>).</li>
+<li><strong>Early stopping on this memory prevents latent overthinking and cuts wasted FLOPs.</strong> Halting each puzzle once its pass-level memory change drops below a validation-calibrated cutoff cuts <code>160–320</code>-loop FLOPs by <code>53%–91%</code>, holds <code>0.0%</code> broken Sudoku boards (<code>42.7%</code> and <code>54.7%</code>), and exits Maze-Hard at peak solve rate (<code>21.8%</code> vs.&nbsp;<code>19.2%</code> at <code>160</code> loops) before late-loop drift sets in.</li>
+<li><strong>Adaptive depth beats both shallow and deep fixed budgets.</strong> Stopping everyone at <code>1×</code> training depth (<code>24</code> loops) underthinks hard Sudoku boards (<code>40.5%</code> vs.&nbsp;<code>54.7%</code>), whereas running everyone to <code>160</code> loops overthinks Maze-Hard and burns <code>2×+</code> extra FLOPs on boards that already converged.</li>
+<li><strong>Further, we ablate across cross-loop designs</strong> (<code>Carry-Last</code>, <code>LOOM</code>, <code>InfiLoop</code>, <code>MeSH</code>, <code>Window-8</code>, and <code>1-Pass Bank</code>), channel separation, update frequency, deeper training loops (<code>12 → 24 → 36</code>), and full <code>78k</code>-step training where higher memory capacity eventually memorizes <code>1,000</code> base puzzles (<a href="#appendix-ablations">Appendix C</a>).</li>
 </ul>
 </section>
 <section id="information-flow-across-loop-iterations" class="level2">
@@ -1044,26 +1045,26 @@ body.quarto-dark .lfw-widget {
 })();
 </script>
 
-<p>Existing looped architectures compress cross-pass history in four main ways:</p>
+<p>Existing looped architectures compress cross-pass history in four main ways (plus two simple baselines we include in our comparison):</p>
 <ul>
-<li><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> passes only the last iteration’s output into the next pass, overwriting earlier intermediate steps.</li>
-<li><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[4]</a></span> keeps block outputs from the immediately preceding pass and modulates how each layer reads them through attention-style gates, giving one-pass lookback.</li>
-<li><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span> sums each pass’s output into a multi-slot memory buffer using step-indexed routers. Because those routers are tied to training step indices and writes only add without erasing, old guesses pile up when looping past training depth.</li>
-<li><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> keeps a confidence-weighted running average across all passes. Dividing by the running weight total keeps norms stable over hundreds of passes, but Attention and MLP collapse into one averaged vector without checking whether the token was already solved.</li>
+<li><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[6]</a></span> passes only the last iteration’s output into the next pass, overwriting earlier intermediate steps (<code>Window-8</code> extends this to softmax attention over the last <code>8</code> pass outputs).</li>
+<li><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> keeps each layer’s output from the immediately preceding pass (<code>[2, D]</code> for <code>2</code> layers) and modulates how each layer reads it through attention-style gates (<code>1-Pass Bank</code> in our tables simplifies this to a <code>[1, D]</code> pass-level lookup that feeds its blended state forward).</li>
+<li><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[9]</a></span> sums each pass’s output into a multi-slot buffer using step-indexed routers (<code>+344K</code> parameters). Because those routers are tied to training step indices and writes only add without erasing, old guesses pile up past training depth.</li>
+<li><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span> keeps a confidence-weighted running average across passes (<code>LOOM</code> uses an un-scored uniform running average). Dividing by the running weight total keeps norms stable, but Attention and MLP collapse into one averaged vector without checking whether the token was already solved.</li>
 </ul>
-<section id="our-design-per-layer-gated-delta-memory" class="level3">
-<h3 class="anchored" data-anchor-id="our-design-per-layer-gated-delta-memory">Our Design: Per-Layer Gated-Delta Memory</h3>
-<p>As covered in <a href="../linear_attention.html">our earlier post on linear attention</a>, <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> replaces a growing cache with a fixed-size key-value matrix <code>S</code> (<code>[dk, D]</code>). Plain linear attention writes by simple addition (<code>S += outer(k, v)</code>), so writing twice under the same key piles the new value on top of the old one instead of replacing it. The <strong>delta rule</strong> fixes this in one line: it reads what <code>S</code> currently returns for key <code>k</code> (<code>k @ S</code>) and writes <em>only the gap</em> (<code>v - k @ S</code>), paired with two learned gates between <code>0</code> and <code>1</code>: a forget gate <code>alpha</code> that fades stale rows of <code>S</code>, and a step size <code>beta</code> that sets how strongly to write.</p>
-<p>We use this gated-delta matrix <code>S</code> as our cross-loop memory per token (<code>dk = 8</code>), with four design choices:</p>
+<section id="our-design-shared-sublayer-gated-delta-memory" class="level3">
+<h3 class="anchored" data-anchor-id="our-design-shared-sublayer-gated-delta-memory">Our Design: Shared Sublayer Gated-Delta Memory</h3>
+<p>As covered in <a href="../linear_attention.html">our earlier post on linear attention</a>, <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[16]</a></span> replaces a growing cache with a fixed-size key-value matrix <code>S</code> (<code>[dk, D]</code>). Plain linear attention writes by simple addition (<code>S += outer(k, v)</code>), so writing twice under the same key piles the new value on top of the old one instead of replacing it. The <strong>delta rule</strong> fixes this in one line: it reads what <code>S</code> currently returns for key <code>k</code> (<code>k @ S</code>) and writes <em>only the gap</em> (<code>v - k @ S</code>), paired with two learned gates between <code>0</code> and <code>1</code>: a forget gate <code>alpha</code> that fades stale rows of <code>S</code>, and a step size <code>beta</code> that sets how strongly to write.</p>
+<p>We use a shared pair of gated-delta matrices <code>(S_attn, S_mlp)</code> per token (<code>dk = 8</code>, adding only <code>+52K</code> parameters across the whole core regardless of loop depth), built around four design choices:</p>
 <ul>
-<li><strong>Separate memory for Attention and MLP (<code>S_attn</code>, <code>S_mlp</code>).</strong> Each Attention module and each MLP module keeps its own <code>S</code> matrix so peer-routing features and token-value deductions do not overwrite each other.</li>
-<li><strong>Update <code>S</code> at every vertical layer.</strong> During ablations (<a href="#appendix-ablations">Appendix C</a>), we found that updating <code>S</code> inside every vertical layer rather than once at pass end substantially improves accuracy at zero extra parameter cost, because Layer 1 immediately reads what Layer 0 just wrote.</li>
-<li><strong>Why <code>(1 - g) * v + g * o</code> appears on the loop axis.</strong> Unlike token-axis Gated DeltaNet, <code>v</code> here is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> reads earlier passes from <code>S</code>, so a gate <code>g</code> preserves both (worked trace in <a href="#appendix-loop-blend">Appendix A</a>).</li>
-<li><strong>Equilibrium and early stopping.</strong> Once a token settles on an answer, the inflow <code>beta * outer(k, err)</code> balances the <code>alpha</code> decay so the net pass change <code>S_after - S_before</code> goes to zero (derivation in <a href="#appendix-early-stopping">Appendix B</a>).</li>
+<li><strong>Separate memory for Attention and MLP (<code>S_attn</code>, <code>S_mlp</code>).</strong> Just as <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> finds that cramming token identity and carried history into one stream causes representational conflict, cramming peer-routing (Attention) and value deduction (MLP) into one matrix causes severe cross-loop interference (<a href="#appendix-ablations">Appendix C.1</a>). Giving Attention and MLP separate <code>S_attn</code> and <code>S_mlp</code> matrices removes that collision.</li>
+<li><strong>Share <code>(S_attn, S_mlp)</code> across layers and update at every vertical layer.</strong> Both layers read and update the same <code>(S_attn, S_mlp)</code> state pair (sharing <code>attn_cell</code> and <code>mlp_cell</code> weights), so updating inside every layer costs <strong>zero extra parameters</strong> over updating once per pass while letting Layer 1 immediately read what Layer 0 just wrote.</li>
+<li><strong>Blend current-pass work <code>v</code> with past-pass memory <code>o</code> via <code>(1 - g) * v + g * o</code>.</strong> Unlike token-axis Gated DeltaNet, <code>v</code> here is fresh cross-token Attention/MLP work from the current pass while <code>o = q @ S</code> reads earlier passes from <code>S</code>, so a gate <code>g</code> (paired with input clue re-injection <code>x = h + x0</code>) keeps current-pass work separate from carried history (worked trace in <a href="#appendix-loop-blend">Appendix A</a>).</li>
+<li><strong>Equilibrium and early stopping on <code>ΔS</code>.</strong> Once a token settles on an answer, the inflow <code>beta * outer(k, err)</code> balances the <code>alpha</code> decay so the net pass change <code>S_after - S_before</code> goes to zero (derivation in <a href="#appendix-early-stopping">Appendix B</a>).</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v, S, cell):</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># v: [B, T, D] fresh sublayer output (Attention or MLP)</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># S: [B, T, dk, D] per-token loop memory matrix</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># S: [B, T, dk, D] per-token loop memory matrix (shared across layers)</span></span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    vn    <span class="op">=</span> rms_norm(v)                                                    <span class="co"># [B, T, D]</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    k     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_k.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    q     <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.W_q.T, p<span class="op">=</span><span class="dv">2</span>, dim<span class="op">=-</span><span class="dv">1</span>)                      <span class="co"># [B, T, dk]</span></span>
@@ -1093,12 +1094,12 @@ body.quarto-dark .lfw-widget {
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
-<section id="tasks-and-data-samples" class="level2">
-<h2 class="anchored" data-anchor-id="tasks-and-data-samples">Tasks and Data Samples</h2>
-<p>We evaluate the identical <code>6.8M</code> <code>2</code>-layer core (<code>D = 512</code>, <code>H = 8</code>, seed <code>991231</code>) on two grid reasoning tasks. Because <code>98%+</code> of FLOPs sit inside Attention and MLP, maintaining per-layer <code>S_attn</code> and <code>S_mlp</code> adds only <code>+1.9%</code> FLOPs per loop on Sudoku (<code>29.2 GFLOPs</code>/loop) and <code>+1.5%</code> FLOPs per loop on Maze-Hard (<code>243 GFLOPs</code>/loop).</p>
+<section id="tasks-setup-and-data-samples" class="level2">
+<h2 class="anchored" data-anchor-id="tasks-setup-and-data-samples">Tasks, Setup, and Data Samples</h2>
+<p><strong>Experimental setup.</strong> All arms share the exact <strong>TRM-Att / InfiLoop</strong> <code>2</code>-layer core (<code>6.83M</code> base parameters, <code>D = 512</code>, <code>H = 8</code>, <code>16</code> prefix tokens, seed <code>991231</code>) <span class="citation" data-cites="wang2025hrm jolicoeur2025trm li2026infiloop"><a href="#ref-wang2025hrm" role="doc-biblioref">[3]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[4]</a>, <a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span>. In this codebase, each outer supervision loop runs <code>H = 3</code> outer cycles × <code>(L + 1)</code> inner cycles of the <code>2</code>-layer block (<code>L = 6</code> on Sudoku = <code>21</code> block calls = <strong><code>29.2 GFLOPs/board/loop</code></strong>; <code>L = 4</code> on Maze = <code>15</code> block calls = <strong><code>243 GFLOPs/grid/loop</code></strong>, where <code>S_attn, S_mlp</code> add only <code>+1.5%–1.9%</code> FLOPs). Following TRM and InfiLoop, each puzzle batch runs for <code>N_train = 12</code> detached supervision loops with one <code>AdamW</code> step per loop (<code>steps = batches × N_train</code>, <code>lr = 1e-4</code>, <code>weight_decay = 1.0</code>, <code>2k</code> warmup, cosine decay, <code>EMA = 0.999</code>). To compare 9 architectures cheaply, our main tables use fast matched step budgets (<code>14.4k</code> steps = <code>1,200</code> batches of <code>384</code> over <code>1,000</code> base Sudoku boards × <code>1,000</code> symmetry shuffles, evaluated on <code>2,048</code> fixed <code>seed=0</code> test boards; <code>38.4k</code> steps = <code>51</code> epochs of <code>B = 128</code> over <code>1,000</code> base mazes × <code>8</code> dihedral symmetries, evaluated on all <code>1,000</code> test mazes) rather than multi-day <code>50k–60k</code>-epoch TRM grokking schedules (<code>74.7%</code> Sudoku, <code>85.3%</code> Maze; see <a href="#appendix-ablations">Appendix C.3</a> for our <code>78k</code>-step Sudoku run reaching <code>83.7%–86.4%</code>).</p>
 <section id="sudoku-extreme-99-81-tokens" class="level3">
 <h3 class="anchored" data-anchor-id="sudoku-extreme-99-81-tokens">1. Sudoku-Extreme (<code>9×9</code>, <code>81</code> Tokens)</h3>
-<p>Each <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[11]</a></span> board pairs given clues (<code>1..9</code>) with blank squares (<code>0</code>) that often have <code>4–6</code> legal digits on Pass 0. Click through three held-out test boards below:</p>
+<p>Each <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">Sudoku-Extreme</a> <span class="citation" data-cites="sudokuextreme2025"><a href="#ref-sudokuextreme2025" role="doc-biblioref">[14]</a></span> board pairs given clues (<code>1..9</code>) with blank squares (<code>0</code>) that often have <code>4–6</code> legal digits on Pass 0. Click through three held-out test boards below:</p>
 <style>
 .lfw-sdk-widget {
   --s-bg: #fcfcfb;
@@ -1463,7 +1464,7 @@ body.quarto-dark .lfw-sdk-widget {
 </section>
 <section id="maze-hard-3030-900-tokens" class="level3">
 <h3 class="anchored" data-anchor-id="maze-hard-3030-900-tokens">2. Maze-Hard (<code>30×30</code>, <code>900</code> Tokens)</h3>
-<p>Each <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a> <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[12]</a></span> grid has <code>900</code> tokens (<code>11×</code> longer than Sudoku) with shortest paths of <code>110</code> to <code>154</code> steps winding past <code>400+</code> dead-end decoy cells; exact solve rate requires all <code>900</code> tokens predicted simultaneously:</p>
+<p>Each <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">Maze-Hard</a> <span class="citation" data-cites="mazehard2025"><a href="#ref-mazehard2025" role="doc-biblioref">[15]</a></span> grid has <code>900</code> tokens (<code>11×</code> longer than Sudoku) with shortest paths of <code>110</code> to <code>154</code> steps winding past <code>400+</code> dead-end decoy cells; exact solve rate requires all <code>900</code> tokens predicted simultaneously:</p>
 <style>
 .lfw-mz-widget {
   --m-bg: #fcfcfb;
@@ -1799,7 +1800,7 @@ body.quarto-dark .lfw-mz-widget {
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<p>Switch between <strong>Sudoku-Extreme (9×9)</strong> and <strong>Maze-Hard (30×30)</strong> below to compare exact solve rate, <strong>Acc / TFLOP</strong>, broken puzzles, and state memory across loop budgets (<code>★</code> marks our design with the stopping rule on <code>S</code>):</p>
+<p>Switch between <strong>Sudoku-Extreme (9×9)</strong> and <strong>Maze-Hard (30×30)</strong> below to compare exact solve rate, <strong>Acc / TFLOP</strong>, broken puzzles, and state memory across loop budgets (<code>★</code> marks our design with validation-calibrated early stopping on <code>ΔS</code>):</p>
 <style>
 .lfw-res-widget {
   --r-bg: #fcfcfb;
@@ -1995,9 +1996,9 @@ body.quarto-dark .lfw-res-widget {
     },
     v1: {
       baseGf: 28.8,
-      stopPt: { loops: 69.5, exact: 42.68, gf: 29.19, label: "★ A3 + Stop (69.5 loops · 42.7%)" },
+      stopPt: { loops: 69.5, exact: 42.68, gf: 29.19, label: "★ Ours + Stop (69.5 loops · 42.7%)" },
       series: [
-        { key: "gd_dual_layer", label: "Ours (A3: per-layer S_attn+S_mlp)", color: "var(--rc-a3)",   w: 3.3, gf: 29.19 },
+        { key: "gd_dual_layer", label: "Ours (S_attn+S_mlp, updated per layer)", color: "var(--rc-a3)", w: 3.3, gf: 29.19 },
         { key: "last_lookup",   label: "1-Pass Bank Lookup (Inkling-style)", color: "var(--rc-last)", w: 2.6, gf: 28.60 },
         { key: "infiloop",      label: "InfiLoop (scored running avg)",     color: "var(--rc-infi)", w: 2.5, gf: 28.66 },
         { key: "carry_last",    label: "Carry-Last (Huginn)",               color: "var(--rc-cary)", w: 2.5, gf: 28.54 },
@@ -2016,9 +2017,9 @@ body.quarto-dark .lfw-res-widget {
       },
       fullMem: [13.64, 34.10, 88.66, 170.51, 334.20, 661.57, 1098.07],
       cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Sudoku head-to-head (6.8M core, 14.4k steps, N_train=12): Ours (A3, 42.6%) beats 1-Pass Bank (27.2%), InfiLoop (21.0%), Carry-Last (20.9%), LOOM (20.4%), Window-8 (16.9%), and MeSH (16.3%)." },
-        eff:    { s0: 2, ymin: 0, ymax: 310, u: "%/T", cap: "Solve % per TFLOP on Sudoku: Ours (A3) leads every method across every compute budget." },
-        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards past N_train=12: LOOM (8.1%), MeSH (4.1%), and InfiLoop (3.4%) lose solved boards; A3 loses 0.00%." },
+        exact:  { s0: 0, ymin: 0, ymax: 45, u: "%", cap: "Sudoku-Extreme comparison (6.8M core, 14.4k steps, N_train=12): Ours (42.6%) beats 1-Pass Bank (27.2%), InfiLoop (21.0%), Carry-Last (20.9%), LOOM (20.4%), Window-8 (16.9%), and MeSH (16.3%)." },
+        eff:    { s0: 2, ymin: 0, ymax: 310, u: "%/T", cap: "Solve % per TFLOP on Sudoku: Ours leads every method across every compute budget." },
+        lost:   { s0: 4, ymin: 0, ymax: 10, u: "%", cap: "Broken boards past N_train=12: LOOM (8.1%), MeSH (4.1%), and InfiLoop (3.4%) lose solved boards; Ours loses 0.00%." },
         gained: { s0: 4, ymin: 0, ymax: 7, u: "%", cap: "Newly solved boards past N_train=12." },
         mem:    { s0: 0, ymin: 0, ymax: 1150, u: " MB", isMem: true, cap: "State memory (batch=32): full cross-loop softmax attention grows 80×; recurrent states stay flat." }
       }
@@ -2077,9 +2078,9 @@ body.quarto-dark .lfw-res-widget {
     },
     m1: {
       baseGf: 240.0,
-      stopPt: { loops: 21.2, exact: 21.90, gf: 242.98, label: "★ A3 + Stop (21.2 loops · 21.9%)" },
+      stopPt: { loops: 14.0, exact: 21.80, gf: 242.98, label: "★ Ours + Stop (14.0 loops · 21.8%)" },
       series: [
-        { key: "gd_dual_layer", label: "Ours (A3: per-layer S_attn+S_mlp)", color: "var(--rc-a3)",   w: 3.3, gf: 242.98 },
+        { key: "gd_dual_layer", label: "Ours (S_attn+S_mlp, updated per layer)", color: "var(--rc-a3)", w: 3.3, gf: 242.98 },
         { key: "loom_ema",      label: "LOOM (uniform running avg)",        color: "var(--rc-loom)", w: 2.5, gf: 239.30 },
         { key: "carry_last",    label: "Carry-Last (Huginn)",               color: "var(--rc-cary)", w: 2.5, gf: 239.20 },
         { key: "last_lookup",   label: "1-Pass Bank Lookup (Inkling-style)", color: "var(--rc-last)", w: 2.5, gf: 239.80 },
@@ -2090,7 +2091,7 @@ body.quarto-dark .lfw-res-widget {
       data: MAZE_DATA,
       fullMem: [128.8, 322.0, 837.3, 1610.2, 3156.0, 6247.5, 10369.5],
       cfg: {
-        exact:  { s0: 0, ymin: 0, ymax: 25, u: "%", cap: "Maze-Hard 30×30 head-to-head: Ours (A3) leads every method across 4, 12, 16, 24, and 160 loops — and ★ early stopping reaches 21.9% in 21.2 mean loops (5.15 TFLOPs)." },
+        exact:  { s0: 0, ymin: 0, ymax: 25, u: "%", cap: "Maze-Hard 30×30 comparison (1,000 test mazes, SE ±1.3%): Ours ties LOOM/Carry-Last at 160 loops (19.4% vs. 19.1%/18.5%) while avoiding InfiLoop (5.3%) and MeSH (13.5%) collapse — and ★ stopping on ΔS exits at 14.0 mean loops (21.8%)." },
         eff:    { s0: 2, ymin: 0, ymax: 22, u: "%/T", cap: "Solve % per TFLOP on Maze-Hard (4..160 loops)." },
         lost:   { s0: 4, ymin: 0, ymax: 80, u: "%", cap: "Broken mazes past N_train=12: InfiLoop (74.3%), Window-8 (59.7%), and MeSH (45.6%) degrade sharply past training depth." },
         gained: { s0: 4, ymin: 0, ymax: 5, u: "%", cap: "Newly solved mazes past N_train=12." },
@@ -2284,17 +2285,17 @@ body.quarto-dark .lfw-res-widget {
 
 <section id="comparison-with-prior-loop-designs" class="level3">
 <h3 class="anchored" data-anchor-id="comparison-with-prior-loop-designs">1. Comparison With Prior Loop Designs</h3>
-<p>All seven cross-loop designs below run inside the same <code>6.8M</code> <code>2</code>-layer core under matched training compute (<code>12</code> training loops, evaluated from <code>4</code> to <code>160</code> test loops):</p>
+<p>All seven cross-loop designs below run inside the same <code>6.8M</code> <code>2</code>-layer core under matched training steps (<code>12</code> training loops, rolled out from <code>4</code> to <code>160</code> test loops = <code>13.3×</code> training depth):</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Comparison of cross-loop designs on <code>2,048</code> unseen Sudoku-Extreme boards and <code>1,000</code> unseen <code>30×30</code> Maze-Hard grids (<code>Acc/T</code> = solve % per TFLOP; component ablations and deeper training loops in <a href="#appendix-ablations">Appendix C</a>).</caption>
+<caption><strong>Table 1.</strong> Cross-loop comparison at matched step budgets (<code>2,048</code> Sudoku-Extreme test boards; <code>1,000</code> Maze-Hard test grids, <code>1</code>-seed <code>SE ≈ ±1.3%</code>). Component ablations, deeper training loops, and <code>78k</code>-step training are in <a href="#appendix-ablations">Appendix C</a>.</caption>
 <thead>
 <tr class="header">
 <th>Design (<code>6.8M</code> core)</th>
+<th style="text-align: right;"><code>+Params</code></th>
 <th>State</th>
 <th style="text-align: right;">Sudoku <code>@4</code></th>
 <th style="text-align: right;">Sudoku <code>@12</code></th>
 <th style="text-align: right;">Sudoku <code>@160</code></th>
-<th style="text-align: right;">Sudoku Acc/T <code>@12</code></th>
 <th style="text-align: right;">Maze <code>@4</code></th>
 <th style="text-align: right;">Maze <code>@12</code></th>
 <th style="text-align: right;">Maze <code>@160</code></th>
@@ -2303,77 +2304,77 @@ body.quarto-dark .lfw-res-widget {
 <tbody>
 <tr class="odd">
 <td>Window-8</td>
+<td style="text-align: right;"><code>+34K</code></td>
 <td><code>[8, D]</code></td>
 <td style="text-align: right;"><code>4.9%</code></td>
 <td style="text-align: right;"><code>11.3%</code></td>
 <td style="text-align: right;"><code>16.9%</code></td>
-<td style="text-align: right;"><code>32.9</code></td>
 <td style="text-align: right;"><code>7.1%</code></td>
 <td style="text-align: right;"><code>6.7%</code></td>
 <td style="text-align: right;"><code>4.2%</code></td>
 </tr>
 <tr class="even">
-<td>MeSH <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[6]</a></span></td>
+<td>MeSH <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[9]</a></span></td>
+<td style="text-align: right;"><code>+344K</code></td>
 <td><code>[8, D]</code></td>
 <td style="text-align: right;"><code>8.8%</code></td>
 <td style="text-align: right;"><code>16.9%</code></td>
 <td style="text-align: right;"><code>16.3%</code></td>
-<td style="text-align: right;"><code>49.2</code></td>
 <td style="text-align: right;"><code>18.2%</code></td>
 <td style="text-align: right;"><code>20.6%</code></td>
 <td style="text-align: right;"><code>13.5%</code></td>
 </tr>
 <tr class="odd">
 <td>LOOM</td>
+<td style="text-align: right;"><code>+0K</code></td>
 <td><code>[D]+1</code></td>
 <td style="text-align: right;"><code>11.7%</code></td>
 <td style="text-align: right;"><code>21.0%</code></td>
 <td style="text-align: right;"><code>20.4%</code></td>
-<td style="text-align: right;"><code>61.4</code></td>
 <td style="text-align: right;"><code>17.9%</code></td>
 <td style="text-align: right;"><code>18.6%</code></td>
 <td style="text-align: right;"><code>19.1%</code></td>
 </tr>
 <tr class="even">
-<td>Carry-Last (<code>Huginn</code>) <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span></td>
+<td>Carry-Last (<code>Huginn</code>) <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[6]</a></span></td>
+<td style="text-align: right;"><code>+0K</code></td>
 <td><code>[D]</code></td>
 <td style="text-align: right;"><code>6.1%</code></td>
 <td style="text-align: right;"><code>18.5%</code></td>
 <td style="text-align: right;"><code>20.9%</code></td>
-<td style="text-align: right;"><code>54.0</code></td>
 <td style="text-align: right;"><code>16.6%</code></td>
 <td style="text-align: right;"><code>18.4%</code></td>
 <td style="text-align: right;"><code>18.5%</code></td>
 </tr>
 <tr class="odd">
 <td>InfiLoop <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[5]</a></span></td>
+<td style="text-align: right;"><code>+1K</code></td>
 <td><code>[D]+1</code></td>
 <td style="text-align: right;"><code>10.7%</code></td>
 <td style="text-align: right;"><code>20.1%</code></td>
 <td style="text-align: right;"><code>21.0%</code></td>
-<td style="text-align: right;"><code>58.4</code></td>
 <td style="text-align: right;"><code>16.1%</code></td>
 <td style="text-align: right;"><code>17.9%</code></td>
 <td style="text-align: right;"><code>5.3%</code></td>
 </tr>
 <tr class="even">
 <td>1-Pass Bank (<code>Inkling</code>-style)</td>
+<td style="text-align: right;"><code>+34K</code></td>
 <td><code>[1, D]</code></td>
 <td style="text-align: right;"><code>12.7%</code></td>
 <td style="text-align: right;"><code>23.1%</code></td>
 <td style="text-align: right;"><code>27.2%</code></td>
-<td style="text-align: right;"><code>67.4</code></td>
 <td style="text-align: right;"><code>14.7%</code></td>
 <td style="text-align: right;"><code>17.5%</code></td>
 <td style="text-align: right;"><code>16.4%</code></td>
 </tr>
 <tr class="odd">
-<td><strong>Ours (<code>S_attn + S_mlp</code> per layer)</strong></td>
+<td><strong>Ours (<code>S_attn + S_mlp</code>, per layer)</strong></td>
+<td style="text-align: right;"><strong><code>+52K</code></strong></td>
 <td><code>2×[8, D]</code></td>
 <td style="text-align: right;"><strong><code>33.6%</code></strong></td>
 <td style="text-align: right;"><strong><code>40.4%</code></strong></td>
 <td style="text-align: right;"><strong><code>42.6%</code></strong></td>
-<td style="text-align: right;"><strong><code>115.3</code></strong></td>
 <td style="text-align: right;"><strong><code>18.4%</code></strong></td>
 <td style="text-align: right;"><strong><code>21.3%</code></strong></td>
 <td style="text-align: right;"><strong><code>19.4%</code></strong></td>
@@ -2381,81 +2382,474 @@ body.quarto-dark .lfw-res-widget {
 </tbody>
 </table>
 <ul>
-<li><strong>Per-layer delta memory ranks first across every loop budget on both tasks.</strong> On Sudoku, <code>Ours</code> at <code>4</code> loops (<code>33.6%</code>, <code>0.12 TFLOPs</code>) already beats <code>160</code>-loop <code>InfiLoop</code> (<code>21.0%</code>, <code>4.59 TFLOPs</code>) using <code>39×</code> fewer FLOPs, and loses <code>0.0%</code> of solved boards at <code>160</code> loops.</li>
-<li><strong>Step-indexed buffers and single-vector averages degrade at deep loops.</strong> <code>MeSH</code> drops past <code>N_train = 12</code> on both tasks (<code>20.6% → 13.5%</code> on Maze-Hard), while <code>InfiLoop</code> loses <code>74.3%</code> of its <code>12</code>-loop Maze solutions by loop <code>160</code> (<code>17.9% → 5.3%</code>).</li>
+<li><strong>High parameter and sample efficiency on Sudoku.</strong> Adding <code>+52K</code> gate weights (<code>+0.8%</code> parameters—<code>6.5×</code> fewer than <code>MeSH</code>’s <code>+344K</code> step-indexed routers) doubles <code>14.4k</code>-step Sudoku solve rate (<code>21.0% → 42.6%</code>). Even at <code>4</code> test loops (<code>0.12 TFLOPs</code>), <code>Ours</code> (<code>33.6%</code>) beats <code>160</code>-loop <code>InfiLoop</code> (<code>21.0%</code>, <code>4.59 TFLOPs</code>) using <code>39×</code> fewer FLOPs.</li>
+<li><strong>Avoiding deep-loop collapse on Maze-Hard.</strong> On <code>1,000</code> test mazes (<code>SE ≈ ±1.3%</code>), <code>Ours</code> (<code>19.4%</code>), <code>LOOM</code> (<code>19.1%</code>), and <code>Carry-Last</code> (<code>18.5%</code>) finish statistically tied at <code>160</code> loops, whereas <code>InfiLoop</code> (<code>17.9% → 5.3%</code>, losing <code>74.3%</code> of solved mazes) and <code>MeSH</code> (<code>20.6% → 13.5%</code>) collapse past <code>N_train = 12</code>.</li>
 </ul>
 </section>
 <section id="early-stopping-with-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="early-stopping-with-memory-s">2. Early Stopping with Memory <code>S</code></h3>
-<p>Running every puzzle to <code>160</code> loops wastes compute on inputs that already converged, and on <code>Maze-Hard</code> extra loops begin overriding path tokens that were already solved on earlier passes (<code>21.3%</code> at <code>12</code> loops vs.&nbsp;<code>19.2%</code> at <code>160</code> loops).</p>
-<p>Instead of adding a learned halting head, calling the vocabulary head at every pass, or checking task-specific puzzle rules, we use the memory matrix <code>S</code> directly: we track how much <code>S</code> changes from the start of a pass to the end of a pass, and stop each puzzle once that change stays below a threshold for two passes (why pass-level change in <code>S</code> cancels the <code>alpha</code> decay leak is derived in <a href="#appendix-early-stopping">Appendix B</a>):</p>
+<p>No single fixed test depth works across checkpoints: stopping everyone at <code>1×</code> training depth (<code>24</code> loops) underthinks hard Sudoku boards by <code>-14.2</code> points (<code>40.5%</code> vs.&nbsp;<code>54.7%</code>), while running everyone to <code>160</code> loops wastes compute on easy boards and causes late-loop overthinking on Maze-Hard (<code>21.2% → 19.2%</code>).</p>
+<p>To stop online without extra parameters or vocabulary-head calls, a natural first idea <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[13]</a></span> is halting when the sublayer delta gap <code>err = v - (alpha * k) @ S</code> approaches zero. In practice, <strong><code>err</code> fails (<code>36.4%</code> vs.&nbsp;<code>54.7%</code> at <code>~150</code> mean loops on <code>24</code>-loop Sudoku)</strong>: because <code>alpha &lt; 1</code> drains a fraction of <code>S</code> every pass, <code>err</code> stays stuck around <code>0.27–0.38</code> forever just to refill that leak. Measuring the <strong>relative pass-level change <code>ΔS</code></strong> between the start and end of a pass cancels both the <code>alpha</code> leak and within-pass Layer-0 / Layer-1 push-pull (<a href="#appendix-early-stopping">Appendix B</a>), dropping <code>230×</code> cleanly toward zero as puzzles settle:</p>
+<style>
+.lfw-ds-widget {
+  --d-bg: #fcfcfb;
+  --d-card: #f5f4f0;
+  --d-pill: #ffffff;
+  --d-ink: #1d1d1b;
+  --d-muted: #5f5e5a;
+  --d-line: #dcdad4;
+
+  --dc-ds:  #15803d;
+  --dc-err: #dc2626;
+  --dc-tau: #0284c7;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--d-line);
+  border-radius: 12px;
+  background: var(--d-bg);
+  padding: 16px 20px;
+  color: var(--d-ink);
+}
+body.quarto-dark .lfw-ds-widget {
+  --d-bg: #181816;
+  --d-card: #21211e;
+  --d-pill: #1b1b18;
+  --d-ink: #e8e6e1;
+  --d-muted: #9c9a92;
+  --d-line: #343430;
+
+  --dc-ds:  #4ade80;
+  --dc-err: #f87171;
+  --dc-tau: #38bdf8;
+}
+
+.lfw-ds-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lfw-ds-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.lfw-ds-legend {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  font: 600 0.78rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+}
+.lfw-ds-legitem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.lfw-ds-swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+@media (max-width: 820px) {
+  .lfw-ds-bar, .lfw-ds-tabs, .lfw-ds-legend { flex-wrap: wrap; }
+}
+
+.lfw-ds-tab {
+  background: var(--d-card);
+  color: var(--d-ink);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  padding: 6px 11px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.lfw-ds-tab.active {
+  background: var(--d-ink);
+  color: var(--d-bg);
+  border-color: var(--d-ink);
+}
+
+.lfw-ds-svg { width: 100%; margin-bottom: 12px; }
+.lfw-ds-svg svg { width: 100%; height: auto; display: block; }
+
+.lfw-ds-readout {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--d-card);
+  border: 1px solid var(--d-line);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+@media (max-width: 680px) {
+  .lfw-ds-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.lfw-ds-cell {
+  background: var(--d-pill);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.lfw-ds-cap {
+  margin-top: 9px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--d-muted);
+}
+</style>
+
+<div class="lfw-ds-widget" id="lfwDsWidget">
+  <div class="lfw-ds-bar">
+    <div class="lfw-ds-tabs">
+      <button class="lfw-ds-tab active" data-k="s24">Sudoku (24 train loops)</button>
+      <button class="lfw-ds-tab" data-k="s12">Sudoku (12 train loops)</button>
+      <button class="lfw-ds-tab" data-k="maze">Maze-Hard (30×30)</button>
+    </div>
+    <div class="lfw-ds-legend">
+      <span class="lfw-ds-legitem"><i class="lfw-ds-swatch" style="background:var(--dc-ds)"></i>Pass change ΔS (Ours)</span>
+      <span class="lfw-ds-legitem"><i class="lfw-ds-swatch" style="background:var(--dc-err)"></i>Naive delta gap err</span>
+      <span class="lfw-ds-legitem"><i class="lfw-ds-swatch" style="background:var(--dc-tau)"></i>Calibrated cutoff τ</span>
+    </div>
+  </div>
+  <div class="lfw-ds-svg">
+    <svg id="lfwDsSvg" viewbox="0 0 920 350" role="img" aria-label="Test-time evolution of pass-level memory change delta S versus naive sublayer delta gap across loops"></svg>
+  </div>
+  <div class="lfw-ds-readout" id="lfwDsReadout"></div>
+  <div class="lfw-ds-cap" id="lfwDsCap"></div>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("lfwDsSvg");
+
+  const CASES = {
+    s24: {
+      trainLoops: 24,
+      tau: 0.0091,
+      tauLabel: "Calibrated τ = 0.0091 (p50 exit = Loop 58 · mean = 150.9)",
+      loops: [2,      3,      4,      6,      8,      12,     16,     24,     36,     48,     65,     80,     160,    320],
+      ds:    [1.1674, 0.2093, 0.1273, 0.0590, 0.0355, 0.0199, 0.0153, 0.0126, 0.0104, 0.0092, 0.0072, 0.0050, 0.0046, 0.0043],
+      err:   [0.6284, 0.4807, 0.4323, 0.3959, 0.3875, 0.3792, 0.3775, 0.3755, 0.3740, 0.3720, 0.3580, 0.3460, 0.3050, 0.2664],
+      acc:   [2.8,    9.5,    16.3,   26.1,   30.5,   34.2,   35.9,   40.5,   44.2,   47.1,   49.8,   51.2,   53.7,   54.8],
+      ymin: 0.0035,
+      ymax: 1.5,
+      yticks: [1.0, 0.3, 0.1, 0.03, 0.01, 0.004],
+      xticks: [2, 4, 8, 12, 24, 48, 80, 160, 320],
+      cap: "24-loop Sudoku test-time trajectory (median max-token signal across 2,048 boards, log-log scale): pass-level ΔS drops 230× toward zero (1.17 → 0.005), crossing τ = 0.0091 once boards settle, while naive sublayer err stays stuck around 0.27–0.38 to refill the α decay leak."
+    },
+    s12: {
+      trainLoops: 12,
+      tau: 0.0130,
+      tauLabel: "Calibrated τ = 0.0130 (p50 exit = Loop 26 · mean = 69.5)",
+      loops: [2,      3,      4,      6,      8,      12,     16,     21,     25,     36,     55,     96,     160],
+      ds:    [0.8965, 0.1578, 0.0832, 0.0402, 0.0261, 0.0168, 0.0136, 0.0122, 0.0116, 0.0108, 0.0102, 0.0098, 0.0095],
+      err:   [1.2891, 0.4340, 0.3683, 0.3271, 0.3150, 0.3084, 0.3056, 0.3042, 0.3038, 0.3033, 0.3029, 0.2650, 0.2196],
+      acc:   [13.6,   24.8,   33.7,   37.3,   38.9,   40.3,   40.9,   41.4,   41.7,   42.2,   42.5,   42.6,   42.7],
+      ymin: 0.007,
+      ymax: 1.6,
+      yticks: [1.0, 0.3, 0.1, 0.03, 0.01],
+      xticks: [2, 4, 8, 12, 25, 55, 96, 160],
+      cap: "12-loop Sudoku test-time trajectory: validation calibration picks the exact same τ = 0.0130 (41.6% at 70.9 loops vs. 41.6% at 160 loops on the unseen split), whereas naive err plateaus near ~0.30."
+    },
+    maze: {
+      trainLoops: 12,
+      tau: 0.0596,
+      tauLabel: "Calibrated τ = 0.060 (p50 exit = Loop 13 · mean = 14.0 · 21.8%)",
+      loops: [2,      3,      4,      6,      8,      10,     12,     14,     16,     24,     48,     96,     160],
+      ds:    [1.4494, 0.2796, 0.1839, 0.1157, 0.0778, 0.0667, 0.0548, 0.0459, 0.0425, 0.0385, 0.0368, 0.0362, 0.0360],
+      err:   [1.0993, 0.9883, 0.9579, 0.9317, 0.9158, 0.8980, 0.8824, 0.8663, 0.8433, 0.8020, 0.7985, 0.7960, 0.7950],
+      acc:   [14.2,   16.8,   18.5,   19.8,   20.3,   20.8,   21.2,   21.6,   21.7,   21.6,   20.5,   19.3,   19.2],
+      ymin: 0.025,
+      ymax: 1.8,
+      yticks: [1.5, 0.8, 0.3, 0.1, 0.06, 0.03],
+      xticks: [2, 4, 8, 12, 16, 24, 48, 96, 160],
+      cap: "Maze-Hard (30×30) trajectory across 1,000 test grids: ΔS drops 30× over the first 14 loops so puzzles exit right at peak solve rate (21.8% vs. 19.2% at 160 loops), before late-loop drift overrides solved path cells."
+    }
+  };
+
+  let curK = "s24", hIdx = null;
+
+  function el(t, a = {}, txt = null) {
+    const n = document.createElementNS(NS, t);
+    for (const [k, v] of Object.entries(a)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function draw() {
+    svg.innerHTML = "";
+    const C = CASES[curK];
+    const xs = C.loops;
+    const pL = 64, pR = 26, pT = 20, pB = 46;
+    const W = 920 - pL - pR, H = 350 - pT - pB;
+
+    const lx0 = Math.log2(xs[0]), lx1 = Math.log2(xs[xs.length - 1]);
+    const ly0 = Math.log10(C.ymin), ly1 = Math.log10(C.ymax);
+    const xp = s => pL + ((Math.log2(s) - lx0) / (lx1 - lx0)) * W;
+    const yp = v => pT + H - ((Math.log10(Math.max(C.ymin, v)) - ly0) / (ly1 - ly0)) * H;
+
+    // Horizontal log-grid lines
+    C.yticks.forEach(v => {
+      const y = yp(v);
+      svg.appendChild(el("line", {
+        x1: pL, y1: y, x2: pL + W, y2: y,
+        style: "stroke:var(--d-line);stroke-width:1.1;opacity:0.85"
+      }));
+      const lbl = v >= 0.1 ? v.toFixed(1) : (v >= 0.01 ? v.toFixed(2) : v.toFixed(3));
+      svg.appendChild(el("text", {
+        x: pL - 8, y: y + 4, "text-anchor": "end",
+        style: "font:500 11.2px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--d-muted)"
+      }, lbl));
+    });
+
+    // X-axis loop ticks
+    const tickSet = new Set(C.xticks);
+    xs.forEach(s => {
+      if (!tickSet.has(s)) return;
+      const x = xp(s);
+      svg.appendChild(el("text", {
+        x, y: pT + H + 19, "text-anchor": "middle",
+        style: "font:600 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--d-ink)"
+      }, `${s}`));
+    });
+    svg.appendChild(el("text", {
+      x: pL + W / 2, y: 342, "text-anchor": "middle",
+      style: "font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--d-muted)"
+    }, `Test-Time Loop Iteration (log scale · Train N = ${C.trainLoops})`));
+
+    // Vertical Train N marker
+    const tx = xp(C.trainLoops);
+    svg.appendChild(el("line", {
+      x1: tx, y1: pT, x2: tx, y2: pT + H,
+      style: "stroke:var(--d-muted);stroke-width:1.3;stroke-dasharray:5 4;opacity:0.75"
+    }));
+    svg.appendChild(el("text", {
+      x: tx + 6, y: pT + 14, "text-anchor": "start",
+      style: "font:600 11px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--d-muted)"
+    }, `Train N=${C.trainLoops}`));
+
+    // Horizontal calibrated tau cutoff line
+    const ty = yp(C.tau);
+    svg.appendChild(el("line", {
+      x1: pL, y1: ty, x2: pL + W, y2: ty,
+      style: "stroke:var(--dc-tau);stroke-width:1.9;stroke-dasharray:6 4"
+    }));
+    svg.appendChild(el("text", {
+      x: pL + 8, y: ty - 7, "text-anchor": "start",
+      style: "font:700 11.2px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--dc-tau)"
+    }, C.tauLabel));
+
+    const idx = (hIdx !== null && hIdx < xs.length) ? hIdx : Math.min(7, xs.length - 1);
+    const hx = xp(xs[idx]);
+    svg.appendChild(el("line", {
+      x1: hx, y1: pT, x2: hx, y2: pT + H,
+      style: "stroke:var(--d-ink);stroke-width:1.3;opacity:0.38"
+    }));
+
+    // 1. Naive delta gap err curve (dashed red)
+    const errPts = xs.map((s, i) => `${xp(s)},${yp(C.err[i])}`).join(" ");
+    svg.appendChild(el("polyline", {
+      points: errPts,
+      style: "fill:none;stroke:var(--dc-err);stroke-width:2.7;stroke-dasharray:6 4;stroke-linejoin:round"
+    }));
+    xs.forEach((s, i) => svg.appendChild(el("circle", {
+      cx: xp(s), cy: yp(C.err[i]), r: i === idx ? 5.6 : 3.8,
+      style: `fill:var(--dc-err);stroke:var(--d-bg);stroke-width:${i === idx ? 1.6 : 0}`
+    })));
+
+    // 2. Pass-level ΔS curve (solid green)
+    const dsPts = xs.map((s, i) => `${xp(s)},${yp(C.ds[i])}`).join(" ");
+    svg.appendChild(el("polyline", {
+      points: dsPts,
+      style: "fill:none;stroke:var(--dc-ds);stroke-width:3.2;stroke-linejoin:round;stroke-linecap:round"
+    }));
+    xs.forEach((s, i) => svg.appendChild(el("circle", {
+      cx: xp(s), cy: yp(C.ds[i]), r: i === idx ? 6.0 : 4.2,
+      style: `fill:var(--dc-ds);stroke:var(--d-bg);stroke-width:${i === idx ? 1.8 : 0}`
+    })));
+
+    // Hover hit rects
+    const xCoords = xs.map(xp);
+    xs.forEach((s, i) => {
+      const left = i === 0 ? pL : (xCoords[i - 1] + xCoords[i]) / 2;
+      const right = i === xs.length - 1 ? pL + W : (xCoords[i] + xCoords[i + 1]) / 2;
+      const hit = el("rect", {
+        x: left, y: pT, width: Math.max(8, right - left), height: H,
+        fill: "transparent", style: "cursor:pointer"
+      });
+      hit.addEventListener("mouseenter", () => { hIdx = i; draw(); });
+      svg.appendChild(hit);
+    });
+
+    const curLoop = xs[idx];
+    const curDs = C.ds[idx];
+    const curErr = C.err[idx];
+    const curAcc = C.acc[idx];
+    document.getElementById("lfwDsReadout").innerHTML = [
+      `<div class="lfw-ds-cell"><span>Loop Step</span><strong>${curLoop}</strong></div>`,
+      `<div class="lfw-ds-cell"><span style="color:var(--dc-ds)">Pass ΔS</span><strong>${curDs.toFixed(4)}</strong></div>`,
+      `<div class="lfw-ds-cell"><span style="color:var(--dc-err)">Naive err</span><strong>${curErr.toFixed(3)}</strong></div>`,
+      `<div class="lfw-ds-cell"><span>Fixed Solve</span><strong>${curAcc.toFixed(1)}%</strong></div>`
+    ].join("");
+    document.getElementById("lfwDsCap").textContent = C.cap;
+  }
+
+  document.querySelectorAll("#lfwDsWidget .lfw-ds-tab").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("#lfwDsWidget .lfw-ds-tab").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      curK = b.dataset.k;
+      hIdx = null;
+      draw();
+    });
+  });
+
+  draw();
+})();
+</script>
+
+<p>Halting each puzzle once <code>ΔS</code> stays below a cutoff <code>τ</code> for two passes adapts compute per input (<code>p50</code> = median loops used):</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Zero-shot early stopping using <code>S</code> on the <code>12</code>-loop <code>Ours</code> checkpoints (<code>Acc / TFLOP</code> increases <code>2.3×</code> on Sudoku and <code>8.6×</code> on Maze-Hard).</caption>
+<caption><strong>Table 2.</strong> Adaptive halting on <code>ΔS</code> vs.&nbsp;shallow (<code>1×</code> train) and deep (<code>13×</code> train) fixed loop budgets. <em>(Note: recording <code>fp32</code> gate diagnostics shifts <code>1–2</code> borderline puzzles by <code>0.1%–0.2%</code> relative to Table 1’s compiled <code>bf16</code> eval: <code>42.7%</code> vs.&nbsp;<code>42.6%</code> on Sudoku and <code>21.2%</code>/<code>19.2%</code> vs.&nbsp;<code>21.3%</code>/<code>19.4%</code> on Maze.)</em></caption>
 <colgroup>
-<col style="width: 13%">
-<col style="width: 13%">
-<col style="width: 18%">
-<col style="width: 18%">
-<col style="width: 18%">
-<col style="width: 18%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 14%">
+<col style="width: 19%">
+<col style="width: 19%">
+<col style="width: 19%">
 </colgroup>
 <thead>
 <tr class="header">
-<th>Task</th>
-<th>Method</th>
-<th style="text-align: right;">Mean Loops</th>
-<th style="text-align: right;">TFLOPs</th>
+<th>Checkpoint (<code>Ours</code>)</th>
+<th>Stopping Policy</th>
+<th>Mean Loops (<code>p50</code>)</th>
+<th style="text-align: right;">TFLOPs / Ex</th>
 <th style="text-align: right;">Solve (%)</th>
 <th style="text-align: right;">Acc / TFLOP</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Sudoku (<code>9×9</code>)</td>
-<td>Ours (<code>160</code> loops)</td>
-<td style="text-align: right;"><code>160.0</code></td>
+<td>Sudoku (<code>12</code> train loops)</td>
+<td>Fixed <code>12</code> loops (<code>1×</code> train)</td>
+<td><code>12.0</code> (<code>12</code>)</td>
+<td style="text-align: right;"><code>0.35</code></td>
+<td style="text-align: right;"><code>40.3%</code></td>
+<td style="text-align: right;"><code>115.1</code></td>
+</tr>
+<tr class="even">
+<td>Sudoku (<code>12</code> train loops)</td>
+<td>Fixed <code>160</code> loops (<code>13×</code> train)</td>
+<td><code>160.0</code> (<code>160</code>)</td>
 <td style="text-align: right;"><code>4.67</code></td>
 <td style="text-align: right;"><code>42.7%</code></td>
 <td style="text-align: right;"><code>9.1</code></td>
 </tr>
-<tr class="even">
-<td>Sudoku (<code>9×9</code>)</td>
-<td><strong>Ours + Stop on <code>S</code></strong></td>
-<td style="text-align: right;"><strong><code>69.5</code></strong></td>
+<tr class="odd">
+<td>Sudoku (<code>12</code> train loops)</td>
+<td><strong>Stop on <code>ΔS</code> (<code>τ = 0.013</code>)</strong></td>
+<td><strong><code>69.5</code> (<code>26</code>)</strong></td>
 <td style="text-align: right;"><strong><code>2.03</code></strong></td>
 <td style="text-align: right;"><strong><code>42.7%</code></strong></td>
 <td style="text-align: right;"><strong><code>21.0</code></strong></td>
 </tr>
+<tr class="even">
+<td>Sudoku (<code>24</code> train loops)</td>
+<td>Fixed <code>24</code> loops (<code>1×</code> train)</td>
+<td><code>24.0</code> (<code>24</code>)</td>
+<td style="text-align: right;"><code>0.70</code></td>
+<td style="text-align: right;"><code>40.5%</code></td>
+<td style="text-align: right;"><code>57.8</code></td>
+</tr>
 <tr class="odd">
-<td>Maze-Hard (<code>30×30</code>)</td>
-<td>Ours (<code>160</code> loops)</td>
-<td style="text-align: right;"><code>160.0</code></td>
+<td>Sudoku (<code>24</code> train loops)</td>
+<td>Fixed <code>160</code> loops (<code>6.7×</code> train)</td>
+<td><code>160.0</code> (<code>160</code>)</td>
+<td style="text-align: right;"><code>4.67</code></td>
+<td style="text-align: right;"><code>53.7%</code></td>
+<td style="text-align: right;"><code>11.5</code></td>
+</tr>
+<tr class="even">
+<td>Sudoku (<code>24</code> train loops)</td>
+<td>Fixed <code>320</code> loops (<code>13×</code> train)</td>
+<td><code>320.0</code> (<code>320</code>)</td>
+<td style="text-align: right;"><code>9.34</code></td>
+<td style="text-align: right;"><code>54.8%</code></td>
+<td style="text-align: right;"><code>5.9</code></td>
+</tr>
+<tr class="odd">
+<td>Sudoku (<code>24</code> train loops)</td>
+<td><strong>Stop on <code>ΔS</code> (<code>τ = 0.009</code>)</strong></td>
+<td><strong><code>150.9</code> (<code>58</code>)</strong></td>
+<td style="text-align: right;"><strong><code>4.40</code></strong></td>
+<td style="text-align: right;"><strong><code>54.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>12.4</code></strong></td>
+</tr>
+<tr class="even">
+<td>Maze-Hard (<code>12</code> train loops)</td>
+<td>Fixed <code>12</code> loops (<code>1×</code> train)</td>
+<td><code>12.0</code> (<code>12</code>)</td>
+<td style="text-align: right;"><code>2.92</code></td>
+<td style="text-align: right;"><code>21.2%</code></td>
+<td style="text-align: right;"><code>7.3</code></td>
+</tr>
+<tr class="odd">
+<td>Maze-Hard (<code>12</code> train loops)</td>
+<td>Fixed <code>160</code> loops (<code>13×</code> train)</td>
+<td><code>160.0</code> (<code>160</code>)</td>
 <td style="text-align: right;"><code>38.88</code></td>
 <td style="text-align: right;"><code>19.2%</code></td>
 <td style="text-align: right;"><code>0.49</code></td>
 </tr>
 <tr class="even">
-<td>Maze-Hard (<code>30×30</code>)</td>
-<td><strong>Ours + Stop on <code>S</code></strong></td>
-<td style="text-align: right;"><strong><code>21.2</code></strong></td>
-<td style="text-align: right;"><strong><code>5.15</code></strong></td>
-<td style="text-align: right;"><strong><code>21.9%</code></strong></td>
-<td style="text-align: right;"><strong><code>4.25</code></strong></td>
+<td>Maze-Hard (<code>12</code> train loops)</td>
+<td><strong>Stop on <code>ΔS</code> (<code>τ = 0.060</code>)</strong></td>
+<td><strong><code>14.0</code> (<code>13</code>)</strong></td>
+<td style="text-align: right;"><strong><code>3.40</code></strong></td>
+<td style="text-align: right;"><strong><code>21.8%</code></strong></td>
+<td style="text-align: right;"><strong><code>6.4</code></strong></td>
 </tr>
 </tbody>
 </table>
+<ul>
+<li><strong>Easy boards exit early while hard boards keep looping.</strong> On <code>24</code>-loop Sudoku, half of boards exit by loop <code>58</code> while hard boards run to <code>320</code>, reaching <code>54.7%</code> at <code>4.40 TFLOPs</code>—beating fixed <code>160</code> loops (<code>53.7%</code> at <code>4.67 TFLOPs</code>) at lower mean compute and cutting <code>320</code>-loop FLOPs by <code>53%</code>. On Maze-Hard, <code>ΔS</code> exits around loop <code>14</code> (<code>21.8%</code>), preventing the <code>-2.0</code>-point degradation seen at <code>160</code> loops.</li>
+</ul>
+<section id="principled-threshold-selection-without-test-leakage" class="level4">
+<h4 class="anchored" data-anchor-id="principled-threshold-selection-without-test-leakage">Principled Threshold Selection Without Test Leakage</h4>
+<p>Because <code>if delta_S &lt; tau: break</code> still requires choosing a cutoff <code>τ</code> without peeking at test labels, two principled approaches apply directly:</p>
+<ol type="1">
+<li><strong>Conformal / validation risk calibration (<code>CALM</code> <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[17]</a></span>):</strong> Pick <code>τ</code> on a small held-out calibration split—either maximizing validation solve rate or, without any ground-truth labels, bounding prediction disagreement against the deep rollout via Learn-Then-Test risk control <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[17]</a></span>. Splitting our eval sets <code>50/50</code> into calibration and unseen test halves selects the <strong>exact same <code>τ = 0.013</code></strong> on <code>12</code>-loop Sudoku (<code>41.6%</code> at <code>70.9</code> loops vs.&nbsp;<code>41.6%</code> at <code>160</code> loops on the unseen half) and <strong><code>τ = 0.060</code></strong> on Maze-Hard (<code>20.8%</code> at <code>13.8</code> loops vs.&nbsp;<code>18.4%</code> at <code>160</code> loops and <code>20.0%</code> at <code>12</code> loops on the unseen half).</li>
+<li><strong>Threshold-free learned halting (<code>HRM</code>/<code>TRM</code> Q-halting <span class="citation" data-cites="wang2025hrm jolicoeur2025trm"><a href="#ref-wang2025hrm" role="doc-biblioref">[3]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[4]</a></span>, <code>PonderNet</code> <span class="citation" data-cites="banino2021pondernet"><a href="#ref-banino2021pondernet" role="doc-biblioref">[18]</a></span>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[19]</a></span>):</strong> Train a scalar Q-exit head (<code>Q_halt &gt; 0.5</code>) predicting whether the current answer is already complete, or regularize per-step exit probabilities against a geometric prior <span class="citation" data-cites="banino2021pondernet"><a href="#ref-banino2021pondernet" role="doc-biblioref">[18]</a></span>. Recent looped-LM studies note that joint halting losses can entangle latent trajectory formation with exit timing <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[13]</a></span>; feeding detached per-token <code>ΔS</code> directly into a post-hoc Q-head or token-level <code>MoR</code> router gives a fixed <code>0.5</code> probability decision rule without perturbing loop training.</li>
+</ol>
+</section>
 </section>
 </section>
 <section id="next-directions" class="level2">
 <h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
 <ol type="1">
-<li><strong>Scaling up the model.</strong> Here we held a <code>6.8M</code> <code>2</code>-layer core fixed to isolate cross-loop state flow and stopping. The main next step is scaling this cognitive core to larger Prelude–Core–Coda depth-recurrent language models (<code>100M–1B+</code> parameters) paired with strided <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[14]</a></span>, where <code>S_attn</code> and <code>S_mlp</code> live only on the single active token being decoded and add zero bytes to the past-token KV cache.</li>
-<li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[15]</a></span>).</strong> Puzzle-level stopping still runs all <code>81</code> or <code>900</code> tokens until the hardest token settles. Using per-token change in <code>S</code> to skip MLP (<code>54%–66%</code> of FLOPs) and state writes on settled tokens while keeping their latest <code>K, V</code> live in Attention can cut FLOPs inside partially solved inputs during both training and inference.</li>
+<li><strong>Scaling up the model (<code>100M–1B+</code> causal LMs).</strong> <strong>Recurloop</strong> (<code>113M–1.3B</code>) <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> recently showed that clean stream separation lets a <code>1.3B</code> looped Transformer surpass a <code>2B</code> dense baseline across math and coding benchmarks. Scaling our shared <code>(S_attn, S_mlp)</code> core to <code>100M–1B+</code> Prelude–Core–Coda language models paired with <strong>Parallel KV</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span> or strided <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[20]</a></span> keeps <code>S_attn, S_mlp</code> strictly on the active token being decoded—adding zero bytes to the past-token KV cache.</li>
+<li><strong>Token-level early exit (<code>Mixture-of-Recursions</code>, <code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[19]</a></span>).</strong> Puzzle-level stopping still runs all <code>81</code> or <code>900</code> tokens until the hardest token settles. Routing only tokens with high <code>ΔS</code> through MLP (<code>54%–66%</code> of FLOPs) and state writes while keeping settled tokens’ latest <code>K, V</code> live in Attention can cut FLOPs inside partially solved inputs during both training and inference.</li>
 </ol>
 </section>
 <section id="appendix-loop-blend" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-loop-blend">Appendix A: Why Loop-Axis Gated Delta Blends <code>(1 - g) * v + g * o</code></h2>
-<p>Standard <strong>token-axis</strong> Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[13]</a></span> and our <strong>loop-axis</strong> cell use the same state update <code>S = alpha * S + beta * outer(k, v - (alpha * k) @ S)</code>, yet only the loop-axis cell blends <code>(1 - g) * v + g * o</code> at the end. Comparing where <code>v</code>, <code>k</code>, and <code>q</code> come from shows why:</p>
+<p>Standard <strong>token-axis</strong> Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[16]</a></span> and our <strong>loop-axis</strong> cell use the same state update <code>S = alpha * S + beta * outer(k, v - (alpha * k) @ S)</code>, yet only the loop-axis cell blends <code>(1 - g) * v + g * o</code> at the end. Comparing where <code>v</code>, <code>k</code>, and <code>q</code> come from shows why:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Token-axis Gated DeltaNet (REPLACES Softmax Attention across tokens t)</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>q, k, v <span class="op">=</span> l2_norm(x <span class="op">@</span> W_q.T), l2_norm(x <span class="op">@</span> W_k.T), x <span class="op">@</span> W_v.T   <span class="co"># project input x</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> (alpha <span class="op">*</span> k) <span class="op">@</span> S)          <span class="co"># S: [B, dk, D] across tokens</span></span>
@@ -2492,9 +2886,8 @@ body.quarto-dark .lfw-res-widget {
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="appendix-early-stopping" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Leaky-Bucket Derivation for Early Stopping on <code>S</code></h2>
-<p>At first glance, halting when the delta prediction gap <code>err = v - (alpha * k) @ S</code> approaches <code>0</code> looks natural <span class="citation" data-cites="le2026survey"><a href="#ref-le2026survey" role="doc-biblioref">[10]</a></span>. In practice, <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak.</p>
-<p>Compare <code>err</code> (measured <em>mid-pass</em>, after the drain and before the refill) against <code>S_after - S_before</code> (measured <em>end-of-pass</em>, after the refill puts back what leaked):</p>
+<h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Leaky-Bucket Derivation for Early Stopping on <code>ΔS</code></h2>
+<p>Why does <code>err = v - (alpha * k) @ S</code> stay stuck around <code>0.27–0.38</code> in the chart above while <code>ΔS</code> drops cleanly toward <code>0</code>? Because <strong><code>alpha &lt; 1</code> turns <code>S</code> into a leaky bucket</strong>: even after a token has settled on its answer (<code>v = 10.0</code> on every subsequent pass), <code>alpha</code> drains <code>(1 - alpha)</code> out of <code>S</code> mid-step, so <code>err</code> stays permanently non-zero just to refill that leak:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1-token converged trace (v = 10.0 forever, k = 1.0, alpha = 0.8, beta = 0.5)</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># By Loop 20, S has already converged to 8.33:</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>S_before  <span class="op">=</span> <span class="fl">8.33</span>                        <span class="co"># 1. Start of pass: bucket sits at 8.33</span></span>
@@ -2504,15 +2897,15 @@ body.quarto-dark .lfw-res-widget {
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Since S_after = S_before - leak + inflow, subtracting S_before cancels the leak:</span></span>
 <span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>net_change <span class="op">=</span> S_after <span class="op">-</span> S_before         <span class="co"># == inflow - leak == 1.67 - 1.67 == 0.00!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>In our <code>2</code>-layer core, Layer 0 and Layer 1 also write into overlapping slots of the shared <code>S</code> matrix (<code>mean |cos(k_L0, k_L1)| ≈ 0.40</code>), nudging <code>S</code> in opposite directions inside a pass (<code>+d</code> then <code>-d</code>). Measuring <code>||S_after - S_before||_F / ||S_after||_F</code> across the full <code>2</code>-layer pass cancels both the <code>alpha</code> leak and the within-pass push-pull (<code>54.7%</code> vs.&nbsp;<code>36.4%</code> for raw <code>err</code> at <code>~155</code> mean loops on <code>24</code>-loop Sudoku, with zero extra memory allocations because <code>S_before</code> is already the input tuple to <code>Block.forward</code>).</p>
+<p>In our <code>2</code>-layer core, Layer 0 and Layer 1 also write into overlapping slots of the shared <code>S</code> matrix (<code>mean |cos(k_L0, k_L1)| ≈ 0.40</code>), nudging <code>S</code> in opposite directions inside a pass (<code>+d</code> then <code>-d</code>). Measuring <code>ΔS = ||S_after - S_before||_F / ||S_after||_F</code> across the full <code>2</code>-layer pass cancels both the <code>alpha</code> leak and the within-pass push-pull with zero extra memory allocations (<code>S_before</code> is already the input tuple to <code>Block.forward</code>).</p>
 </section>
 <section id="appendix-ablations" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-ablations">Appendix C: Component Ablations and Deeper Training Loops</h2>
+<h2 class="anchored" data-anchor-id="appendix-ablations">Appendix C: Ablations, Deeper Loops, and 78k-Step Training</h2>
 <section id="channel-separation-and-update-frequency-b0-a1-a2-a3" class="level3">
 <h3 class="anchored" data-anchor-id="channel-separation-and-update-frequency-b0-a1-a2-a3">1. Channel Separation and Update Frequency (<code>B0 → A1 → A2 → A3</code>)</h3>
-<p>Starting from <code>InfiLoop</code> (<code>B0</code>), each row below changes one piece of our design (<code>12</code> train loops → <code>160</code> test loops). <code>A2</code> and <code>A3</code> have the exact same parameter count because Layer 0 and Layer 1 share <code>attn_cell</code> and <code>mlp_cell</code> weights:</p>
+<p>Starting from <code>InfiLoop</code> (<code>B0</code>), each row below changes one piece of our design (<code>12</code> train loops → <code>160</code> test loops). <code>A2</code> and <code>A3</code> have identical parameter counts (<code>+52K</code>) because Layer 0 and Layer 1 share <code>attn_cell</code> and <code>mlp_cell</code> weights:</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Component ablation on Sudoku-Extreme (<code>2,048</code> boards) and Maze-Hard (<code>1,000</code> mazes). Sharing one matrix between Attention and MLP (<code>A1</code>) collides at <code>160</code> loops on both tasks (<code>5.3%</code> and <code>0.0%</code>).</caption>
+<caption><strong>Table 3.</strong> Component ablation on Sudoku-Extreme (<code>2,048</code> boards) and Maze-Hard (<code>1,000</code> mazes). Sharing one matrix (<code>A1</code>) collapses at <code>160</code> loops on both tasks (<code>5.3%</code> and <code>0.0%</code>); pass-end splitting (<code>A2</code>) removes that collapse but underfits Maze (<code>12.3%</code>), which per-layer updating (<code>A3</code>) recovers (<code>21.3%</code>).</caption>
 <colgroup>
 <col style="width: 11%">
 <col style="width: 14%">
@@ -2575,9 +2968,9 @@ body.quarto-dark .lfw-res-widget {
 </section>
 <section id="deeper-training-loops-12-24-36-on-sudoku-extreme" class="level3">
 <h3 class="anchored" data-anchor-id="deeper-training-loops-12-24-36-on-sudoku-extreme">2. Deeper Training Loops (<code>12 → 24 → 36</code>) on Sudoku-Extreme</h3>
-<p>Training on <code>24</code> and <code>36</code> loops per board (<code>1,200</code> puzzle batches, rolled out to <code>320</code> test loops = <code>9.34 TFLOPs</code>):</p>
+<p>Training on <code>24</code> and <code>36</code> loops per board (<code>600</code> vs.&nbsp;<code>1,200</code> puzzle batches, rolled out to <code>320</code> test loops = <code>13,440</code> layer visits = <code>9.34 TFLOPs</code>):</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Deeper training loops on Sudoku-Extreme (<code>0.0%</code> broken boards at <code>320</code> loops across all <code>24</code>- and <code>36</code>-loop <code>1,200</code>-batch runs; early stopping on <code>24</code>-loop <code>Ours</code> raises <code>Acc / TFLOP</code> <code>2.1×</code> from <code>5.9</code> to <code>12.4</code>).</caption>
+<caption><strong>Table 4.</strong> Deeper training loops on Sudoku-Extreme. At equal training FLOPs (<code>600</code> batches = half the puzzle diversity), <code>24</code>-loop training underperforms <code>12</code>-loop training (<code>22.5%</code> vs.&nbsp;<code>42.6%</code>); at matched <code>1,200</code> puzzle batches (<code>2×</code> steps), <code>24</code>-loop <code>Ours</code> climbs <code>+14.3</code> points at test time (<code>40.5% → 54.8%</code>, <code>0.0%</code> broken boards).</caption>
 <colgroup>
 <col style="width: 11%">
 <col style="width: 11%">
@@ -2650,6 +3043,66 @@ body.quarto-dark .lfw-res-widget {
 </tbody>
 </table>
 </section>
+<section id="full-78k-step-sudoku-curve-and-1000-puzzle-memorization" class="level3">
+<h3 class="anchored" data-anchor-id="full-78k-step-sudoku-curve-and-1000-puzzle-memorization">3. Full <code>78k</code>-Step Sudoku Curve and <code>1,000</code>-Puzzle Memorization</h3>
+<p>Training both <code>Ours</code> and <code>InfiLoop</code> across the full <code>78,125</code>-step schedule (<code>B = 768</code>, <code>5</code> passes over <code>1,000</code> base Sudoku puzzles × <code>1,000</code> symmetry shuffles):</p>
+<table class="caption-top table">
+<caption><strong>Table 5.</strong> Full <code>78k</code>-step Sudoku-Extreme learning curve (<code>12</code> train loops). <code>Ours</code> converges faster through <code>39k</code> steps (<code>+14.6</code> points at <code>26k</code>), peaks at <code>83.7%</code> (<code>52k</code>), and then memorizes the <code>1,000</code> base training puzzles (<code>2.3×</code> lower training loss <code>0.042</code> vs.&nbsp;<code>0.095</code>, <code>95.1%</code> train vs.&nbsp;<code>72.9%</code> test at <code>12</code> loops), whereas <code>InfiLoop</code>’s <code>[D]+1</code> bottleneck acts as an implicit regularizer (<code>85.3%</code> test at <code>78k</code>). Pairing higher-capacity loop memory with larger base puzzle diversity (<code>10k+</code> base boards) or state regularization is a natural follow-up.</caption>
+<colgroup>
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+<col style="width: 20%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Steps (<code>Epochs</code>)</th>
+<th style="text-align: right;"><code>InfiLoop</code> Train <code>@12</code></th>
+<th style="text-align: right;"><code>Ours</code> Train <code>@12</code></th>
+<th style="text-align: right;"><code>InfiLoop</code> Test <code>@12</code> / <code>@160</code></th>
+<th style="text-align: right;"><code>Ours</code> Test <code>@12</code> / <code>@160</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;"><code>13,020</code> (<code>0.8</code>)</td>
+<td style="text-align: right;"><code>12.5%</code></td>
+<td style="text-align: right;"><strong><code>16.4%</code></strong></td>
+<td style="text-align: right;"><code>15.9%</code> / <code>19.2%</code></td>
+<td style="text-align: right;"><strong><code>20.5%</code> / <code>26.4%</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>26,040</code> (<code>1.7</code>)</td>
+<td style="text-align: right;"><code>51.3%</code></td>
+<td style="text-align: right;"><strong><code>70.1%</code></strong></td>
+<td style="text-align: right;"><code>47.0%</code> / <code>52.8%</code></td>
+<td style="text-align: right;"><strong><code>58.9%</code> / <code>67.4%</code></strong></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><code>39,060</code> (<code>2.5</code>)</td>
+<td style="text-align: right;"><code>73.3%</code></td>
+<td style="text-align: right;"><strong><code>83.3%</code></strong></td>
+<td style="text-align: right;"><code>71.1%</code> / <code>77.2%</code></td>
+<td style="text-align: right;"><strong><code>71.7%</code> / <code>81.1%</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>52,080</code> (<code>3.3</code>)</td>
+<td style="text-align: right;"><code>81.6%</code></td>
+<td style="text-align: right;"><strong><code>92.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>77.1%</code> / <code>86.4%</code></strong></td>
+<td style="text-align: right;"><code>74.9%</code> / <code>83.7%</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><code>78,125</code> (<code>5.0</code>)</td>
+<td style="text-align: right;"><code>88.2%</code></td>
+<td style="text-align: right;"><strong><code>95.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>81.3%</code> / <code>85.3%</code></strong></td>
+<td style="text-align: right;"><code>72.9%</code> / <code>79.9%</code></td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
@@ -2660,44 +3113,59 @@ body.quarto-dark .lfw-res-widget {
 <div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[2] </div><div class="csl-right-inline">N. Saunshi, S. Nishikawa, S. Singh, S. J. Reddi, and S. Kumar, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
 </div>
-<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[3] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+<div id="ref-wang2025hrm" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">G. Wang <em>et al.</em>, <span>“Hierarchical reasoning model,”</span> <em>arXiv preprint arXiv:2506.21734</em>, 2025, Available: <a href="https://arxiv.org/abs/2506.21734">https://arxiv.org/abs/2506.21734</a></div>
 </div>
-<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[4] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+<div id="ref-jolicoeur2025trm" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">A. Jolicoeur-Martineau, <span>“Less is more: Recursive reasoning with tiny networks,”</span> <em>arXiv preprint arXiv:2510.04871</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.04871">https://arxiv.org/abs/2510.04871</a></div>
 </div>
 <div id="ref-li2026infiloop" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[5] </div><div class="csl-right-inline">P. Li, D. Muhtar, Y. He, J. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
 </div>
+<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> <em>arXiv preprint arXiv:2502.05171</em>, 2025, Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+</div>
+<div id="ref-feng2026recurloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">W. Feng <em>et al.</em>, <span>“Recurloop <span>Transformer</span>: Superposition across depth and tokens,”</span> <em>arXiv preprint arXiv:2612.03907</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03907">https://arxiv.org/abs/2612.03907</a></div>
+</div>
 <div id="ref-yu2026mesh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
 </div>
 <div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
 </div>
 <div id="ref-sun2025cod" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">W. Sun, X. Song, P. Li, L. Yin, Y. Zheng, and S. Liu, <span>“The curse of depth in large language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05795">https://arxiv.org/abs/2502.05795</a></div>
 </div>
 <div id="ref-liu2026blog" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">S. Liu, <span>“From model compression to looped transformers.”</span> Blog post, Nov. 2026. Available: <a href="https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/">https://shiweiliuiiiiiii.github.io/blog/2026/from-model-compression-to-looped-transformers/</a></div>
 </div>
 <div id="ref-le2026survey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
 </div>
 <div id="ref-sudokuextreme2025" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Sudoku-extreme dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">https://huggingface.co/datasets/sapientinc/sudoku-extreme</a></div>
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Sudoku-extreme dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/sudoku-extreme">https://huggingface.co/datasets/sapientinc/sudoku-extreme</a></div>
 </div>
 <div id="ref-mazehard2025" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Maze-30x30-hard-1k dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k</a></div>
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">Sapient Intelligence, <span>“Maze-30x30-hard-1k dataset.”</span> Hugging Face Datasets, 2025. Available: <a href="https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k">https://huggingface.co/datasets/sapientinc/maze-30x30-hard-1k</a></div>
 </div>
 <div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
 </div>
-<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">L. Licakova, N. Schmidinger, L. Hauzenberger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> <em>arXiv preprint arXiv:2611.19446</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+<div id="ref-schuster2022calm" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
+</div>
+<div id="ref-banino2021pondernet" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">A. Banino, J. Balaguer, and C. Blundell, <span>“<span>PonderNet</span>: Learning to ponder,”</span> <em>arXiv preprint arXiv:2107.05407</em>, 2021, Available: <a href="https://arxiv.org/abs/2107.05407">https://arxiv.org/abs/2107.05407</a></div>
 </div>
 <div id="ref-bae2025mor" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[15] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">S. Bae, A. Fisch, H. Harutyunyan, T. Ziarko, S.-Y. Kim, and T. Schuster, <span>“Mixture-of-recursions: Learning dynamic recursive depths for adaptive token-level computation,”</span> <em>arXiv preprint arXiv:2507.10524</em>, 2025, Available: <a href="https://arxiv.org/abs/2507.10524">https://arxiv.org/abs/2507.10524</a></div>
+</div>
+<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">L. Licakova, N. Schmidinger, L. Hauzenberger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> <em>arXiv preprint arXiv:2611.19446</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
 </div>
 </div>
 
