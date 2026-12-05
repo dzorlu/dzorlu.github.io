@@ -1818,7 +1818,7 @@ body.quarto-dark .wf-widget {
   --a-teal: #0d9488;
   --a-teal-bg: #ccfbf1;
 
-  margin: 1.2rem 0 1.5rem;
+  margin: 1.2rem 0 1.6rem;
   border: 1px solid var(--a-line);
   border-radius: 12px;
   background: var(--a-bg);
@@ -1871,19 +1871,71 @@ body.quarto-dark .abf-widget {
   border: 1px solid var(--a-line);
   border-radius: 9px;
   padding: 10px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .abf-svg svg { width: 100%; height: auto; display: block; user-select: none; }
-.abf-pre {
-  margin: 0 !important;
-  background: #1a1a18 !important;
-  color: #e8e6e1 !important;
-  border-radius: 8px !important;
-  padding: 10px 13px !important;
-  font: 0.77rem/1.48 ui-monospace, SFMono-Regular, Menlo, monospace !important;
-  overflow-x: auto;
-  white-space: pre !important;
+
+.abf-code-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
+@media (max-width: 1020px) { .abf-code-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px)  { .abf-code-grid { grid-template-columns: 1fr; } }
+
+.abf-ccol {
+  border: 1.5px solid #32322d;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #1a1a18;
+  color: #e8e6e1;
+  cursor: pointer;
+  transition: border-color 0.14s ease, opacity 0.14s ease;
+}
+.abf-ccol.dim { opacity: 0.72; }
+.abf-ccol.sel-a3  { border-color: #38bdf8; box-shadow: 0 0 0 1px #38bdf8; }
+.abf-ccol.sel-nb  { border-color: #f87171; box-shadow: 0 0 0 1px #f87171; }
+.abf-ccol.sel-hc5 { border-color: #c084fc; box-shadow: 0 0 0 1px #c084fc; }
+.abf-ccol.sel-dh4 { border-color: #2dd4bf; box-shadow: 0 0 0 1px #2dd4bf; }
+
+.abf-ccol-hdr {
+  padding: 7px 9px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #252522;
+  border-bottom: 1px solid #353530;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.abf-ccol-hdr span.sub {
+  font-weight: 500;
+  font-size: 0.68rem;
+  color: #a8a69e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.abf-clines {
+  padding: 8px 0;
+  font: 0.68rem/1.52 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-x: auto;
+}
+.abf-ln {
+  padding: 0 8px;
+  white-space: pre;
+  min-height: 1.52em;
+}
+.abf-ln.sec {
+  color: #9c9a92;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.035);
+  margin-top: 3px;
+}
+.abf-ln.dim     { color: #8c8a82; }
+.abf-ln.hi-base { background: rgba(56, 189, 248, 0.16); border-left: 3px solid #38bdf8; padding-left: 5px; color: #e0f2fe; }
+.abf-ln.hi-red  { background: rgba(239, 68, 68, 0.24);  border-left: 3px solid #f87171; padding-left: 5px; color: #fecaca; font-weight: 650; }
+.abf-ln.hi-purp { background: rgba(168, 85, 247, 0.24); border-left: 3px solid #c084fc; padding-left: 5px; color: #f3e8ff; font-weight: 650; }
+.abf-ln.hi-teal { background: rgba(20, 184, 166, 0.24); border-left: 3px solid #2dd4bf; padding-left: 5px; color: #ccfbf1; font-weight: 650; }
 </style>
 
 <div class="abf-widget" id="abfWidget">
@@ -1896,14 +1948,14 @@ body.quarto-dark .abf-widget {
   <div class="abf-svg">
     <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
   </div>
-  <pre class="abf-pre" id="abfCode"></pre>
+  <div class="abf-code-grid" id="abfCodeGrid"></div>
 </div>
 
 <script>
 (function() {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.getElementById("abfSvg");
-  const codeEl = document.getElementById("abfCode");
+  const codeGrid = document.getElementById("abfCodeGrid");
   let mode = "a3";
 
   function el(tag, attrs = {}, txt = null) {
@@ -1913,31 +1965,126 @@ body.quarto-dark .abf-widget {
     return n;
   }
 
-  const CODES = {
-    a3: `# A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step -> 42.6% @ 160
-x = h + x0                                              # [B, T, D]
-u, S = delta_step(sublayer(x), S)                       # returns (1 - g) * v + g * o
-x = rms_norm(x + u)                                     # [B, T, D]`,
+  const COLS = [
+    {
+      key: "a3",
+      title: "A3 · Dual S",
+      sub: "42.6% @160",
+      lines: [
+        ["sec", "# 1. Inside delta_step"],
+        ["",    "S = alpha*S + beta*outer(k,err)"],
+        ["",    "o = q @ S"],
+        ["hi-base", "return (1-g)*v + g*o, S"],
+        ["",    ""],
+        ["sec", "# 2. Outer Pass Loop"],
+        ["",    "for step in range(N_steps):"],
+        ["hi-base", "  x = h + x0            # [D]"],
+        ["",    "  for m in range(2):"],
+        ["",    "    u_a,S_a = delta(attn(x))"],
+        ["hi-base", "    x = rms_norm(x + u_a)"],
+        ["",    "    u_m,S_m = delta(mlp(x))"],
+        ["hi-base", "    x = rms_norm(x + u_m)"],
+        ["hi-base", "  h = x"],
+      ]
+    },
+    {
+      key: "nb",
+      title: "A4 · No-Blend",
+      sub: "32.9% @160",
+      lines: [
+        ["sec", "# 1. Inside delta_step"],
+        ["",    "S = alpha*S + beta*outer(k,err)"],
+        ["",    "o = q @ S"],
+        ["hi-red", "return o, S             # <---"],
+        ["",    ""],
+        ["sec", "# 2. Outer Pass Loop (same)"],
+        ["",    "for step in range(N_steps):"],
+        ["",    "  x = h + x0            # [D]"],
+        ["",    "  for m in range(2):"],
+        ["",    "    u_a,S_a = delta(attn(x))"],
+        ["",    "    x = rms_norm(x + u_a)"],
+        ["",    "    u_m,S_m = delta(mlp(x))"],
+        ["",    "    x = rms_norm(x + u_m)"],
+        ["",    "  h = x"],
+      ]
+    },
+    {
+      key: "hc5",
+      title: "A5 · Space HC5",
+      sub: "45.9% @160",
+      lines: [
+        ["sec", "# 1. delta_step (same)"],
+        ["",    "S = alpha*S + beta*outer(k,err)"],
+        ["",    "o = q @ S"],
+        ["",    "return (1-g)*v + g*o, S"],
+        ["",    ""],
+        ["sec", "# 2. 5 Space Lanes [5, D]"],
+        ["",    "for step in range(N_steps):"],
+        ["hi-purp", "  H = [h+x0, up,dn,lt,rt]"],
+        ["",    "  for m in range(2):"],
+        ["hi-purp", "    u_a,S_a = delta(attn(a@H))"],
+        ["hi-purp", "    H = norm(M_5x5@H + b*u_a)"],
+        ["hi-purp", "    u_m,S_m = delta(mlp(a@H))"],
+        ["hi-purp", "    H = norm(M_5x5@H + b*u_m)"],
+        ["hi-purp", "  h = norm(w_out @ H)"],
+      ]
+    },
+    {
+      key: "dh4",
+      title: "A6 · Depth HC4",
+      sub: "Data-blind",
+      lines: [
+        ["sec", "# 1. delta_step (same)"],
+        ["",    "S = alpha*S + beta*outer(k,err)"],
+        ["",    "o = q @ S"],
+        ["",    "return (1-g)*v + g*o, S"],
+        ["",    ""],
+        ["sec", "# 2. 4 Depth Lanes [4, D]"],
+        ["hi-teal", "h_m2, h_m3 = 0, 0"],
+        ["",    "for step in range(N_steps):"],
+        ["hi-teal", "  H = [h+x0, h, h_m2, h_m3]"],
+        ["",    "  for m in range(2):"],
+        ["hi-teal", "    u_a,S_a = delta(attn(a@H))"],
+        ["hi-teal", "    H = norm(M_4x4@H + b*u_a)"],
+        ["hi-teal", "    u_m,S_m = delta(mlp(a@H))"],
+        ["hi-teal", "    H = norm(M_4x4@H + b*u_m)"],
+        ["hi-teal", "  h_m3,h_m2,h = h_m2,h,w_out@H"],
+      ]
+    }
+  ];
 
-    nb: `# A4 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% @ 160
-x = h + x0                                              # [B, T, D] (unchanged)
-o, S = delta_step_noblend(sublayer(x), S)               # returns pure o = q @ S!
-x = rms_norm(x + o)                                     # [B, T, D]`,
+  // Build 4-column code diff cards once
+  const colEls = {};
+  COLS.forEach(col => {
+    const wrap = document.createElement("div");
+    wrap.className = "abf-ccol";
+    wrap.innerHTML = `<div class="abf-ccol-hdr"><span>${col.title}</span><span class="sub">${col.sub}</span></div>`;
+    const body = document.createElement("div");
+    body.className = "abf-clines";
+    col.lines.forEach(([cls, txt]) => {
+      const d = document.createElement("div");
+      d.className = "abf-ln" + (cls ? " " + cls : "");
+      d.textContent = txt;
+      body.appendChild(d);
+    });
+    wrap.appendChild(body);
+    wrap.addEventListener("click", () => setMode(col.key));
+    codeGrid.appendChild(wrap);
+    colEls[col.key] = wrap;
+  });
 
-    hc5: `# A5 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
-H    = stack([h + x0, h_up, h_down, h_left, h_right], dim=-2)  # [B, T, 5, D]
-x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 5 -> 1 ([B, T, D])
-u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
-H    = rms_norm(M_5x5(H) @ H + b(x_in) * u)                    # [B, T, 5, D]`,
+  function setMode(nextMode) {
+    mode = nextMode;
+    document.querySelectorAll("#abfWidget .abf-tab").forEach(b => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    Object.entries(colEls).forEach(([k, node]) => {
+      node.className = "abf-ccol " + (k === mode ? `sel-${mode}` : "dim");
+    });
+    renderSvg();
+  }
 
-    dh4: `# A6 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
-H    = stack([h + x0, h_m1, h_m2, h_m3], dim=-2)               # [B, T, 4, D] (zero 2D reshape)
-x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 4 -> 1 ([B, T, D])
-u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
-H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
-  };
-
-  function render() {
+  function renderSvg() {
     svg.innerHTML = "";
     const defs = el("defs");
     [["abfInk","var(--a-ink)"],["abfBlu","var(--a-blue)"],["abfGrn","var(--a-green)"],["abfPur","var(--a-purp)"],["abfTea","var(--a-teal)"]].forEach(([id, c]) => {
@@ -2018,20 +2165,13 @@ H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
     svg.appendChild(el("rect", { x: 970, y: 66, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
     svg.appendChild(el("text", { x: 999, y: 95, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
     svg.appendChild(el("text", { x: 999, y: 113, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${nStr},D]` : "[D]"));
-
-    codeEl.textContent = CODES[mode];
   }
 
   document.querySelectorAll("#abfWidget .abf-tab").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll("#abfWidget .abf-tab").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      mode = btn.dataset.mode;
-      render();
-    });
+    btn.addEventListener("click", () => setMode(btn.dataset.mode));
   });
 
-  render();
+  setMode("a3");
 })();
 </script>
 
