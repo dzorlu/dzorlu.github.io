@@ -353,6 +353,7 @@ div.csl-indent {
   <li><a href="#inside-one-shared-layer-hyper-connections-and-mhc" id="toc-inside-one-shared-layer-hyper-connections-and-mhc" class="nav-link" data-scroll-target="#inside-one-shared-layer-hyper-connections-and-mhc">Inside One Shared Layer: Hyper-Connections and <code>mHC</code></a>
   <ul class="collapse">
   <li><a href="#where-deepseeks-mhc-fits-in" id="toc-where-deepseeks-mhc-fits-in" class="nav-link" data-scroll-target="#where-deepseeks-mhc-fits-in">Where DeepSeek’s <code>mHC</code> Fits In</a></li>
+  <li><a href="#how-attention-residuals-hyper-connections-and-gated-delta-overlap" id="toc-how-attention-residuals-hyper-connections-and-gated-delta-overlap" class="nav-link" data-scroll-target="#how-attention-residuals-hyper-connections-and-gated-delta-overlap">How Attention Residuals, Hyper-Connections, and Gated Delta Overlap</a></li>
   </ul></li>
   <li><a href="#parallel-kv-caching-at-decode-time" id="toc-parallel-kv-caching-at-decode-time" class="nav-link" data-scroll-target="#parallel-kv-caching-at-decode-time">Parallel KV Caching at Decode Time</a></li>
   <li><a href="#results-and-connection-to-our-cognitive-core" id="toc-results-and-connection-to-our-cognitive-core" class="nav-link" data-scroll-target="#results-and-connection-to-our-cognitive-core">Results and Connection to Our Cognitive Core</a></li>
@@ -1400,6 +1401,54 @@ body.quarto-dark .rl-hc-widget {
 <p>In unconstrained Hyper-Connections, <code>M = I_2 + scale * tanh(...)</code> has unconstrained row and column sums. Multiplying unconstrained <code>2×2</code> matrices across dozens of layers or loop steps can quietly compound norms until gradients explode.</p>
 <p>DeepSeek’s <strong>Manifold-Constrained Hyper-Connections (<code>mHC</code>)</strong> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[5]</a></span> fixes this by projecting <code>M</code> onto <strong>doubly stochastic matrices</strong> (via Sinkhorn normalization), where every entry is non-negative and every row and column sums to <code>1.0</code>. Because every output lane becomes a convex average of the input lanes, signal norms cannot blow up no matter how deep you stack or loop the core.</p>
 </section>
+<section id="how-attention-residuals-hyper-connections-and-gated-delta-overlap" class="level3">
+<h3 class="anchored" data-anchor-id="how-attention-residuals-hyper-connections-and-gated-delta-overlap">How Attention Residuals, Hyper-Connections, and Gated Delta Overlap</h3>
+<p>Stepping back, <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[6]</a></span> and <strong>Hyper-Connections / <code>mHC</code></strong> <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[4]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[5]</a></span> solve the exact same bottleneck: preventing fixed <code>x = x + f(x)</code> residual addition from muddying early embeddings and later deductions into one flat vector.</p>
+<p>Their difference is how they store depth history—the exact same trade-off as <strong>Softmax KV Cache vs.&nbsp;Fixed Recurrent State</strong> along the token axis, turned sideways onto the depth axis:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Attention Residuals (Softmax KV cache along depth)</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> torch.stack(history, dim<span class="op">=-</span><span class="dv">2</span>)                   <span class="co"># [B, T, 1+step, D] grows with depth</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>x_in <span class="op">=</span> (rms_norm(S) <span class="op">@</span> q_depth[step]).softmax(<span class="op">-</span><span class="dv">1</span>) <span class="op">@</span> S  <span class="co"># step-indexed q_depth[step]</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Hyper-Connections / mHC (Fixed 2-lane state along depth)</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>x_in   <span class="op">=</span> torch.einsum(<span class="st">'bts,btsd-&gt;btd'</span>, a, H)          <span class="co"># H: [B, T, 2, D] fixed size</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>y      <span class="op">=</span> sublayer(x_in)                               <span class="co"># [B, T, D]</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>H_next <span class="op">=</span> M <span class="op">@</span> H <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> y.unsqueeze(<span class="op">-</span><span class="dv">2</span>)    <span class="co"># step-free when weights are shared</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Our Gated-Delta Core (Content-addressed dk-slot memory along depth)</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> alpha <span class="op">*</span> S <span class="op">+</span> beta <span class="op">*</span> outer(k, v <span class="op">-</span> (alpha <span class="op">*</span> k) <span class="op">@</span> S)  <span class="co"># S: [B, T, dk, D] fixed size, step-free</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Comparing depth-routing mechanisms along the loop axis.</caption>
+<thead>
+<tr class="header">
+<th>Mechanism</th>
+<th>Depth State</th>
+<th>Step Weights</th>
+<th>Loop Extrapolation</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Attention Residuals</td>
+<td><code>[1 + step, D]</code></td>
+<td><code>q_depth[step]</code></td>
+<td>Locked to training steps</td>
+</tr>
+<tr class="even">
+<td>Hyper-Connections / <code>mHC</code></td>
+<td><code>[2, D]</code></td>
+<td>None</td>
+<td>Extrapolates cleanly</td>
+</tr>
+<tr class="odd">
+<td>Gated-Delta <code>(S_attn, S_mlp)</code></td>
+<td><code>2 × [dk, D]</code></td>
+<td>None</td>
+<td>Extrapolates + <code>ΔS</code> halt</td>
+</tr>
+</tbody>
+</table>
+<p>Using Attention Residuals <em>across</em> loops collides with test-time depth extrapolation because <code>q_depth[step]</code> is tied to training step indices, whereas both <code>mHC</code> and our content-addressed <code>(S_attn, S_mlp)</code> memory stay step-free.</p>
+</section>
 </section>
 <section id="parallel-kv-caching-at-decode-time" class="level2">
 <h2 class="anchored" data-anchor-id="parallel-kv-caching-at-decode-time">Parallel KV Caching at Decode Time</h2>
@@ -1414,25 +1463,25 @@ body.quarto-dark .rl-hc-widget {
 </ul></li>
 </ol>
 <p>Because <code>Sweep 0</code> of <code>"="</code> and <code>Sweep 1</code> of <code>"="</code> do not depend on each other, they stack along the batch dimension (<code>batch = 2</code>) and run simultaneously through <strong>one weight read from GPU memory</strong>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> decode_one_token_parallel_kv(tok_t, pocket_h0_prev, KV_0, KV_1):</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># tok_t: [1, 1]              newly sampled token (e.g. "=")</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># pocket_h0_prev: [1, 1, D]  Sweep 0 output saved from token t-1 (e.g. h0_"3")</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tok_t)                                                    <span class="co"># [1, 1, D]</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    a_1 <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(pocket_h0_prev)              <span class="co"># [1, 1, D]</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    H_0 <span class="op">=</span> torch.stack([e, e], dim<span class="op">=-</span><span class="dv">2</span>)                                   <span class="co"># Sweep 0 input: [1, 1, 2, D]</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    H_1 <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a_1], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># Sweep 1 input: [1, 1, 2, D]</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    H_pair <span class="op">=</span> torch.cat([H_0, H_1], dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># [2, 1, 2, D] -&gt; 1 weight load!</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    H_pair, KV_0, KV_1 <span class="op">=</span> run_looped_core_batched(H_pair, [KV_0, KV_1])</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    h0_curr, h1_curr <span class="op">=</span> rms_norm(H_pair.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>)).chunk(<span class="dv">2</span>, dim<span class="op">=</span><span class="dv">0</span>)     <span class="co"># [1, 1, D] each</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h1_curr), h0_curr, KV_0, KV_1                        <span class="co"># h0_curr goes into pocket</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> decode_one_token_parallel_kv(tok_t, pocket_h0_prev, KV_0, KV_1):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># tok_t: [1, 1]              newly sampled token (e.g. "=")</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># pocket_h0_prev: [1, 1, D]  Sweep 0 output saved from token t-1 (e.g. h0_"3")</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tok_t)                                                    <span class="co"># [1, 1, D]</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    a_1 <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(pocket_h0_prev)              <span class="co"># [1, 1, D]</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    H_0 <span class="op">=</span> torch.stack([e, e], dim<span class="op">=-</span><span class="dv">2</span>)                                   <span class="co"># Sweep 0 input: [1, 1, 2, D]</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    H_1 <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a_1], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># Sweep 1 input: [1, 1, 2, D]</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    H_pair <span class="op">=</span> torch.cat([H_0, H_1], dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># [2, 1, 2, D] -&gt; 1 weight load!</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    H_pair, KV_0, KV_1 <span class="op">=</span> run_looped_core_batched(H_pair, [KV_0, KV_1])</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    h0_curr, h1_curr <span class="op">=</span> rms_norm(H_pair.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>)).chunk(<span class="dv">2</span>, dim<span class="op">=</span><span class="dv">0</span>)     <span class="co"># [1, 1, D] each</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h1_curr), h0_curr, KV_0, KV_1                        <span class="co"># h0_curr goes into pocket</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>At <code>batch = 1</code> autoregressive generation, runtime is bottlenecked by loading model weights from HBM rather than arithmetic, so folding both sweeps into one weight load avoids paying a <code>2×</code> wall-clock latency penalty while keeping <code>KV_0</code> and <code>KV_1</code> aligned with training.</p>
 </section>
 <section id="results-and-connection-to-our-cognitive-core" class="level2">
 <h2 class="anchored" data-anchor-id="results-and-connection-to-our-cognitive-core">Results and Connection to Our Cognitive Core</h2>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Key pretraining and decode results reported in Recurloop <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[2]</a></span>.</caption>
+<caption><strong>Table 2.</strong> Key pretraining and decode results reported in Recurloop <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[2]</a></span>.</caption>
 <thead>
 <tr class="header">
 <th>Comparison</th>
