@@ -2880,6 +2880,8 @@ body.quarto-dark .lfw-ds-widget {
   --a-purp-bg: #ede9fe;
   --a-teal: #0d9488;
   --a-teal-bg: #ccfbf1;
+  --a-tgt: #b45309;
+  --a-tgt-bg: #fef3c7;
 
   margin: 1.2rem 0 1.6rem;
   border: 1px solid var(--a-line);
@@ -2896,15 +2898,17 @@ body.quarto-dark .abf-widget {
   --a-muted: #9c9a92;
   --a-line: #343430;
   --a-blue: #38bdf8;
-  --a-blue-bg: rgba(56, 189, 248, 0.17);
+  --a-blue-bg: rgba(56, 189, 248, 0.18);
   --a-green: #4ade80;
-  --a-green-bg: rgba(74, 222, 128, 0.16);
+  --a-green-bg: rgba(74, 222, 128, 0.18);
   --a-red: #f87171;
   --a-red-bg: rgba(248, 113, 113, 0.18);
   --a-purp: #c084fc;
-  --a-purp-bg: rgba(192, 132, 252, 0.18);
+  --a-purp-bg: rgba(192, 132, 252, 0.20);
   --a-teal: #2dd4bf;
   --a-teal-bg: rgba(45, 212, 191, 0.18);
+  --a-tgt: #fbbf24;
+  --a-tgt-bg: rgba(251, 191, 36, 0.17);
 }
 .abf-tabs {
   display: grid;
@@ -2929,14 +2933,43 @@ body.quarto-dark .abf-widget {
 }
 .abf-tab:hover { border-color: var(--a-ink); }
 .abf-tab.active { background: var(--a-ink); color: var(--a-bg); border-color: var(--a-ink); }
+
+.abf-stage-lbl {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--a-muted);
+  margin: 2px 2px 5px;
+}
+.abf-stage-lbl span.note {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+}
+
 .abf-svg {
   background: var(--a-card);
   border: 1px solid var(--a-line);
   border-radius: 9px;
-  padding: 10px;
-  margin-bottom: 12px;
+  padding: 10px 12px;
+  margin-bottom: 11px;
 }
 .abf-svg svg { width: 100%; height: auto; display: block; user-select: none; }
+
+/* Compatible M×N pass-flow typography & node states */
+.abf-widget .mx-chdr { font: 700 12.5px -apple-system, system-ui, sans-serif; fill: var(--a-ink); }
+.abf-widget .mx-csub { font: 500 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--a-muted); }
+.abf-widget .mx-rhdr { font: 650 11.6px -apple-system, system-ui, sans-serif; fill: var(--a-ink); }
+.abf-widget .mx-rsub { font: 450 9.8px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--a-muted); }
+.abf-widget .mx-ntitle { font: 650 11.6px -apple-system, system-ui, sans-serif; fill: var(--a-ink); }
+.abf-widget .mx-nsub   { font: 450 9.8px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--a-muted); }
+.abf-widget .mx-badge  { font: 700 8.8px ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 .abf-code-grid {
   display: grid;
@@ -3008,16 +3041,33 @@ body.quarto-dark .abf-widget {
     <button class="abf-tab" data-mode="hc5">A5 · Space-Stencil HC5 (45.9%)</button>
     <button class="abf-tab" data-mode="dh4">A6 · Depth-Stencil HC4</button>
   </div>
-  <div class="abf-svg">
-    <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
+
+  <div class="abf-stage-lbl">
+    <span>1 · Cross-Pass Information Flow</span>
+    <span class="note" id="abfPassNote"></span>
   </div>
+  <div class="abf-svg">
+    <svg id="abfPassSvg" viewbox="0 0 1040 220" role="img" aria-label="Cross-pass information flow across Pass p-3 to Pass p"></svg>
+  </div>
+
+  <div class="abf-stage-lbl">
+    <span>2 · Inside One Sublayer (Attn or MLP)</span>
+    <span class="note" id="abfSubNote"></span>
+  </div>
+  <div class="abf-svg">
+    <svg id="abfSvg" viewbox="0 0 1040 190" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
+  </div>
+
   <div class="abf-code-grid" id="abfCodeGrid"></div>
 </div>
 
 <script>
 (function() {
   const NS = "http://www.w3.org/2000/svg";
-  const svg = document.getElementById("abfSvg");
+  const passSvg  = document.getElementById("abfPassSvg");
+  const svg      = document.getElementById("abfSvg");
+  const passNote = document.getElementById("abfPassNote");
+  const subNote  = document.getElementById("abfSubNote");
   const codeGrid = document.getElementById("abfCodeGrid");
   let mode = "a3";
 
@@ -3027,6 +3077,25 @@ body.quarto-dark .abf-widget {
     if (txt !== null) n.textContent = txt;
     return n;
   }
+
+  const NOTES = {
+    a3:  {
+      pass: "Only Pass p−1 enters on the wire; older passes live folded inside State S",
+      sub:  "Single wire x : [B, T, D] + blended (1−g)·v + g·o"
+    },
+    nb:  {
+      pass: "Same 1-step wire, but S readout drops current-pass v (pure u = o)",
+      sub:  "delta_step returns u = o without blending fresh v"
+    },
+    hc5: {
+      pass: "Still 1 pass back in depth, widened across 5 spatial cells [self, up, down, L, R]",
+      sub:  "5×5 Hyper-Connection over spatial neighbors + (1−g)·v + g·o"
+    },
+    dh4: {
+      pass: "Pass p−3, p−2, and p−1 all feed Pass p directly via HC4 + long-range State S",
+      sub:  "4×4 Hyper-Connection over last 3 steps (zero 2D grid assumptions)"
+    }
+  };
 
   const COLS = [
     {
@@ -3116,7 +3185,6 @@ body.quarto-dark .abf-widget {
     }
   ];
 
-  // Build 4-column code diff cards once
   const colEls = {};
   COLS.forEach(col => {
     const wrap = document.createElement("div");
@@ -3136,18 +3204,182 @@ body.quarto-dark .abf-widget {
     colEls[col.key] = wrap;
   });
 
-  function setMode(nextMode) {
-    mode = nextMode;
-    document.querySelectorAll("#abfWidget .abf-tab").forEach(b => {
-      b.classList.toggle("active", b.dataset.mode === mode);
-    });
-    Object.entries(colEls).forEach(([k, node]) => {
-      node.className = "abf-ccol " + (k === mode ? `sel-${mode}` : "dim");
-    });
-    renderSvg();
+  function drawCard(parent, x, y, w, h, opts) {
+    const g = el("g", { style: opts.dim ? "opacity:0.23" : "opacity:1" });
+    g.appendChild(el("rect", {
+      x, y, width: w, height: h, rx: opts.rx || 8,
+      style: `fill:${opts.fill};stroke:${opts.stroke};stroke-width:${opts.sw || 2};${opts.dash ? `stroke-dasharray:${opts.dash}` : ""}`
+    }));
+    g.appendChild(el("text", { class: "mx-ntitle", x: x + 10, y: y + 20 }, opts.title));
+    g.appendChild(el("text", { class: "mx-nsub",   x: x + 10, y: y + 36 }, opts.sub));
+    if (opts.badge) {
+      g.appendChild(el("text", {
+        class: "mx-badge", x: x + w - 8, y: y + h - 6, "text-anchor": "end",
+        style: `fill:${opts.bCol}`
+      }, opts.badge));
+    }
+    parent.appendChild(g);
   }
 
-  function renderSvg() {
+  function renderPassSvg() {
+    passSvg.innerHTML = "";
+    const defs = el("defs");
+    [
+      ["pBlu", "var(--a-blue)"],
+      ["pGrn", "var(--a-green)"],
+      ["pRed", "var(--a-red)"],
+      ["pPur", "var(--a-purp)"],
+      ["pTea", "var(--a-teal)"]
+    ].forEach(([id, c]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${c}` }));
+      defs.appendChild(m);
+    });
+    passSvg.appendChild(defs);
+
+    const isNB  = (mode === "nb");
+    const isHC5 = (mode === "hc5");
+    const isDH4 = (mode === "dh4");
+
+    const CX = [170, 390, 610, 830];
+    const CW = 186, CH = 54, SH = 50;
+    const Y_PASS = 78, Y_STATE = 156;
+
+    // Column headers (identical style to M×N widgets)
+    [
+      ["Pass p−3", "3 steps back"],
+      ["Pass p−2", "2 steps back"],
+      ["Pass p−1", "1 step back"],
+      ["Pass p",   "Current pass"]
+    ].forEach(([h, s], i) => {
+      passSvg.appendChild(el("text", { class: "mx-chdr", x: CX[i] + CW / 2, y: 18, "text-anchor": "middle" }, h));
+      passSvg.appendChild(el("text", { class: "mx-csub", x: CX[i] + CW / 2, y: 32, "text-anchor": "middle" }, s));
+    });
+
+    // Left row labels
+    const streamSub = isDH4 ? "H: [4, D] (depth)" : (isHC5 ? "H: [5, D] (space)" : "x: [D] (1 wire)");
+    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_PASS + 22 }, "Pass Stream"));
+    passSvg.appendChild(el("text", { class: "mx-rsub", x: 10, y: Y_PASS + 37 }, streamSub));
+    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_STATE + 21 }, "Loop State S"));
+    passSvg.appendChild(el("text", { class: "mx-rsub", x: 10, y: Y_STATE + 36 }, "2 × [dk, D] delta"));
+
+    // Dashed State S rail band across Row 2
+    passSvg.appendChild(el("rect", {
+      x: 158, y: Y_STATE - 8, width: 870, height: SH + 16, rx: 10,
+      style: "fill:var(--a-green-bg);stroke:var(--a-green);stroke-width:1.2;stroke-dasharray:5 4;opacity:0.55"
+    }));
+
+    const arrowG = el("g");
+    const nodeG  = el("g");
+    passSvg.appendChild(arrowG);
+    passSvg.appendChild(nodeG);
+
+    // 1. State S chain arrows along Row 2
+    [[0, 1], [1, 2]].forEach(([a, b]) => {
+      arrowG.appendChild(el("line", {
+        x1: CX[a] + CW, y1: Y_STATE + SH / 2, x2: CX[b] - 4, y2: Y_STATE + SH / 2,
+        style: "stroke:var(--a-green);stroke-width:1.9;stroke-dasharray:4 3",
+        "marker-end": "url(#pGrn)"
+      }));
+    });
+    // S_{p-1} -> S_p carry + Pass p -> S_p write
+    arrowG.appendChild(el("line", {
+      x1: CX[2] + CW, y1: Y_STATE + SH / 2, x2: CX[3] - 4, y2: Y_STATE + SH / 2,
+      style: "stroke:var(--a-green);stroke-width:2.1",
+      "marker-end": "url(#pGrn)"
+    }));
+    arrowG.appendChild(el("line", {
+      x1: CX[3] + CW * 0.56, y1: Y_PASS + CH, x2: CX[3] + CW * 0.56, y2: Y_STATE - 4,
+      style: "stroke:var(--a-green);stroke-width:2.1",
+      "marker-end": "url(#pGrn)"
+    }));
+
+    // State S readout curve from S_{p-1} into Pass p
+    const rdCol = isNB ? "var(--a-red)" : "var(--a-green)";
+    const rdMk  = isNB ? "url(#pRed)"   : "url(#pGrn)";
+    const sx1 = CX[2] + CW - 12, sy1 = Y_STATE;
+    const tx2 = CX[3] - 4,       ty2 = Y_PASS + CH * 0.72;
+    arrowG.appendChild(el("path", {
+      d: `M ${sx1} ${sy1} C ${sx1 + 22} ${sy1 - 28}, ${tx2 - 26} ${ty2}, ${tx2} ${ty2}`,
+      style: `fill:none;stroke:${rdCol};stroke-width:2.4;stroke-dasharray:6 3`,
+      "marker-end": rdMk
+    }));
+
+    // 2. Top Pass-Stream arrows into Pass p
+    if (isDH4) {
+      // Nested non-crossing teal arcs from Pass p-3, Pass p-2, and Pass p-1!
+      const c0 = CX[0] + CW / 2, c1 = CX[1] + CW / 2;
+      const t0 = CX[3] + CW * 0.30, t1 = CX[3] + CW * 0.58;
+      arrowG.appendChild(el("path", {
+        d: `M ${c0} ${Y_PASS} C ${c0} 36, ${t0} 36, ${t0} ${Y_PASS - 4}`,
+        style: "fill:none;stroke:var(--a-teal);stroke-width:2.3",
+        "marker-end": "url(#pTea)"
+      }));
+      arrowG.appendChild(el("path", {
+        d: `M ${c1} ${Y_PASS} C ${c1} 52, ${t1} 52, ${t1} ${Y_PASS - 4}`,
+        style: "fill:none;stroke:var(--a-teal);stroke-width:2.3",
+        "marker-end": "url(#pTea)"
+      }));
+      arrowG.appendChild(el("line", {
+        x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42,
+        style: "stroke:var(--a-teal);stroke-width:2.4",
+        "marker-end": "url(#pTea)"
+      }));
+    } else if (isHC5) {
+      arrowG.appendChild(el("line", {
+        x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42,
+        style: "stroke:var(--a-purp);stroke-width:2.5",
+        "marker-end": "url(#pPur)"
+      }));
+    } else {
+      arrowG.appendChild(el("line", {
+        x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42,
+        style: "stroke:var(--a-blue);stroke-width:2.3",
+        "marker-end": "url(#pBlu)"
+      }));
+    }
+
+    // 3. Draw Row 1 (Pass Stream) cards
+    drawCard(nodeG, CX[0], Y_PASS, CW, CH, isDH4
+      ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "h_{p−3} (same cell)", sub: "lane 3 : [D]", badge: "IN HC4", bCol: "var(--a-teal)" }
+      : { fill: "var(--a-bg)", stroke: "var(--a-line)", sw: 1.6, dim: true, title: "h_{p−3}", sub: "overwritten on wire" });
+
+    drawCard(nodeG, CX[1], Y_PASS, CW, CH, isDH4
+      ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "h_{p−2} (same cell)", sub: "lane 2 : [D]", badge: "IN HC4", bCol: "var(--a-teal)" }
+      : { fill: "var(--a-bg)", stroke: "var(--a-line)", sw: 1.6, dim: true, title: "h_{p−2}", sub: "overwritten on wire" });
+
+    drawCard(nodeG, CX[2], Y_PASS, CW, CH, isDH4
+      ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "[h_{p−1}+x0, h_{p−1}]", sub: "lanes 0, 1 : [2, D]", badge: "IN HC4", bCol: "var(--a-teal)" }
+      : (isHC5
+        ? { fill: "var(--a-purp-bg)", stroke: "var(--a-purp)", sw: 2.3, title: "[self, up, dn, L, R]", sub: "5 cells · p−1 only", badge: "SPACE 5×D", bCol: "var(--a-purp)" }
+        : { fill: "var(--a-blue-bg)", stroke: "var(--a-blue)", sw: 2.2, title: "h_{p−1} + x0", sub: "1 wire : [D]", badge: "1-STEP", bCol: "var(--a-blue)" }));
+
+    drawCard(nodeG, CX[3], Y_PASS, CW, CH, {
+      fill: "var(--a-tgt-bg)", stroke: "var(--a-tgt)", sw: 2.7,
+      title: "Pass p (2 Layers)",
+      sub: isDH4 ? "mixes M_4×4 @ H" : (isHC5 ? "mixes M_5×5 @ H" : (isNB ? "u = o (drops v!)" : "u = (1−g)v + g·o")),
+      badge: "SELECTED", bCol: "var(--a-tgt)"
+    });
+
+    // 4. Draw Row 2 (State S) cards
+    drawCard(nodeG, CX[0], Y_STATE, CW, SH, {
+      rx: 10, fill: "var(--a-green-bg)", stroke: "var(--a-green)", sw: 1.7, dash: "4 3",
+      title: "S_{p−3}", sub: "S_attn, S_mlp", badge: "FOLDED", bCol: "var(--a-green)"
+    });
+    drawCard(nodeG, CX[1], Y_STATE, CW, SH, {
+      rx: 10, fill: "var(--a-green-bg)", stroke: "var(--a-green)", sw: 1.7, dash: "4 3",
+      title: "S_{p−2}", sub: "S_attn, S_mlp", badge: "FOLDED", bCol: "var(--a-green)"
+    });
+    drawCard(nodeG, CX[2], Y_STATE, CW, SH, isNB
+      ? { rx: 10, fill: "var(--a-red-bg)", stroke: "var(--a-red)", sw: 2.3, title: "S_{p−1}", sub: "reads pure o = q@S", badge: "NO BLEND", bCol: "var(--a-red)" }
+      : { rx: 10, fill: "var(--a-green-bg)", stroke: "var(--a-green)", sw: 2.2, title: "S_{p−1}", sub: "blends (1−g)v + g·o", badge: "STATE READ", bCol: "var(--a-green)" });
+    drawCard(nodeG, CX[3], Y_STATE, CW, SH, {
+      rx: 10, fill: "var(--a-green-bg)", stroke: "var(--a-green)", sw: 2.2,
+      title: "S_p (Updated)", sub: "writes v − k @ S", badge: "WRITE", bCol: "var(--a-green)"
+    });
+  }
+
+  function renderSublayerSvg() {
     svg.innerHTML = "";
     const defs = el("defs");
     [["abfInk","var(--a-ink)"],["abfBlu","var(--a-blue)"],["abfGrn","var(--a-green)"],["abfPur","var(--a-purp)"],["abfTea","var(--a-teal)"]].forEach(([id, c]) => {
@@ -3165,69 +3397,83 @@ body.quarto-dark .abf-widget {
     const nStr = isDH4 ? 4 : 5;
 
     svg.appendChild(el("rect", {
-      x: 12, y: 58, width: 176, height: 78, rx: 8,
+      x: 12, y: 56, width: 176, height: 78, rx: 8,
       style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.3 : 1.7}`
     }));
-    svg.appendChild(el("text", { x: 100, y: 82, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` },
-      isDH4 ? "H=[self, s-1, s-2, s-3]" : (isHC5 ? "H=[self, up,down,L,R]" : "x = h + x0")));
-    svg.appendChild(el("text", { x: 100, y: 102, "text-anchor": "middle", style: "font:650 9.8px monospace;fill:var(--a-ink)" },
+    svg.appendChild(el("text", { x: 100, y: 80, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` },
+      isDH4 ? "H=[h+x0, h, h_m2, h_m3]" : (isHC5 ? "H=[self, up,down,L,R]" : "x = h + x0")));
+    svg.appendChild(el("text", { x: 100, y: 100, "text-anchor": "middle", style: "font:650 9.8px monospace;fill:var(--a-ink)" },
       isDH4 ? "[B, T, 4, D] (depth)" : (isHC5 ? "[B, T, 5, D] (space)" : "[B, T, D] (1 wire)")));
-    svg.appendChild(el("text", { x: 100, y: 121, "text-anchor": "middle", style: "font:550 9.1px sans-serif;fill:var(--a-muted)" },
+    svg.appendChild(el("text", { x: 100, y: 119, "text-anchor": "middle", style: "font:550 9.1px sans-serif;fill:var(--a-muted)" },
       isDH4 ? "last 3 steps · data-blind" : (isHC5 ? "4 neighbor cells" : "single residual wire")));
 
-    svg.appendChild(el("line", { x1: 188, y1: 97, x2: 204, y2: 97, style: "stroke:var(--a-ink);stroke-width:2" }));
-    svg.appendChild(el("circle", { cx: 204, cy: 97, r: 3.6, style: "fill:var(--a-ink)" }));
+    svg.appendChild(el("line", { x1: 188, y1: 95, x2: 204, y2: 95, style: "stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("circle", { cx: 204, cy: 95, r: 3.6, style: "fill:var(--a-ink)" }));
 
-    svg.appendChild(el("path", { d: "M 204 97 L 204 42 L 224 42", style: "fill:none;stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    svg.appendChild(el("path", { d: "M 204 95 L 204 40 L 224 40", style: "fill:none;stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
     if (isMulti) {
-      svg.appendChild(el("rect", { x: 228, y: 10, width: 138, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
-      svg.appendChild(el("text", { x: 297, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Read (${nStr} → 1)`));
-      svg.appendChild(el("text", { x: 297, y: 50, "text-anchor": "middle", style: "font:700 10.2px monospace;fill:var(--a-ink)" }, "x_in = a @ H"));
-      svg.appendChild(el("text", { x: 297, y: 65, "text-anchor": "middle", style: `font:600 9.2px monospace;fill:${col}` }, "→ [B, T, D]"));
-      svg.appendChild(el("line", { x1: 366, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+      svg.appendChild(el("rect", { x: 228, y: 8, width: 138, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 297, y: 29, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Read (${nStr} → 1)`));
+      svg.appendChild(el("text", { x: 297, y: 48, "text-anchor": "middle", style: "font:700 10.2px monospace;fill:var(--a-ink)" }, "x_in = a @ H"));
+      svg.appendChild(el("text", { x: 297, y: 63, "text-anchor": "middle", style: `font:600 9.2px monospace;fill:${col}` }, "→ [B, T, D]"));
+      svg.appendChild(el("line", { x1: 366, y1: 40, x2: 388, y2: 40, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
     } else {
-      svg.appendChild(el("line", { x1: 224, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+      svg.appendChild(el("line", { x1: 224, y1: 40, x2: 388, y2: 40, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
     }
 
-    svg.appendChild(el("rect", { x: 392, y: 10, width: 142, height: 64, rx: 7, style: "fill:var(--a-blue-bg);stroke:var(--a-blue);stroke-width:1.9" }));
-    svg.appendChild(el("text", { x: 463, y: 33, "text-anchor": "middle", style: "font:700 10.6px sans-serif;fill:var(--a-ink)" }, "Attn / MLP"));
-    svg.appendChild(el("text", { x: 463, y: 52, "text-anchor": "middle", style: "font:600 10px monospace;fill:var(--a-blue)" }, "v : [B, T, D]"));
-    svg.appendChild(el("line", { x1: 534, y1: 42, x2: 558, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    svg.appendChild(el("rect", { x: 392, y: 8, width: 142, height: 64, rx: 7, style: "fill:var(--a-blue-bg);stroke:var(--a-blue);stroke-width:1.9" }));
+    svg.appendChild(el("text", { x: 463, y: 31, "text-anchor": "middle", style: "font:700 10.6px sans-serif;fill:var(--a-ink)" }, "Attn / MLP"));
+    svg.appendChild(el("text", { x: 463, y: 50, "text-anchor": "middle", style: "font:600 10px monospace;fill:var(--a-blue)" }, "v : [B, T, D]"));
+    svg.appendChild(el("line", { x1: 534, y1: 40, x2: 558, y2: 40, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
 
     svg.appendChild(el("rect", {
-      x: 562, y: 10, width: 196, height: 64, rx: 7,
+      x: 562, y: 8, width: 196, height: 64, rx: 7,
       style: `fill:${isNB ? "var(--a-red-bg)" : "var(--a-green-bg)"};stroke:${isNB ? "var(--a-red)" : "var(--a-green)"};stroke-width:${isNB ? 2.4 : 1.9}`
     }));
-    svg.appendChild(el("text", { x: 660, y: 31, "text-anchor": "middle", style: `font:700 10.5px monospace;fill:${isNB ? "var(--a-red)" : "var(--a-green)"}` }, "delta_step(v, S)"));
-    svg.appendChild(el("text", { x: 660, y: 51, "text-anchor": "middle", style: "font:700 10.1px monospace;fill:var(--a-ink)" }, isNB ? "u = o  (no v blend)" : "u = (1−g)·v + g·o"));
+    svg.appendChild(el("text", { x: 660, y: 29, "text-anchor": "middle", style: `font:700 10.5px monospace;fill:${isNB ? "var(--a-red)" : "var(--a-green)"}` }, "delta_step(v, S)"));
+    svg.appendChild(el("text", { x: 660, y: 49, "text-anchor": "middle", style: "font:700 10.1px monospace;fill:var(--a-ink)" }, isNB ? "u = o  (no v blend)" : "u = (1−g)·v + g·o"));
 
     if (isMulti) {
-      svg.appendChild(el("line", { x1: 758, y1: 42, x2: 782, y2: 42, style: `stroke:${col};stroke-width:2`, "marker-end": mk }));
-      svg.appendChild(el("rect", { x: 786, y: 10, width: 130, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
-      svg.appendChild(el("text", { x: 851, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Write (1 → ${nStr})`));
-      svg.appendChild(el("text", { x: 851, y: 50, "text-anchor": "middle", style: "font:700 10px monospace;fill:var(--a-ink)" }, `b * u → [${nStr}, D]`));
-      svg.appendChild(el("path", { d: "M 916 42 L 938 42 L 938 80", style: `fill:none;stroke:${col};stroke-width:2`, "marker-end": mk }));
+      svg.appendChild(el("line", { x1: 758, y1: 40, x2: 782, y2: 40, style: `stroke:${col};stroke-width:2`, "marker-end": mk }));
+      svg.appendChild(el("rect", { x: 786, y: 8, width: 130, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 851, y: 29, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Write (1 → ${nStr})`));
+      svg.appendChild(el("text", { x: 851, y: 48, "text-anchor": "middle", style: "font:700 10px monospace;fill:var(--a-ink)" }, `b * u → [${nStr}, D]`));
+      svg.appendChild(el("path", { d: "M 916 40 L 938 40 L 938 78", style: `fill:none;stroke:${col};stroke-width:2`, "marker-end": mk }));
     } else {
-      svg.appendChild(el("path", { d: "M 758 42 L 938 42 L 938 80", style: "fill:none;stroke:var(--a-green);stroke-width:2", "marker-end": "url(#abfGrn)" }));
+      svg.appendChild(el("path", { d: "M 758 40 L 938 40 L 938 78", style: "fill:none;stroke:var(--a-green);stroke-width:2", "marker-end": "url(#abfGrn)" }));
     }
 
-    svg.appendChild(el("path", { d: "M 204 97 L 204 154 L 388 154", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("path", { d: "M 204 95 L 204 152 L 388 152", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
     svg.appendChild(el("rect", {
-      x: 392, y: 126, width: 366, height: 56, rx: 7,
+      x: 392, y: 124, width: 366, height: 56, rx: 7,
       style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.6}`
     }));
-    svg.appendChild(el("text", { x: 575, y: 149, "text-anchor": "middle", style: `font:700 10.5px sans-serif;fill:${isMulti ? col : "var(--a-ink)"}` },
+    svg.appendChild(el("text", { x: 575, y: 147, "text-anchor": "middle", style: `font:700 10.5px sans-serif;fill:${isMulti ? col : "var(--a-ink)"}` },
       isDH4 ? "Residual: 4×4 Matrix M @ H  (Depth Window)" : (isHC5 ? "Residual: 5×5 Matrix M @ H  (Space Stencil)" : "Residual: Plain 1.0 × x")));
-    svg.appendChild(el("text", { x: 575, y: 168, "text-anchor": "middle", style: "font:500 9.7px monospace;fill:var(--a-muted)" },
+    svg.appendChild(el("text", { x: 575, y: 166, "text-anchor": "middle", style: "font:500 9.7px monospace;fill:var(--a-muted)" },
       isMulti ? `M = I_${nStr} + scale·tanh(...)` : "carries x : [B, T, D]"));
 
-    svg.appendChild(el("path", { d: "M 758 154 L 938 154 L 938 114", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
-    svg.appendChild(el("circle", { cx: 938, cy: 97, r: 14, style: "fill:var(--a-pill);stroke:var(--a-ink);stroke-width:2" }));
-    svg.appendChild(el("text", { x: 938, y: 102, "text-anchor": "middle", style: "font:700 15px monospace;fill:var(--a-ink)" }, "+"));
-    svg.appendChild(el("line", { x1: 952, y1: 97, x2: 966, y2: 97, style: "stroke:var(--a-ink);stroke-width:2", "marker-end": "url(#abfInk)" }));
-    svg.appendChild(el("rect", { x: 970, y: 66, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
-    svg.appendChild(el("text", { x: 999, y: 95, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
-    svg.appendChild(el("text", { x: 999, y: 113, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${nStr},D]` : "[D]"));
+    svg.appendChild(el("path", { d: "M 758 152 L 938 152 L 938 112", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("circle", { cx: 938, cy: 95, r: 14, style: "fill:var(--a-pill);stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("text", { x: 938, y: 100, "text-anchor": "middle", style: "font:700 15px monospace;fill:var(--a-ink)" }, "+"));
+    svg.appendChild(el("line", { x1: 952, y1: 95, x2: 966, y2: 95, style: "stroke:var(--a-ink);stroke-width:2", "marker-end": "url(#abfInk)" }));
+    svg.appendChild(el("rect", { x: 970, y: 64, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
+    svg.appendChild(el("text", { x: 999, y: 93, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
+    svg.appendChild(el("text", { x: 999, y: 111, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${nStr},D]` : "[D]"));
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    document.querySelectorAll("#abfWidget .abf-tab").forEach(b => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    Object.entries(colEls).forEach(([k, node]) => {
+      node.className = "abf-ccol " + (k === mode ? `sel-${mode}` : "dim");
+    });
+    passNote.textContent = NOTES[mode].pass;
+    subNote.textContent  = NOTES[mode].sub;
+    renderPassSvg();
+    renderSublayerSvg();
   }
 
   document.querySelectorAll("#abfWidget .abf-tab").forEach(btn => {
