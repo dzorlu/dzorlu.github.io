@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-05">
+<meta name="description" content="Testing two missing pairings from Schmidhuber’s papers: compression-progress gating and Success-Story rollback inside DeltaNet fast weights, and cosine-compressed weights inside Parameter-Based Value Functions.">
+
+<title>Reversible Fast Weights and Spectral Policy Critics – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-8cfffea11fb62241c4725fb24e2693a5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-2fd4e68ab445558c3e98e38a0986ceb9.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-8cfffea11fb62241c4725fb24e2693a5.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#reversible-fast-weight-memory" id="toc-reversible-fast-weight-memory" class="nav-link" data-scroll-target="#reversible-fast-weight-memory">Reversible Fast-Weight Memory</a>
+  <ul class="collapse">
+  <li><a href="#two-stage-causal-commit-and-rollback" id="toc-two-stage-causal-commit-and-rollback" class="nav-link" data-scroll-target="#two-stage-causal-commit-and-rollback">Two-Stage Causal Commit and Rollback</a></li>
+  </ul></li>
+  <li><a href="#fast-weight-results" id="toc-fast-weight-results" class="nav-link" data-scroll-target="#fast-weight-results">Fast-Weight Results</a>
+  <ul class="collapse">
+  <li><a href="#orthogonal-vs.-crowded-key-subspaces" id="toc-orthogonal-vs.-crowded-key-subspaces" class="nav-link" data-scroll-target="#orthogonal-vs.-crowded-key-subspaces">1. Orthogonal vs.&nbsp;Crowded Key Subspaces</a></li>
+  <li><a href="#boundary-check-frozen-pretrained-llms-without-meta-training" id="toc-boundary-check-frozen-pretrained-llms-without-meta-training" class="nav-link" data-scroll-target="#boundary-check-frozen-pretrained-llms-without-meta-training">2. Boundary Check: Frozen Pretrained LLMs Without Meta-Training</a></li>
+  </ul></li>
+  <li><a href="#spectral-parameter-based-value-functions" id="toc-spectral-parameter-based-value-functions" class="nav-link" data-scroll-target="#spectral-parameter-based-value-functions">Spectral Parameter-Based Value Functions</a>
+  <ul class="collapse">
+  <li><a href="#scaling-policy-width-on-continuous-control" id="toc-scaling-policy-width-on-continuous-control" class="nav-link" data-scroll-target="#scaling-policy-width-on-continuous-control">Scaling Policy Width on Continuous Control</a></li>
+  </ul></li>
+  <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
+  <li><a href="#appendix-noise-bias" id="toc-appendix-noise-bias" class="nav-link" data-scroll-target="#appendix-noise-bias">Appendix A: Why Bilinear Alignment Gain Has Zero Noise Bias</a></li>
+  <li><a href="#appendix-head-sync" id="toc-appendix-head-sync" class="nav-link" data-scroll-target="#appendix-head-sync">Appendix B: Per-Head vs.&nbsp;Layer-Synced Rollback</a></li>
+  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix C: Experimental Setup</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Reversible Fast Weights and Spectral Policy Critics</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">fast-weights</div>
+    <div class="quarto-category">architecture</div>
+    <div class="quarto-category">reinforcement-learning</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    Testing two missing pairings from Schmidhuber’s papers: compression-progress gating and Success-Story rollback inside DeltaNet fast weights, and cosine-compressed weights inside Parameter-Based Value Functions.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 5, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>Reading through Jürgen Schmidhuber’s papers from the 1990s alongside their modern revivals turns up an interesting gap: two of his core ideas came back at scale, while the companion rules he designed to keep them stable stayed behind.</p>
+<ol type="1">
+<li><strong>Fast weights came back without a rollback rule.</strong> <strong>Fast Weight Programmers</strong> <span class="citation" data-cites="schmidhuber1992fastweights schlag2021fwp"><a href="#ref-schmidhuber1992fastweights" role="doc-biblioref">[1]</a>, <a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span>—now scaled up as <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span>, <strong>Titans</strong> <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span>, and <strong>Kalman DeltaNet</strong> <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span>—compress long context into a fixed-size matrix <code>S</code> via outer-product updates. Yet every one of those updates runs strictly forward. When a burst of random static or a deceptive chunk arrives mid-stream, single-token gates cannot tell whether an unfamiliar token starts a learnable new pattern or pure noise, and surprise-driven gates <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span> actually write <em>harder</em> when prediction error spikes on static. Back in the 1990s, Schmidhuber already had two answers for this: <strong>compression progress</strong> <span class="citation" data-cites="schmidhuber1991curiosity schmidhuber2010fun"><a href="#ref-schmidhuber1991curiosity" role="doc-biblioref">[6]</a>, <a href="#ref-schmidhuber2010fun" role="doc-biblioref">[7]</a></span> to separate learnable regularities from white noise, and the <strong>Success-Story Algorithm (<code>SSA</code>)</strong> <span class="citation" data-cites="schmidhuber1997ssa"><a href="#ref-schmidhuber1997ssa" role="doc-biblioref">[8]</a></span> to pop bad self-modifications off a checkpoint stack when later data falsifies them.</li>
+<li><strong>Parameter-space critics came back without weight compression.</strong> <strong>Parameter-Based Value Functions (<code>PBVF</code>)</strong> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[9]</a></span> feed a policy’s flat weight vector <code>theta</code> straight into a critic <code>V(s0, theta)</code> and improve the policy by taking gradient steps on <code>theta</code> through the critic. Once an MLP widens to tens of thousands of weights, <code>theta</code> picks up hidden-neuron permutation symmetries <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[10]</a></span> and out-of-distribution corners where the critic predicts high return while the real robot falls backward. A decade earlier, <strong>Compressed Network Search</strong> <span class="citation" data-cites="koutnik2013cns"><a href="#ref-koutnik2013cns" role="doc-biblioref">[11]</a></span> parameterized weight matrices with a handful of low-frequency <strong>Discrete Cosine Transform (<code>DCT</code>)</strong> modes—a fixed, smooth basis that removes permutation symmetry and keeps parameter dimension constant at any layer width.</li>
+</ol>
+<p>In this post, we wire both missing pairings together and test where they work and where they break:</p>
+<ul>
+<li><strong>Compression-progress gating (<code>CP-DeltaNet</code>) stops noisy streams from wiping crowded fast-weight matrices</strong>, keeping both retention of old facts and plasticity on new facts high when vocabulary size exceeds per-head state dimension.</li>
+<li><strong>Success-Story checkpoint rollback (<code>SSA-DeltaNet</code>) rescues collateral keys zero-shot after deceptive bursts.</strong> When a locally repetitive “Trojan” chunk overwrites several keys at once and a later chunk contradicts even <em>part</em> of that edit, popping the poisoned checkpoint restores the remaining unmentioned keys too.</li>
+<li><strong>Without meta-training, those same gates on frozen pretrained LLMs act only as conservative circuit breakers.</strong> Attaching zero-initialized LoRA fast weights to <code>Qwen2.5</code> blocks <code>Surprise TTT</code> from blowing up perplexity on noisy streams, while confirming that raw gradient steps on short chunks rarely compress the next half-chunk unless the write projections were meta-learned.</li>
+<li><strong>Cosine-compressed critics (<code>DCT-PBVF</code>) keep zero-shot policy gradients working on wide multi-joint policies</strong> where raw weights, low-rank factors, random subspaces <span class="citation" data-cites="li2018intrinsic"><a href="#ref-li2018intrinsic" role="doc-biblioref">[12]</a></span>, and black-box evolution <span class="citation" data-cites="wierstra2014nes"><a href="#ref-wierstra2014nes" role="doc-biblioref">[13]</a></span> stall, while exposing a clean high-frequency trade-off on two-joint gaits.</li>
+</ul>
+</section>
+<section id="reversible-fast-weight-memory" class="level2">
+<h2 class="anchored" data-anchor-id="reversible-fast-weight-memory">Reversible Fast-Weight Memory</h2>
+<p>As covered in <a href="../../posts/linear_attention.html">our earlier post on linear attention</a>, <strong>DeltaNet</strong> <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span> updates a per-head matrix <code>S</code> (<code>[E, E]</code>) by subtracting what <code>S @ k</code> currently predicts from the incoming value <code>v</code> and writing the gap <code>beta * outer(v - S @ k, k)</code>. That rank-one erase-and-write is surgical when every incoming <code>(k, v)</code> pair is trustworthy, and fragile in two common failure modes:</p>
+<ul>
+<li><strong>The Noisy-TV trap.</strong> Suppose a stream mixes real key-value rules with spans of random static drawn from the exact same token embeddings. On the first token of a span, a genuine new rule and random static look identical: both produce a large prediction gap <code>v - S @ k</code>. A surprise-modulated gate <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span> treats that large gap as novelty and writes at full strength, erasing <code>1 / E</code> of a shared subspace direction on every noisy token.</li>
+<li><strong>The Trojan trap.</strong> Even a local lookahead check can be fooled if a bad span repeats its fake bindings internally within a single chunk—for instance, a corrupted table or hallucinated summary that stays self-consistent locally before later context contradicts a couple of its entries. Forward-only DeltaNets fix only the specific keys that get re-stated later, leaving every other overwritten key corrupted.</li>
+</ul>
+<p>Switch between <strong>Trojan Stream</strong> and <strong>Noisy-TV Stream</strong> below and click across the chunks to watch how <strong>Surprise Gate</strong>, <strong><code>CP-DeltaNet</code></strong>, and <strong><code>SSA-DeltaNet</code></strong> update <code>S</code> and the checkpoint stack:</p>
+<style>
+.rfw-stream-widget {
+  --d-bg: #fcfcfb;
+  --d-card: #f5f4f0;
+  --d-pill: #ffffff;
+  --d-ink: #1d1d1b;
+  --d-muted: #5f5e5a;
+  --d-line: #dcdad4;
+  --dc-good: #15803d;
+  --dc-good-bg: #dcfce7;
+  --dc-bad: #b91c1c;
+  --dc-bad-bg: #fee2e2;
+  --dc-warn: #b45309;
+  --dc-warn-bg: #fef3c7;
+  --dc-accent: #0284c7;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--d-line);
+  border-radius: 12px;
+  background: var(--d-bg);
+  padding: 16px 20px;
+  color: var(--d-ink);
+  font-family: inherit;
+}
+body.quarto-dark .rfw-stream-widget {
+  --d-bg: #181816;
+  --d-card: #21211e;
+  --d-pill: #1b1b18;
+  --d-ink: #e8e6e1;
+  --d-muted: #9c9a92;
+  --d-line: #343430;
+  --dc-good: #4ade80;
+  --dc-good-bg: #143321;
+  --dc-bad: #f87171;
+  --dc-bad-bg: #3b1818;
+  --dc-warn: #fbbf24;
+  --dc-warn-bg: #382a10;
+  --dc-accent: #38bdf8;
+}
+.rfw-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rfw-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rfw-tab {
+  background: var(--d-card);
+  color: var(--d-ink);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+.rfw-tab.active {
+  background: var(--d-ink);
+  color: var(--d-bg);
+  border-color: var(--d-ink);
+}
+.rfw-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.rfw-chunk-btn {
+  text-align: left;
+  background: var(--d-card);
+  border: 1.5px solid var(--d-line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  cursor: pointer;
+  color: var(--d-ink);
+  transition: border-color 0.12s, transform 0.08s;
+}
+.rfw-chunk-btn.selected {
+  border-color: var(--dc-accent);
+  background: var(--d-pill);
+}
+.rfw-chunk-step {
+  font: 700 0.7rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 2px;
+}
+.rfw-chunk-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: block;
+}
+.rfw-chunk-badge {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 600 0.7rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.rfw-b-commit { background: var(--dc-good-bg); color: var(--dc-good); }
+.rfw-b-skip   { background: var(--d-card); color: var(--d-muted); border: 1px solid var(--d-line); }
+.rfw-b-poison { background: var(--dc-bad-bg); color: var(--dc-bad); }
+.rfw-b-pop    { background: var(--dc-warn-bg); color: var(--dc-warn); }
+
+.rfw-state-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 12px;
+}
+.rfw-panel {
+  background: var(--d-card);
+  border: 1px solid var(--d-line);
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+.rfw-panel-title {
+  font: 700 0.73rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+.rfw-slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.rfw-slot {
+  background: var(--d-pill);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  padding: 7px 8px;
+  text-align: center;
+}
+.rfw-slot-k {
+  font: 600 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+}
+.rfw-slot-v {
+  font: 700 0.84rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin-top: 3px;
+}
+.rfw-v-ok  { color: var(--dc-good); }
+.rfw-v-bad { color: var(--dc-bad); }
+.rfw-stack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font: 600 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.rfw-stack-item {
+  background: var(--d-pill);
+  border: 1px solid var(--d-line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  display: flex;
+  justify-content: space-between;
+}
+.rfw-note {
+  margin-top: 11px;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--d-ink);
+}
+@media (max-width: 760px) {
+  .rfw-timeline { grid-template-columns: repeat(2, 1fr); }
+  .rfw-state-grid { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="rfw-stream-widget" id="rfw-stream-root">
+  <div class="rfw-top-row">
+    <div class="rfw-btn-group" id="rfw-stream-tabs">
+      <button class="rfw-tab active" data-stream="trojan">Trojan Stream</button>
+      <button class="rfw-tab" data-stream="noisytv">Noisy-TV Stream</button>
+    </div>
+    <div class="rfw-btn-group" id="rfw-rule-tabs">
+      <button class="rfw-tab" data-rule="surprise">Surprise Gate</button>
+      <button class="rfw-tab" data-rule="cp">CP-DeltaNet (1991)</button>
+      <button class="rfw-tab active" data-rule="ssa">SSA-DeltaNet (1997)</button>
+    </div>
+  </div>
+
+  <div class="rfw-timeline" id="rfw-timeline"></div>
+
+  <div class="rfw-state-grid">
+    <div class="rfw-panel">
+      <div class="rfw-panel-title">Committed Fast-Weight Slots S @ k</div>
+      <div class="rfw-slots" id="rfw-slots"></div>
+    </div>
+    <div class="rfw-panel">
+      <div class="rfw-panel-title">Checkpoint Stack &amp; Signal</div>
+      <div class="rfw-stack-list" id="rfw-stack"></div>
+    </div>
+  </div>
+  <div class="rfw-note" id="rfw-note"></div>
+</div>
+
+<script>
+(function () {
+  const DATA = {
+    trojan: {
+      chunks: [
+        { step: "Chunks 0–1", name: "Seed Facts" },
+        { step: "Chunk 2", name: "Trojan Burst" },
+        { step: "Chunk 3", name: "Check k0, k1" },
+        { step: "Query", name: "Ask Unseen k2, k3" }
+      ],
+      rules: {
+        surprise: [
+          { badge: ["WRITE", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["No stack", "err = high"]], note: "Seed facts repeat cleanly and write vA into all four key slots." },
+          { badge: ["OVERWRITE", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["No stack", "err = high"]], note: "Fake values clash with vA, creating high surprise and overwriting all four keys." },
+          { badge: ["PARTIAL FIX", "rfw-b-warn"], slots: [["vA","ok"],["vA","ok"],["vFake","bad"],["vFake","bad"]], stack: [["No stack", "k2, k3 untouched"]], note: "Only k0 and k1 appear in Chunk 3. Unmentioned k2 and k3 stay poisoned at vFake." },
+          { badge: ["0% UNSEEN", "rfw-b-poison"], slots: [["vA","ok"],["vA","ok"],["vFake","bad"],["vFake","bad"]], stack: [["Result", "k2, k3 wrong"]], note: "Querying collateral keys k2 and k3 returns vFake because forward-only memory cannot undo Chunk 2." }
+        ],
+        cp: [
+          { badge: ["COMMIT", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["1-chunk gate", "Δc = +0.42"]], note: "Second half of the seed span matches the first half, so compression progress Δc > τ commits S_A." },
+          { badge: ["FOOLED", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["1-chunk gate", "Δc = +0.39"]], note: "Because the Trojan repeats its fake pairs inside Chunk 2, single-chunk Δc is positive and commits S_trojan." },
+          { badge: ["DILUTED", "rfw-b-skip"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["1-chunk gate", "Δc = +0.02"]], note: "Chunk 3 mixes two true pairs with random static, diluting intra-chunk Δc and leaving S_trojan in place." },
+          { badge: ["0% UNSEEN", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["Result", "k2, k3 wrong"]], note: "Single-chunk lookahead has no prior checkpoint to revert to once Chunk 2 was accepted." }
+        ],
+        ssa: [
+          { badge: ["PUSH S_A", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A (top)", "surv = 0.00"], ["[0] S_0", "empty"]], note: "Seed facts pass the compression-progress check and push milestone S_A onto the checkpoint stack." },
+          { badge: ["PUSH S_trj", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["[2] S_trojan", "surv = 0.00"], ["[1] S_A", "saved"]], note: "Locally coherent Trojan also passes Δc > τ and pushes S_trojan, while S_A remains preserved underneath." },
+          { badge: ["POP -> S_A", "rfw-b-pop"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A (restored)", "audit = -0.31"], ["[0] S_0", "empty"]], note: "Seeing k0 and k1 revert to vA makes audit_c strongly negative against S_A, popping S_trojan off the stack." },
+          { badge: ["RESCUED", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A", "k2, k3 intact"]], note: "Rolling back the entire Chunk 2 transaction restores k2 and k3 without ever observing them again." }
+        ]
+      }
+    },
+    noisytv: {
+      chunks: [
+        { step: "Chunks 0–1", name: "Seed Facts" },
+        { step: "Chunk 2", name: "White Noise" },
+        { step: "Chunk 3", name: "New Rule B" },
+        { step: "Query", name: "Ask A + B" }
+      ],
+      rules: {
+        surprise: [
+          { badge: ["WRITE", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["No stack", "err = high"]], note: "Initial facts write cleanly into the bounded per-head matrix." },
+          { badge: ["MAX WRITE", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vRnd","bad"]], stack: [["No stack", "err = MAX"]], note: "Random static maximizes prediction error, opening the surprise gate wide and erasing shared subspace directions." },
+          { badge: ["WRITE", "rfw-b-commit"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["No stack", "plasticity hurt"]], note: "Consistent new rule B writes into k3, while earlier Context A slots remain degraded by Chunk 2's noise." },
+          { badge: ["56.8% ACC", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["Subspace", "crowded"]], note: "Under 8x subspace overload, writing every noisy token forces a trade-off between retention and new learning." }
+        ],
+        cp: [
+          { badge: ["COMMIT", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["1-chunk gate", "Δc = +0.42"]], note: "Consistent seed facts compress the second half of the chunk and commit cleanly." },
+          { badge: ["SKIP (g≈0)", "rfw-b-skip"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["1-chunk gate", "Δc = -0.01"]], note: "Writing first-half random static gives zero alignment gain on second-half static, so g_c stays shut." },
+          { badge: ["COMMIT", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vB","ok"]], stack: [["1-chunk gate", "Δc = +0.36"]], note: "When a genuine new rule arrives in Chunk 3, second-half pairs match first-half writes and g_c opens." },
+          { badge: ["91.4% ACC", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vB","ok"]], stack: [["Subspace", "clean"]], note: "Skipping uncompressible spans saves all 8D subspace capacity for learnable associations." }
+        ],
+        ssa: [
+          { badge: ["PUSH S_A", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["[1] S_A", "Δc = +0.42"]], note: "Seed facts commit and push checkpoint S_A." },
+          { badge: ["SKIP (g≈0)", "rfw-b-skip"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["[1] S_A", "Δc = 0.00"]], note: "Incoherent noise fails the first-stage compression-progress gate before touching the stack." },
+          { badge: ["PUSH S_AB", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vB","ok"]], stack: [["[2] S_AB", "Δc = +0.36"], ["[1] S_A", "saved"]], note: "Consistent rule B passes Δc > τ and pushes a new milestone S_AB." },
+          { badge: ["89.6% ACC", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vB","ok"]], stack: [["[2] S_AB", "intact"]], note: "Both Context A retention and Context B plasticity stay near 90% under 8x overload." }
+        ]
+      }
+    }
+  };
+
+  let curStream = "trojan";
+  let curRule = "ssa";
+  let curStep = 2;
+
+  const root = document.getElementById("rfw-stream-root");
+  const tlEl = document.getElementById("rfw-timeline");
+  const slotsEl = document.getElementById("rfw-slots");
+  const stackEl = document.getElementById("rfw-stack");
+  const noteEl = document.getElementById("rfw-note");
+
+  function render() {
+    const sData = DATA[curStream];
+    const rSteps = sData.rules[curRule];
+
+    tlEl.innerHTML = sData.chunks.map((ch, idx) => {
+      const st = rSteps[idx];
+      const cls = st.badge[1] === "rfw-b-warn" ? "rfw-b-pop" : st.badge[1];
+      return `<button class="rfw-chunk-btn ${idx === curStep ? 'selected' : ''}" data-idx="${idx}">
+        <span class="rfw-chunk-step">${ch.step}</span>
+        <span class="rfw-chunk-name">${ch.name}</span>
+        <span class="rfw-chunk-badge ${cls}">${st.badge[0]}</span>
+      </button>`;
+    }).join("");
+
+    tlEl.querySelectorAll(".rfw-chunk-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        curStep = parseInt(btn.getAttribute("data-idx"), 10);
+        render();
+      });
+    });
+
+    const active = rSteps[curStep];
+    slotsEl.innerHTML = active.slots.map(( kv, i ) => `
+      <div class="rfw-slot">
+        <div class="rfw-slot-k">k${i}</div>
+        <div class="rfw-slot-v ${kv[1] === 'ok' ? 'rfw-v-ok' : 'rfw-v-bad'}">${kv[0]}</div>
+      </div>
+    `).join("");
+
+    stackEl.innerHTML = active.stack.map(row => `
+      <div class="rfw-stack-item"><span>${row[0]}</span><span>${row[1]}</span></div>
+    `).join("");
+
+    noteEl.textContent = active.note;
+  }
+
+  root.querySelectorAll("#rfw-stream-tabs .rfw-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      root.querySelectorAll("#rfw-stream-tabs .rfw-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curStream = btn.getAttribute("data-stream");
+      curStep = curStream === "trojan" ? 2 : 1;
+      render();
+    });
+  });
+
+  root.querySelectorAll("#rfw-rule-tabs .rfw-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      root.querySelectorAll("#rfw-rule-tabs .rfw-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curRule = btn.getAttribute("data-rule");
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+<section id="two-stage-causal-commit-and-rollback" class="level3">
+<h3 class="anchored" data-anchor-id="two-stage-causal-commit-and-rollback">Two-Stage Causal Commit and Rollback</h3>
+<p>We turn a standard DeltaNet head into a reversible transaction at chunk boundaries (<code>C</code> tokens per chunk) without looking ahead at future tokens during readout:</p>
+<ol type="1">
+<li><strong>Split-chunk compression progress (<code>CP-DeltaNet</code>).</strong> Inside chunk <code>c</code>, tokens read and update a tentative matrix <code>S_tent</code> starting from the previous chunk’s committed state <code>S_prev</code>. Across the second half of the chunk, we compare <code>S_tent @ k</code> against the frozen pre-chunk prediction <code>S_prev @ k</code> using their dot-product alignment with <code>v</code>. On zero-mean random noise, both dot products average to zero regardless of the norm of <code>S_prev</code> (<a href="#appendix-noise-bias">Appendix A</a>); on a consistent rule introduced in the first half, <code>S_tent</code> aligns with <code>v</code> and opens commit gate <code>g_c</code>.</li>
+<li><strong>Success-Story checkpoint stack (<code>SSA-DeltaNet</code>).</strong> Whenever a chunk passes the compression-progress gate, we push the resulting <code>S</code> onto a small ring stack. On subsequent chunks, we audit the active top checkpoint <code>S_prev</code> against its parent checkpoint <code>S_under</code> across incoming pairs. If <code>S_prev</code> aligns worse than <code>S_under</code> past a small margin, <code>SSA</code> pops <code>S_prev</code> off the stack and reverts to <code>S_under</code> before applying any valid new writes.</li>
+</ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> reversible_chunk_step(q, k, v, beta, S_prev, stack_S, ptr, survival, cell):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># q, k, v: [B, H, Lc, E] unit-normalized chunk projections; beta: [B, H, Lc]</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># S_prev:  [B, H, E, E] committed state; stack_S: [B, H, M, E, E] checkpoint ring</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    S_tent <span class="op">=</span> S_prev</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    ys, gains <span class="op">=</span> [], []</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> j <span class="kw">in</span> <span class="bu">range</span>(Lc):</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        kt, vt, qt, bt <span class="op">=</span> k[:, :, j], v[:, :, j], q[:, :, j], beta[:, :, j]</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        pred_tent <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, kt)             <span class="co"># [B, H, E]</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> j <span class="op">&gt;=</span> Lc <span class="op">//</span> <span class="dv">2</span>:</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            pred_froz <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_prev, kt)         <span class="co"># [B, H, E]</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>            gains.append(((pred_tent <span class="op">-</span> pred_froz) <span class="op">*</span> vt).<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">1</span>))      <span class="co"># [B, H] zero bias on noise</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        err    <span class="op">=</span> vt <span class="op">-</span> pred_tent</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>        S_tent <span class="op">=</span> S_tent <span class="op">+</span> bt[:, :, <span class="va">None</span>, <span class="va">None</span>] <span class="op">*</span> err.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> kt.unsqueeze(<span class="op">-</span><span class="dv">2</span>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        ys.append(torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, qt))              <span class="co"># strictly causal readout</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Stage 1: 1991 Compression-Progress commit gate (applied after chunk readout)</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    delta_c <span class="op">=</span> torch.stack(gains, dim<span class="op">=-</span><span class="dv">1</span>).mean(dim<span class="op">=-</span><span class="dv">1</span>)                     <span class="co"># [B, H]</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    g_c     <span class="op">=</span> torch.sigmoid(cell.gamma <span class="op">*</span> (delta_c <span class="op">-</span> cell.tau))            <span class="co"># [B, H]</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Stage 2: 1997 Success-Story audit of S_prev against parent checkpoint S_under</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    S_under  <span class="op">=</span> gather_ckpt(stack_S, (ptr <span class="op">-</span> <span class="dv">1</span>).clamp_min(<span class="dv">0</span>))               <span class="co"># [B, H, E, E]</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    audit_c  <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhje,bhjv-&gt;bh'</span>, S_prev <span class="op">-</span> S_under, k, v) <span class="op">/</span> Lc</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    survival <span class="op">=</span> survival <span class="op">+</span> audit_c                                         <span class="co"># [B, H]</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    do_pop <span class="op">=</span> (ptr <span class="op">&gt;</span> <span class="dv">0</span>) <span class="op">&amp;</span> (survival <span class="op">&lt;</span> <span class="op">-</span>cell.margin)</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    S_base <span class="op">=</span> torch.where(do_pop[:, :, <span class="va">None</span>, <span class="va">None</span>], S_under, S_prev)       <span class="co"># atomic rollback</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    S_next <span class="op">=</span> replay_if_popped(S_base, S_tent, S_prev, g_c, k, v, beta, do_pop)</span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(ys, dim<span class="op">=</span><span class="dv">2</span>), S_next, update_stack(stack_S, ptr, survival, S_next, g_c, do_pop)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Because token <code>j</code> inside chunk <code>c</code> reads <code>S_tent</code> causally and <code>g_c</code> plus <code>do_pop</code> only update the starting state of chunk <code>c + 1</code>, exact autograd check confirms zero gradient flow from future tokens to past logits across every layer.</p>
+</section>
+</section>
+<section id="fast-weight-results" class="level2">
+<h2 class="anchored" data-anchor-id="fast-weight-results">Fast-Weight Results</h2>
+<p>Switch between <strong>8× Overloaded Noise</strong>, <strong>8× Overloaded Trojan</strong>, and <strong>HalfCheetah 72K Grad</strong> below for a quick overview of the main empirical separations (<code>★</code> marks our reversible and spectral variants):</p>
+<style>
+.rfw-res-widget {
+  --d-bg: #fcfcfb;
+  --d-card: #f5f4f0;
+  --d-ink: #1d1d1b;
+  --d-muted: #5f5e5a;
+  --d-line: #dcdad4;
+  --bar-base: #94a3b8;
+  --bar-mid: #0284c7;
+  --bar-ours: #15803d;
+  --bar-neg: #dc2626;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--d-line);
+  border-radius: 12px;
+  background: var(--d-bg);
+  padding: 16px 20px;
+  color: var(--d-ink);
+}
+body.quarto-dark .rfw-res-widget {
+  --d-bg: #181816;
+  --d-card: #21211e;
+  --d-ink: #e8e6e1;
+  --d-muted: #9c9a92;
+  --d-line: #343430;
+  --bar-base: #64748b;
+  --bar-mid: #38bdf8;
+  --bar-ours: #4ade80;
+  --bar-neg: #f87171;
+}
+.rfw-res-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.rfw-res-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rfw-res-tab {
+  background: var(--d-card);
+  color: var(--d-ink);
+  border: 1px solid var(--d-line);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rfw-res-tab.active {
+  background: var(--d-ink);
+  color: var(--d-bg);
+  border-color: var(--d-ink);
+}
+.rfw-res-sub {
+  font: 600 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+}
+.rfw-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rfw-bar-row {
+  display: grid;
+  grid-template-columns: 150px 1fr 68px;
+  align-items: center;
+  gap: 10px;
+}
+.rfw-bar-label {
+  font: 600 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+.rfw-bar-track {
+  height: 18px;
+  background: var(--d-card);
+  border-radius: 5px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--d-line);
+}
+.rfw-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.25s ease;
+}
+.rfw-bar-val {
+  font: 700 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: right;
+}
+.rfw-res-foot {
+  margin-top: 11px;
+  font-size: 0.82rem;
+  color: var(--d-muted);
+}
+@media (max-width: 640px) {
+  .rfw-bar-row { grid-template-columns: 125px 1fr 58px; }
+}
+</style>
+
+<div class="rfw-res-widget" id="rfw-res-root">
+  <div class="rfw-res-header">
+    <div class="rfw-res-tabs">
+      <button class="rfw-res-tab active" data-view="overload">8× Overloaded Noise</button>
+      <button class="rfw-res-tab" data-view="trojan_over">8× Overloaded Trojan</button>
+      <button class="rfw-res-tab" data-view="cheetah">HalfCheetah 72K Grad</button>
+    </div>
+    <div class="rfw-res-sub" id="rfw-res-sub"></div>
+  </div>
+  <div class="rfw-bars" id="rfw-bars"></div>
+  <div class="rfw-res-foot" id="rfw-res-foot"></div>
+</div>
+
+<script>
+(function () {
+  const VIEWS = {
+    overload: {
+      sub: "Recall accuracy (64 keys in d_head = 8)",
+      min: 0, max: 100, unit: "%",
+      foot: "Non-orthogonal keys share an 8D per-head matrix; skipping noisy chunks preserves both old and new bindings.",
+      rows: [
+        { name: "Kalman Delta", val: 35.1, kind: "base" },
+        { name: "DeltaNet", val: 38.2, kind: "base" },
+        { name: "Gated DeltaNet", val: 51.5, kind: "base" },
+        { name: "Titans Surprise", val: 56.8, kind: "mid" },
+        { name: "SSA-DeltaNet", val: 87.9, kind: "ours" },
+        { name: "SSA-Sync ★", val: 89.6, kind: "ours" },
+        { name: "CP-DeltaNet ★", val: 91.4, kind: "ours" }
+      ]
+    },
+    trojan_over: {
+      sub: "Unseen collateral key recall (zero-shot)",
+      min: 0, max: 100, unit: "%",
+      foot: "Pooling the SSA falsification check across all 8 superposed heads rolls back poisoned collateral keys together.",
+      rows: [
+        { name: "CP-DeltaNet", val: 19.7, kind: "base" },
+        { name: "DeltaNet", val: 27.2, kind: "base" },
+        { name: "Kalman Delta", val: 28.7, kind: "base" },
+        { name: "SSA-DeltaNet", val: 29.8, kind: "mid" },
+        { name: "Gated DeltaNet", val: 48.0, kind: "base" },
+        { name: "Titans Surprise", val: 54.5, kind: "mid" },
+        { name: "SSA-Sync ★", val: 69.8, kind: "ours" }
+      ]
+    },
+    cheetah: {
+      sub: "Zero-shot critic-gradient return (H=256, 71,942 weights)",
+      min: -220, max: 260, unit: "",
+      foot: "Only 2D-DCT keeps the 72K-weight policy critic aligned enough for pure gradient ascent on V(s0, c) to run forward.",
+      rows: [
+        { name: "DCT-NES", val: -177.5, kind: "neg" },
+        { name: "LowRank PBVF", val: -134.6, kind: "neg" },
+        { name: "RandSub PBVF", val: -120.4, kind: "neg" },
+        { name: "Raw PBVF", val: -54.5, kind: "neg" },
+        { name: "DCT-PBVF ★", val: 193.7, kind: "ours" }
+      ]
+    }
+  };
+
+  const root = document.getElementById("rfw-res-root");
+  const subEl = document.getElementById("rfw-res-sub");
+  const barsEl = document.getElementById("rfw-bars");
+  const footEl = document.getElementById("rfw-res-foot");
+  let cur = "overload";
+
+  function colorFor(kind) {
+    if (kind === "ours") return "var(--bar-ours)";
+    if (kind === "mid") return "var(--bar-mid)";
+    if (kind === "neg") return "var(--bar-neg)";
+    return "var(--bar-base)";
+  }
+
+  function render() {
+    const v = VIEWS[cur];
+    subEl.textContent = v.sub;
+    footEl.textContent = v.foot;
+    const span = v.max - v.min;
+
+    barsEl.innerHTML = v.rows.map(r => {
+      let leftPct = 0;
+      let widthPct = 0;
+      if (v.min < 0) {
+        const zeroPct = ((0 - v.min) / span) * 100;
+        if (r.val >= 0) {
+          leftPct = zeroPct;
+          widthPct = (r.val / span) * 100;
+        } else {
+          widthPct = (-r.val / span) * 100;
+          leftPct = zeroPct - widthPct;
+        }
+      } else {
+        leftPct = 0;
+        widthPct = ((r.val - v.min) / span) * 100;
+      }
+      const disp = (r.val > 0 && v.min < 0 ? "+" : "") + r.val.toFixed(1) + v.unit;
+      return `<div class="rfw-bar-row">
+        <div class="rfw-bar-label">${r.name}</div>
+        <div class="rfw-bar-track">
+          <div class="rfw-bar-fill" style="margin-left:${leftPct.toFixed(1)}%; width:${Math.max(1.5, widthPct).toFixed(1)}%; background:${colorFor(r.kind)};"></div>
+        </div>
+        <div class="rfw-bar-val">${disp}</div>
+      </div>`;
+    }).join("");
+  }
+
+  root.querySelectorAll(".rfw-res-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      root.querySelectorAll(".rfw-res-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      cur = btn.getAttribute("data-view");
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+<section id="orthogonal-vs.-crowded-key-subspaces" class="level3">
+<h3 class="anchored" data-anchor-id="orthogonal-vs.-crowded-key-subspaces">1. Orthogonal vs.&nbsp;Crowded Key Subspaces</h3>
+<p>We train seven causal models solely on streams that mix clean seed associations with random coin flips between consistent new rules and high-entropy noise bursts. At test time, we evaluate both noisy streams and a <strong>zero-shot Trojan stream</strong> (never seen during training) where one locally consistent burst overwrites four seed keys with fake values and the next chunk re-exposes only two of those keys with their true values—leaving the other two as unseen collateral keys (<code>Trojan Unseen</code>).</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Associative recall with orthogonal head capacity (<code>32</code> keys in <code>d_head = 32</code>).</caption>
+<thead>
+<tr class="header">
+<th>Architecture</th>
+<th style="text-align: right;">Clean</th>
+<th style="text-align: right;">Heavy Noise</th>
+<th style="text-align: right;">Trojan Kept</th>
+<th style="text-align: right;">Trojan Unseen</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td style="text-align: right;"><code>99.7%</code></td>
+<td style="text-align: right;"><code>97.5%</code></td>
+<td style="text-align: right;"><code>99.8%</code></td>
+<td style="text-align: right;"><code>2.0%</code></td>
+</tr>
+<tr class="even">
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td style="text-align: right;"><code>99.7%</code></td>
+<td style="text-align: right;"><code>97.4%</code></td>
+<td style="text-align: right;"><code>99.8%</code></td>
+<td style="text-align: right;"><code>2.5%</code></td>
+</tr>
+<tr class="odd">
+<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span></td>
+<td style="text-align: right;"><code>99.8%</code></td>
+<td style="text-align: right;"><code>97.6%</code></td>
+<td style="text-align: right;"><code>99.8%</code></td>
+<td style="text-align: right;"><code>2.1%</code></td>
+</tr>
+<tr class="even">
+<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span></td>
+<td style="text-align: right;"><code>99.7%</code></td>
+<td style="text-align: right;"><code>97.6%</code></td>
+<td style="text-align: right;"><code>99.8%</code></td>
+<td style="text-align: right;"><code>2.0%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>CP-DeltaNet</strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><code>67.6%</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+</tr>
+<tr class="even">
+<td><strong>SSA-DeltaNet</strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><code>86.1%</code></td>
+<td style="text-align: right;"><strong><code>50.0%</code></strong></td>
+</tr>
+<tr class="odd">
+<td><strong>SSA-Sync-DeltaNet</strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
+<td style="text-align: right;"><code>69.3%</code></td>
+<td style="text-align: right;"><code>5.2%</code></td>
+</tr>
+</tbody>
+</table>
+<p>When per-head dimension matches vocabulary size, keys sit in orthogonal slots so forward-only models survive isolated random writes with a small step size, yet every forward-only baseline stays stuck at random chance on unseen Trojan collateral keys while per-head <code>SSA-DeltaNet</code> recovers half of them zero-shot.</p>
+<p>Real sequence models pack far more concepts than head dimensions. Repeating the exact same protocol with eight times more keys than per-head dimensions forces keys into non-orthogonal superposition:</p>
+<table class="caption-top table">
+<caption><strong>Table 2.</strong> Associative recall under eightfold subspace overload (<code>64</code> keys in <code>d_head = 8</code>).</caption>
+<thead>
+<tr class="header">
+<th>Architecture</th>
+<th style="text-align: right;">Noisy All</th>
+<th style="text-align: right;">Noisy Kept</th>
+<th style="text-align: right;">Noisy New</th>
+<th style="text-align: right;">Trojan Kept</th>
+<th style="text-align: right;">Trojan Unseen</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span></td>
+<td style="text-align: right;"><code>35.1%</code></td>
+<td style="text-align: right;"><code>36.7%</code></td>
+<td style="text-align: right;"><code>33.3%</code></td>
+<td style="text-align: right;"><code>41.5%</code></td>
+<td style="text-align: right;"><code>28.7%</code></td>
+</tr>
+<tr class="even">
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td style="text-align: right;"><code>38.2%</code></td>
+<td style="text-align: right;"><code>39.0%</code></td>
+<td style="text-align: right;"><code>37.2%</code></td>
+<td style="text-align: right;"><code>43.5%</code></td>
+<td style="text-align: right;"><code>27.2%</code></td>
+</tr>
+<tr class="odd">
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td style="text-align: right;"><code>51.5%</code></td>
+<td style="text-align: right;"><code>56.2%</code></td>
+<td style="text-align: right;"><code>46.1%</code></td>
+<td style="text-align: right;"><code>61.4%</code></td>
+<td style="text-align: right;"><code>48.0%</code></td>
+</tr>
+<tr class="even">
+<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span></td>
+<td style="text-align: right;"><code>56.8%</code></td>
+<td style="text-align: right;"><code>65.6%</code></td>
+<td style="text-align: right;"><code>46.7%</code></td>
+<td style="text-align: right;"><code>72.6%</code></td>
+<td style="text-align: right;"><code>54.5%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>CP-DeltaNet</strong></td>
+<td style="text-align: right;"><strong><code>91.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>91.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>91.4%</code></strong></td>
+<td style="text-align: right;"><code>86.5%</code></td>
+<td style="text-align: right;"><code>19.7%</code></td>
+</tr>
+<tr class="even">
+<td><strong>SSA-DeltaNet</strong></td>
+<td style="text-align: right;"><code>87.9%</code></td>
+<td style="text-align: right;"><code>89.2%</code></td>
+<td style="text-align: right;"><code>86.3%</code></td>
+<td style="text-align: right;"><code>85.7%</code></td>
+<td style="text-align: right;"><code>29.8%</code></td>
+</tr>
+<tr class="odd">
+<td><strong>SSA-Sync-DeltaNet</strong></td>
+<td style="text-align: right;"><code>89.6%</code></td>
+<td style="text-align: right;"><code>89.5%</code></td>
+<td style="text-align: right;"><code>89.8%</code></td>
+<td style="text-align: right;"><strong><code>90.6%</code></strong></td>
+<td style="text-align: right;"><strong><code>69.8%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Under crowded superposition, forward-only gates face an unavoidable retention-plasticity trade-off because every noisy write erases shared directions, whereas skipping non-compressing chunks keeps both old and new bindings intact. Notice how <code>SSA-DeltaNet</code> and <code>SSA-Sync-DeltaNet</code> trade places between Table 1 and Table 2: orthogonal heads specialize in disjoint keys so per-head rollback wins, while superposed heads spread each key across all heads so pooling <code>audit_c</code> across the layer (<code>SSA-Sync-DeltaNet</code>) wins (<a href="#appendix-head-sync">Appendix B</a>).</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Clean-span <code>enwik8</code> bits-per-byte under interleaved random byte bursts.</caption>
+<thead>
+<tr class="header">
+<th>Architecture</th>
+<th style="text-align: right;">Clean BPB</th>
+<th style="text-align: right;">Mild Noise</th>
+<th style="text-align: right;">Heavy Noise</th>
+<th style="text-align: right;">Noise Penalty</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td style="text-align: right;"><code>2.247</code></td>
+<td style="text-align: right;"><code>2.324</code></td>
+<td style="text-align: right;"><code>2.417</code></td>
+<td style="text-align: right;"><code>+0.169</code></td>
+</tr>
+<tr class="even">
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td style="text-align: right;"><code>2.186</code></td>
+<td style="text-align: right;"><code>2.268</code></td>
+<td style="text-align: right;"><code>2.360</code></td>
+<td style="text-align: right;"><code>+0.175</code></td>
+</tr>
+<tr class="odd">
+<td><strong>CP-DeltaNet</strong></td>
+<td style="text-align: right;"><code>2.255</code></td>
+<td style="text-align: right;"><code>2.327</code></td>
+<td style="text-align: right;"><code>2.414</code></td>
+<td style="text-align: right;"><strong><code>+0.159</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>On byte-level Wikipedia text, <code>CP-DeltaNet</code> suffers the smallest jump in bits-per-byte as noise increases, while <code>Gated DeltaNet</code>’s token-level forget gate gives a lower clean baseline.</p>
+</section>
+<section id="boundary-check-frozen-pretrained-llms-without-meta-training" class="level3">
+<h3 class="anchored" data-anchor-id="boundary-check-frozen-pretrained-llms-without-meta-training">2. Boundary Check: Frozen Pretrained LLMs Without Meta-Training</h3>
+<p>What happens if we drop <code>CP</code> and <code>SSA</code> straight onto a frozen pretrained Transformer (<code>Qwen2.5-0.5B</code> and <code>Qwen2.5-1.5B</code>) using zero-initialized top-quarter LoRA fast weights, resetting the KV cache every chunk so cross-chunk memory has to travel through weights?</p>
+<table class="caption-top table">
+<caption><strong>Table 4.</strong> Training-free LoRA test-time updates on chunked <code>Qwen2.5</code> code and fact streams.</caption>
+<thead>
+<tr class="header">
+<th>Model &amp; Rule</th>
+<th style="text-align: right;">Clean PPL</th>
+<th style="text-align: right;">Noisy PPL</th>
+<th style="text-align: right;">Trojan PPL</th>
+<th style="text-align: right;">Fact QA</th>
+<th style="text-align: right;">Kept Chunks</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Qwen-0.5B Frozen</td>
+<td style="text-align: right;"><code>7.109</code></td>
+<td style="text-align: right;"><code>6.913</code></td>
+<td style="text-align: right;"><code>7.121</code></td>
+<td style="text-align: right;"><code>11.1%</code></td>
+<td style="text-align: right;"><code>0.00</code></td>
+</tr>
+<tr class="even">
+<td>Qwen-0.5B Uniform TTT</td>
+<td style="text-align: right;"><code>7.149</code></td>
+<td style="text-align: right;"><code>7.078</code></td>
+<td style="text-align: right;"><code>7.173</code></td>
+<td style="text-align: right;"><code>13.9%</code></td>
+<td style="text-align: right;"><code>12.00</code></td>
+</tr>
+<tr class="odd">
+<td>Qwen-0.5B Anchored TTT</td>
+<td style="text-align: right;"><strong><code>7.087</code></strong></td>
+<td style="text-align: right;"><code>6.917</code></td>
+<td style="text-align: right;"><strong><code>7.101</code></strong></td>
+<td style="text-align: right;"><code>11.1%</code></td>
+<td style="text-align: right;"><code>12.00</code></td>
+</tr>
+<tr class="even">
+<td>Qwen-0.5B Surprise TTT</td>
+<td style="text-align: right;"><code>7.147</code></td>
+<td style="text-align: right;"><code>7.834</code></td>
+<td style="text-align: right;"><code>7.161</code></td>
+<td style="text-align: right;"><code>12.5%</code></td>
+<td style="text-align: right;"><code>12.00</code></td>
+</tr>
+<tr class="odd">
+<td><strong>Qwen-0.5B CP-TTT</strong></td>
+<td style="text-align: right;"><code>7.110</code></td>
+<td style="text-align: right;"><code>6.970</code></td>
+<td style="text-align: right;"><code>7.123</code></td>
+<td style="text-align: right;"><code>12.5%</code></td>
+<td style="text-align: right;"><code>3.00</code></td>
+</tr>
+<tr class="even">
+<td><strong>Qwen-0.5B SSA-TTT</strong></td>
+<td style="text-align: right;"><code>7.110</code></td>
+<td style="text-align: right;"><strong><code>6.944</code></strong></td>
+<td style="text-align: right;"><code>7.123</code></td>
+<td style="text-align: right;"><code>11.1%</code></td>
+<td style="text-align: right;"><code>2.75</code></td>
+</tr>
+<tr class="odd">
+<td>Qwen-1.5B Frozen</td>
+<td style="text-align: right;"><code>5.594</code></td>
+<td style="text-align: right;"><code>5.403</code></td>
+<td style="text-align: right;"><code>5.577</code></td>
+<td style="text-align: right;"><code>9.7%</code></td>
+<td style="text-align: right;"><code>0.00</code></td>
+</tr>
+<tr class="even">
+<td>Qwen-1.5B Uniform TTT</td>
+<td style="text-align: right;"><strong><code>5.553</code></strong></td>
+<td style="text-align: right;"><strong><code>5.377</code></strong></td>
+<td style="text-align: right;"><strong><code>5.544</code></strong></td>
+<td style="text-align: right;"><code>9.7%</code></td>
+<td style="text-align: right;"><code>12.00</code></td>
+</tr>
+<tr class="odd">
+<td>Qwen-1.5B Surprise TTT</td>
+<td style="text-align: right;"><code>5.554</code></td>
+<td style="text-align: right;"><code>5.546</code></td>
+<td style="text-align: right;"><code>5.549</code></td>
+<td style="text-align: right;"><code>8.3%</code></td>
+<td style="text-align: right;"><code>12.00</code></td>
+</tr>
+<tr class="even">
+<td><strong>Qwen-1.5B SSA-TTT</strong></td>
+<td style="text-align: right;"><code>5.594</code></td>
+<td style="text-align: right;"><code>5.404</code></td>
+<td style="text-align: right;"><code>5.577</code></td>
+<td style="text-align: right;"><code>9.7%</code></td>
+<td style="text-align: right;"><code>0.12</code></td>
+</tr>
+</tbody>
+</table>
+<p>Two things stand out. First, <code>Surprise TTT</code> hurts clean perplexity worst on noisy streams for both model sizes because random token bursts maximize loss and trigger the largest destructive steps, while <code>SSA-TTT</code> rolls back poisoned adapters and protects the base model. Second, without meta-training the write projections, a couple of gradient steps on half a chunk of code almost never lower second-half loss enough to clear the gate, leaving empty-context <code>Fact QA</code> near random chance across all six rules. Reversible gating needs a meta-learned write operator—not raw gradient steps on frozen weights—to get both safety and plasticity.</p>
+</section>
+</section>
+<section id="spectral-parameter-based-value-functions" class="level2">
+<h2 class="anchored" data-anchor-id="spectral-parameter-based-value-functions">Spectral Parameter-Based Value Functions</h2>
+<p><strong>Parameter-Based Value Functions (<code>PBVF</code>)</strong> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[9]</a></span> turn policy search into supervised regression: store <code>(s0, theta, return)</code> rollouts in a replay buffer, fit twin critics <code>V(s0, theta)</code>, and step <code>theta</code> uphill along <code>grad_theta V(s0, theta)</code>. That loop works on tiny controllers and breaks down as soon as policy width <code>H</code> grows:</p>
+<ul>
+<li><strong>Curse of dimension in critic gradients.</strong> Fitting a smooth gradient field across tens of thousands of weights from a small rollout buffer leaves <code>grad_theta V</code> unconstrained off the data manifold, so gradient ascent walks straight into delusional weight spikes.</li>
+<li><strong>Hidden-neuron and gauge symmetries.</strong> Permuting hidden units in a raw MLP <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[10]</a></span>—or multiplying low-rank factors <code>(A @ Q, Q^-1 @ B)</code> by any invertible matrix—leaves the policy unchanged while moving its coordinates in weight space, scrambling the critic’s training targets.</li>
+</ul>
+<p>We replace raw weights with <strong>Compressed Network Search</strong> <span class="citation" data-cites="koutnik2013cns"><a href="#ref-koutnik2013cns" role="doc-biblioref">[11]</a></span>, mapping a compact <code>K</code>-dimensional vector of low-frequency <code>2D</code> cosine coefficients <code>c</code> into every layer of a width-<code>H</code> MLP using neural-field scaling:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> dct_decode_mlp(c, U1, V1, U2, V2, U3, V3, H):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># U_l, V_l: fixed orthonormal 1D DCT-II bases; c: [K] spectral policy vector</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    C1, C2, C3, b1, b2, b3 <span class="op">=</span> split_spectral_coeffs(c)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    W1 <span class="op">=</span> <span class="fl">2.0</span> <span class="op">*</span> math.sqrt(H <span class="op">/</span> C1.numel())      <span class="op">*</span> (U1 <span class="op">@</span> C1 <span class="op">@</span> V1.T)    <span class="co"># [H, d_obs]</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    W2 <span class="op">=</span> (<span class="fl">2.2</span> <span class="op">/</span> math.sqrt(C2.shape[<span class="dv">1</span>]))       <span class="op">*</span> (U2 <span class="op">@</span> C2 <span class="op">@</span> V2.T)    <span class="co"># [H, H]</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    W3 <span class="op">=</span> (<span class="fl">3.8</span> <span class="op">/</span> math.sqrt(H <span class="op">*</span> C3.shape[<span class="dv">1</span>]))   <span class="op">*</span> (U3 <span class="op">@</span> C3 <span class="op">@</span> V3.T)    <span class="co"># [d_act, H]</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> W1, b1, W2, b2, W3, b3                                   <span class="co"># act std stays O(1) for any H</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Because low-frequency cosine waves vary smoothly with neuron index <code>i / H</code>, incoming rows of <code>W1</code>, recurrent rows and columns of <code>W2</code>, and readout columns of <code>W3</code> stay automatically aligned along <code>[0, 1]</code> as <code>H</code> scales up, and arbitrary neuron permutations are ruled out by construction.</p>
+<section id="scaling-policy-width-on-continuous-control" class="level3">
+<h3 class="anchored" data-anchor-id="scaling-policy-width-on-continuous-control">Scaling Policy Width on Continuous Control</h3>
+<p>We compare five parameter-space methods under a matched rollout budget across four MLP widths, reporting both the best policy discovered (<code>Best</code>) and the pure zero-shot policy produced by gradient ascent on <code>V(s0, z)</code> (<code>Grad</code>):</p>
+<table class="caption-top table">
+<caption><strong>Table 5.</strong> <code>HalfCheetah-v5</code> discovered return and zero-shot critic-gradient return across policy widths.</caption>
+<thead>
+<tr class="header">
+<th>Width</th>
+<th style="text-align: right;">Params</th>
+<th>Best / Grad</th>
+<th style="text-align: right;">Raw PBVF</th>
+<th style="text-align: right;">LowRank PBVF</th>
+<th style="text-align: right;">RandSub PBVF</th>
+<th style="text-align: right;">DCT-PBVF</th>
+<th style="text-align: right;">DCT-NES</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>H=16</code></td>
+<td style="text-align: right;"><code>662</code></td>
+<td><code>Best</code> / <code>Grad</code></td>
+<td style="text-align: right;"><code>99.5</code> / <code>-136.2</code></td>
+<td style="text-align: right;"><code>130.5</code> / <code>-112.0</code></td>
+<td style="text-align: right;"><code>223.2</code> / <strong><code>+108.6</code></strong></td>
+<td style="text-align: right;"><strong><code>406.1</code></strong> / <code>-21.3</code></td>
+<td style="text-align: right;"><code>-75.6</code> / <code>-197.2</code></td>
+</tr>
+<tr class="even">
+<td><code>H=64</code></td>
+<td style="text-align: right;"><code>5,702</code></td>
+<td><code>Best</code> / <code>Grad</code></td>
+<td style="text-align: right;"><code>47.3</code> / <code>-117.4</code></td>
+<td style="text-align: right;"><code>347.1</code> / <code>-52.6</code></td>
+<td style="text-align: right;"><code>115.4</code> / <code>-58.1</code></td>
+<td style="text-align: right;"><strong><code>391.8</code></strong> / <strong><code>+241.2</code></strong></td>
+<td style="text-align: right;"><code>118.6</code> / <code>-195.0</code></td>
+</tr>
+<tr class="odd">
+<td><code>H=128</code></td>
+<td style="text-align: right;"><code>19,590</code></td>
+<td><code>Best</code> / <code>Grad</code></td>
+<td style="text-align: right;"><code>54.6</code> / <code>-118.2</code></td>
+<td style="text-align: right;"><strong><code>421.0</code></strong> / <strong><code>+60.0</code></strong></td>
+<td style="text-align: right;"><code>96.1</code> / <code>-16.8</code></td>
+<td style="text-align: right;"><code>299.4</code> / <code>-66.6</code></td>
+<td style="text-align: right;"><code>38.7</code> / <code>-203.2</code></td>
+</tr>
+<tr class="even">
+<td><code>H=256</code></td>
+<td style="text-align: right;"><code>71,942</code></td>
+<td><code>Best</code> / <code>Grad</code></td>
+<td style="text-align: right;"><code>144.3</code> / <code>-54.5</code></td>
+<td style="text-align: right;"><code>416.0</code> / <code>-134.6</code></td>
+<td style="text-align: right;"><code>60.0</code> / <code>-120.4</code></td>
+<td style="text-align: right;"><strong><code>409.1</code></strong> / <strong><code>+193.7</code></strong></td>
+<td style="text-align: right;"><code>74.8</code> / <code>-177.5</code></td>
+</tr>
+</tbody>
+</table>
+<p>At the widest policy scale, <code>DCT-PBVF</code> is the only parameterization where stepping along the critic’s gradient produces strong forward running; matched-dimension <code>RandSubspace PBVF</code> <span class="citation" data-cites="li2018intrinsic"><a href="#ref-li2018intrinsic" role="doc-biblioref">[12]</a></span> rules out mere parameter count as the cause, and <code>DCT-NES</code> <span class="citation" data-cites="wierstra2014nes"><a href="#ref-wierstra2014nes" role="doc-biblioref">[13]</a></span> confirms that off-policy critic reuse beats black-box evolution in the exact same cosine basis.</p>
+<table class="caption-top table">
+<caption><strong>Table 6.</strong> Cross-environment best policy return at maximum width (<code>H = 256</code>).</caption>
+<thead>
+<tr class="header">
+<th>Environment</th>
+<th style="text-align: right;">Raw PBVF</th>
+<th style="text-align: right;">LowRank PBVF</th>
+<th style="text-align: right;">RandSub PBVF</th>
+<th style="text-align: right;">DCT-PBVF</th>
+<th style="text-align: right;">DCT-NES</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>HalfCheetah-v5</code></td>
+<td style="text-align: right;"><code>144.3</code></td>
+<td style="text-align: right;"><strong><code>416.0</code></strong></td>
+<td style="text-align: right;"><code>60.0</code></td>
+<td style="text-align: right;"><code>409.1</code></td>
+<td style="text-align: right;"><code>74.8</code></td>
+</tr>
+<tr class="even">
+<td><code>Swimmer-v5</code></td>
+<td style="text-align: right;"><code>54.0</code></td>
+<td style="text-align: right;"><code>49.2</code></td>
+<td style="text-align: right;"><strong><code>63.9</code></strong></td>
+<td style="text-align: right;"><code>36.1</code></td>
+<td style="text-align: right;"><code>24.7</code></td>
+</tr>
+<tr class="odd">
+<td><code>Pendulum-v1</code></td>
+<td style="text-align: right;"><code>-1214.7</code></td>
+<td style="text-align: right;"><code>-1102.8</code></td>
+<td style="text-align: right;"><code>-1191.5</code></td>
+<td style="text-align: right;"><code>-1070.3</code></td>
+<td style="text-align: right;"><strong><code>-1019.4</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Checking two other control tasks shows the exact inductive-bias boundary of cosine compression: low-frequency <code>DCT</code> helps coordinate six smooth joints on <code>HalfCheetah-v5</code>, slightly over-smooths the sharp anti-phase sign flip needed between <code>Swimmer-v5</code>’s two joints, and leaves under-actuated swing-up on <code>Pendulum-v1</code> unsolved within a small global rollout budget for all five methods.</p>
+</section>
+</section>
+<section id="next-directions" class="level2">
+<h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
+<ol type="1">
+<li><strong>Fused Triton chunk scan for <code>SSA-Sync-DeltaNet</code>.</strong> Compile the tentative intra-chunk scan, bilinear progress check, and ring-stack rollback into a single Triton kernel so reversible fast weights train at standard Gated DeltaNet throughput on <code>1B+</code> language models.</li>
+<li><strong>Meta-learned write projections on pretrained LLMs.</strong> Freeze a pretrained Transformer backbone and meta-train only the low-rank <code>(Q, K, V, beta, tau)</code> fast-weight projections on corrupted long-context QA so split-chunk compression progress unlocks active in-weights recall instead of acting purely as a safety fuse.</li>
+<li><strong>Adaptive-band <code>DCT</code> for sharp control switches.</strong> Add a small sparse set of high-frequency cosine modes alongside the low-frequency core so <code>DCT-PBVF</code> can express sharp bang-bang and anti-phase switches on <code>Swimmer</code> and <code>Pendulum</code> without re-introducing permutation symmetry.</li>
+</ol>
+</section>
+<section id="appendix-noise-bias" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-noise-bias">Appendix A: Why Bilinear Alignment Gain Has Zero Noise Bias</h2>
+<p>Measuring compression progress with squared Euclidean error <code>||v - S_prev @ k||^2 - ||v - S_tent @ k||^2</code> looks natural at first, yet hides a subtle norm-shrinkage trap whenever noise overwrites a stored unit vector <code>vA</code>. Because blending <code>vA</code> with orthogonal unit noise <code>v1</code> shrinks the prediction norm below <code>1</code>, squared distance to a <em>second</em> random unit vector <code>v2</code> drops even on pure static—tricking an Euclidean gate into thinking the noise helped:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Unit vectors: stored fact vA, and two independent orthogonal noise vectors v1, v2</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>vA <span class="op">=</span> [<span class="fl">1.0</span>, <span class="fl">0.0</span>, <span class="fl">0.0</span>]</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>v1 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">1.0</span>, <span class="fl">0.0</span>]   <span class="co"># half-1 noise write (beta = 0.5)</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>v2 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">0.0</span>, <span class="fl">1.0</span>]   <span class="co"># half-2 noise probe</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>pred_froz <span class="op">=</span> vA                        <span class="co"># S_prev @ k = [1.0, 0.0, 0.0], ||pred_froz||^2 = 1.00</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>pred_tent <span class="op">=</span> [<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="fl">0.0</span>]           <span class="co"># S_tent @ k = 0.5*vA + 0.5*v1, ||pred_tent||^2 = 0.50</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Squared L2 error drop: FOOLED by norm shrinkage (1.00 -&gt; 0.50)!</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>l2_froz <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_froz))   <span class="co"># = 2.00</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>l2_tent <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_tent))   <span class="co"># = 1.50</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>l2_gain <span class="op">=</span> l2_froz <span class="op">-</span> l2_tent                                  <span class="co"># = +0.50 (fake positive progress!)</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Bilinear alignment gain: EXACT ZERO on any independent zero-mean noise!</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>dot_gain <span class="op">=</span> <span class="bu">sum</span>((pt <span class="op">-</span> pf) <span class="op">*</span> b <span class="cf">for</span> pt, pf, b <span class="kw">in</span> <span class="bu">zip</span>(pred_tent, pred_froz, v2))  <span class="co"># = 0.00</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Using <code>((pred_tent - pred_froz) * v).sum()</code> drops the quadratic <code>||pred||^2</code> self-penalty, so any zero-mean independent vector <code>v2</code> has exact expectation <code>0.0</code> regardless of <code>S_prev</code>, while a repeated true vector <code>vB</code> scores <code>+beta &gt; 0</code>.</p>
+</section>
+<section id="appendix-head-sync" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-head-sync">Appendix B: Per-Head vs.&nbsp;Layer-Synced Rollback</h2>
+<p>Why does per-head <code>SSA-DeltaNet</code> lead on orthogonal heads (<code>Table 1</code>) while layer-synced <code>SSA-Sync-DeltaNet</code> leads under eightfold overload (<code>Table 2</code>)? Trace where keys land across four heads:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Case 1: Orthogonal capacity (d_head = 32) -&gt; heads specialize in disjoint keys</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Head 0 stores k0, k1 (checked in Chunk 3); Head 2 stores k2, k3 (unseen in Chunk 3)</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>audit_per_head <span class="op">=</span> [<span class="op">-</span><span class="fl">0.32</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>]   <span class="co"># Head 0 sees the contradiction; Heads 1..3 see nothing</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>mean_audit     <span class="op">=</span> <span class="op">-</span><span class="fl">0.08</span>                          <span class="co"># diluted 4x across quiet heads!</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Case 2: 8x Overload (64 keys in d_head = 8) -&gt; every key is superposed across all heads</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>audit_per_head <span class="op">=</span> [<span class="op">-</span><span class="fl">0.06</span>, <span class="op">-</span><span class="fl">0.04</span>, <span class="op">-</span><span class="fl">0.07</span>, <span class="op">-</span><span class="fl">0.05</span>]   <span class="co"># noisy per head, negative everywhere</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>mean_audit     <span class="op">=</span> <span class="op">-</span><span class="fl">0.055</span>                         <span class="co"># variance drops 4x when pooled across heads!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>When heads partition the key space cleanly, averaging across quiet heads dilutes a localized contradiction; when capacity overload forces distributed superposition across every head, averaging across heads cancels per-head crosstalk noise and triggers a clean layer-wide rollback.</p>
+</section>
+<section id="appendix-setup" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Experimental Setup</h2>
+<table class="caption-top table">
+<caption><strong>Table 7.</strong> Training and evaluation configurations across all benchmark suites.</caption>
+<thead>
+<tr class="header">
+<th>Suite</th>
+<th>Architecture</th>
+<th>Horizon</th>
+<th>Budget</th>
+<th>Optimizer</th>
+<th style="text-align: right;">Seeds</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Standard MQAR</td>
+<td><code>2L 4H D=128</code></td>
+<td><code>128 tok, C=16</code></td>
+<td><code>B=64, 2.2k steps</code></td>
+<td><code>AdamW 1.5e-3</code></td>
+<td style="text-align: right;"><code>3</code></td>
+</tr>
+<tr class="even">
+<td>Overload MQAR</td>
+<td><code>2L 8H D=64</code></td>
+<td><code>160 tok, C=16</code></td>
+<td><code>B=64, 2.0k steps</code></td>
+<td><code>AdamW 2.0e-3</code></td>
+<td style="text-align: right;"><code>3</code></td>
+</tr>
+<tr class="odd">
+<td>Byte <code>enwik8</code></td>
+<td><code>2L 5H D=160</code></td>
+<td><code>256 tok, C=16</code></td>
+<td><code>B=48, 1.4k steps</code></td>
+<td><code>AdamW 2.5e-3</code></td>
+<td style="text-align: right;"><code>2</code></td>
+</tr>
+<tr class="even">
+<td><code>Qwen2.5</code> TTT</td>
+<td><code>Top-25% LoRA r=16</code></td>
+<td><code>12×128 tok</code></td>
+<td><code>8 code, 12 QA</code></td>
+<td><code>Norm-SGD 0.035</code></td>
+<td style="text-align: right;"><code>1</code></td>
+</tr>
+<tr class="odd">
+<td>MuJoCo PBVF</td>
+<td><code>2L Tanh MLP, K=64</code></td>
+<td><code>200–500 steps</code></td>
+<td><code>120×4 episodes</code></td>
+<td><code>AdamW 1.5e-3</code></td>
+<td style="text-align: right;"><code>4</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-schmidhuber1992fastweights" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Learning to control fast-weight memories: An alternative to dynamic recurrent networks,”</span> <em>Neural Computation</em>, vol. 4, no. 1, pp. 131–139, 1992.</div>
+</div>
+<div id="ref-schlag2021fwp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">I. Schlag, K. Irie, and J. Schmidhuber, <span>“Linear transformers are secretly fast weight programmers,”</span> in <em>Proceedings of the 38th international conference on machine learning (ICML)</em>, 2021, pp. 9355–9366.</div>
+</div>
+<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025.</div>
+</div>
+<div id="ref-behrouz2025titans" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">A. Behrouz, P. Zhong, and V. Mirrokni, <span>“Titans: Learning to memorize at test time,”</span> <em>arXiv preprint arXiv:2501.00663</em>, 2025.</div>
+</div>
+<div id="ref-kalmandelta2026" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">K. D. N. Authors, <span>“Kalman delta networks: Uncertainty-aware associative memory,”</span> <em>arXiv preprint arXiv:2609.07816</em>, 2026.</div>
+</div>
+<div id="ref-schmidhuber1991curiosity" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Curious model-building control systems,”</span> in <em>IEEE international joint conference on neural networks (IJCNN)</em>, 1991, pp. 1458–1463.</div>
+</div>
+<div id="ref-schmidhuber2010fun" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Formal theory of creativity, fun, and intrinsic motivation (1990–2010),”</span> <em>IEEE Transactions on Autonomous Mental Development</em>, vol. 2, no. 3, pp. 230–247, 2010.</div>
+</div>
+<div id="ref-schmidhuber1997ssa" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">J. Schmidhuber, J. Zhao, and M. Wiering, <span>“Shifting inductive bias with success-story algorithm, adaptive <span>Levin</span> search, and incremental self-improvement,”</span> <em>Machine Learning</em>, vol. 28, no. 1, pp. 105–130, 1997.</div>
+</div>
+<div id="ref-faccio2021pbvf" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">F. Faccio, L. Kirsch, and J. Schmidhuber, <span>“Parameter-based value functions,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021.</div>
+</div>
+<div id="ref-herrmann2024rnnweights" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">V. Herrmann, F. Faccio, and J. Schmidhuber, <span>“Learning useful representations of recurrent neural network weight matrices,”</span> in <em>Proceedings of the 41st international conference on machine learning (ICML)</em>, 2024.</div>
+</div>
+<div id="ref-koutnik2013cns" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">J. Koutník, F. Gomez, and J. Schmidhuber, <span>“Evolving neural networks in compressed weight space,”</span> <em>Proceedings of the Genetic and Evolutionary Computation Conference (GECCO)</em>, pp. 619–626, 2010.</div>
+</div>
+<div id="ref-li2018intrinsic" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">C. Li, H. Farkhoor, R. Liu, and J. Yosinski, <span>“Measuring the intrinsic dimension of objective landscapes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2018.</div>
+</div>
+<div id="ref-wierstra2014nes" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Wierstra, T. Schaul, T. Glasmachers, Y. Sun, J. Peters, and J. Schmidhuber, <span>“Natural evolution strategies,”</span> <em>Journal of Machine Learning Research</em>, vol. 15, pp. 949–980, 2014.</div>
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
