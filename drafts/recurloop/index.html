@@ -417,16 +417,622 @@ div.csl-indent {
 </section>
 <section id="vertical-loops-first-arloop-and-the-step-index-trap" class="level2">
 <h2 class="anchored" data-anchor-id="vertical-loops-first-arloop-and-the-step-index-trap">Vertical Loops First: <code>ARLoop</code> and the Step-Index Trap</h2>
-<p>Most looped Transformers—including <strong>ARLoop</strong> <span class="citation" data-cites="yao2026arloop"><a href="#ref-yao2026arloop" role="doc-biblioref">[3]</a></span>—loop strictly <strong>vertically</strong> at each token position. Before entering a shared block at loop step <code>step</code>, <code>ARLoop</code> stacks the initial embedding <code>b0</code> alongside the last <code>W</code> block outputs into <code>S</code> (<code>[B, T, 1+W, D]</code>) and uses <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[6]</a></span> to collapse those <code>1 + W</code> depth vectors back down to one <code>[B, T, D]</code> input vector:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> arloop_depth_read(b0, window, q_depth_step):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># b0: [B, T, D]               initial token embedding</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># window: list of [B, T, D]   last W block outputs</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="co"># q_depth_step: [D]           learned query dedicated to this loop step</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    S <span class="op">=</span> torch.stack([b0] <span class="op">+</span> window[<span class="op">-</span>W:], dim<span class="op">=-</span><span class="dv">2</span>)                        <span class="co"># [B, T, 1+W, D]</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    scores <span class="op">=</span> torch.einsum(<span class="st">'d,btwd-&gt;btw'</span>, q_depth_step, rms_norm(S))    <span class="co"># [B, T, 1+W]</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    w <span class="op">=</span> F.softmax(scores, dim<span class="op">=-</span><span class="dv">1</span>)                                      <span class="co"># depth weights</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.einsum(<span class="st">'btw,btwd-&gt;btd'</span>, w, S)                         <span class="co"># [B, T, D]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Looking closely at <code>q_depth_step</code> exposes two limits:</p>
+<p>Most looped Transformers—including <strong>ARLoop</strong> <span class="citation" data-cites="yao2026arloop"><a href="#ref-yao2026arloop" role="doc-biblioref">[3]</a></span>—loop strictly <strong>vertically</strong> at each token position. In its simplest form (<code>ARLoop-Full</code>), every layer inside every loop pass appends its output into <strong>one accumulating list</strong> (<code>history = [b0, b1, b2, ...]</code>), and <strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[6]</a></span> uses a learned step query <code>q_depth[step]</code> (<code>[D]</code>) to collapse that list back into one <code>[B, T, D]</code> input vector before the next block runs. Because an unbounded list grows linearly with loop count (<code>O(N)</code> memory and attention dilution at deep passes), <code>ARLoop-SW</code> caps the list to a <strong>pinned <code>b0</code> anchor plus a FIFO sliding window</strong> of the last <code>W</code> block outputs (<code>[b0] + window[-W:]</code>):</p>
+<style>
+.arl-widget {
+  --w-bg: #fcfcfb;
+  --w-card: #f5f4f0;
+  --w-card2: #ecebe6;
+  --w-ink: #1d1d1b;
+  --w-muted: #5f5e5a;
+  --w-line: #dcdad4;
+
+  --w-res: #0284c7;
+  --w-res-bg: #e0f2fe;
+  --w-ar: #0d9488;
+  --w-ar-bg: #ccfbf1;
+  --w-lp: #7c3aed;
+  --w-lp-bg: #ede9fe;
+  --w-warn: #dc2626;
+  --w-warn-bg: #fee2e2;
+  --w-kda: #15803d;
+  --w-kda-bg: #dcfce7;
+  --w-tgt: #b45309;
+  --w-tgt-bg: #fef3c7;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--w-line);
+  border-radius: 12px;
+  background: var(--w-bg);
+  padding: 18px;
+  color: var(--w-ink);
+}
+body.quarto-dark .arl-widget {
+  --w-bg: #181816;
+  --w-card: #21211e;
+  --w-card2: #2a2a26;
+  --w-ink: #e8e6e1;
+  --w-muted: #9c9a92;
+  --w-line: #343430;
+
+  --w-res: #38bdf8;
+  --w-res-bg: rgba(56, 189, 248, 0.18);
+  --w-ar: #2dd4bf;
+  --w-ar-bg: rgba(45, 212, 191, 0.18);
+  --w-lp: #c084fc;
+  --w-lp-bg: rgba(192, 132, 252, 0.20);
+  --w-warn: #f87171;
+  --w-warn-bg: rgba(248, 113, 113, 0.18);
+  --w-kda: #4ade80;
+  --w-kda-bg: rgba(74, 222, 128, 0.18);
+  --w-tgt: #fbbf24;
+  --w-tgt-bg: rgba(251, 191, 36, 0.17);
+}
+
+.arl-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (max-width: 720px) {
+  .arl-tabs { grid-template-columns: 1fr; }
+}
+.arl-tab {
+  background: var(--w-card);
+  color: var(--w-ink);
+  border: 1px solid var(--w-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.arl-tab:hover { border-color: var(--w-ink); }
+.arl-tab.active {
+  background: var(--w-ink);
+  color: var(--w-bg);
+  border-color: var(--w-ink);
+}
+
+.arl-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--w-muted);
+  padding: 9px 14px;
+  background: var(--w-card);
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+.arl-sw { display: inline-flex; align-items: center; gap: 6px; color: var(--w-ink); font-weight: 500; }
+.arl-box { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+.arl-hint { margin-left: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; }
+
+.arl-svgwrap {
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  padding: 14px 14px 10px;
+  margin-bottom: 14px;
+}
+.arl-svgwrap svg { width: 100%; height: auto; display: block; user-select: none; }
+
+.arl-panel {
+  background: var(--w-card);
+  border: 1px solid var(--w-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.87rem;
+}
+.arl-ptop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--w-line);
+}
+.arl-arch-tag {
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--w-tgt-bg);
+  color: var(--w-tgt);
+  border: 1px solid var(--w-tgt);
+}
+.arl-ptitle { font-size: 1rem; font-weight: 680; margin: 0; }
+.arl-pmeta  { font: 450 0.78rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--w-muted); margin-left: auto; }
+
+.arl-pcols {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 780px) { .arl-pcols { grid-template-columns: 1fr; } }
+
+.arl-kv { margin-bottom: 10px; font-size: 0.86rem; line-height: 1.5; }
+.arl-kv strong.arl-kvhdr {
+  display: block;
+  font-size: 0.73rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--w-muted);
+  margin-bottom: 3px;
+}
+.arl-pre {
+  margin: 0 !important;
+  background: #1e1e1c !important;
+  color: #e8e6e1 !important;
+  padding: 11px 13px !important;
+  border-radius: 8px !important;
+  font: 450 0.77rem/1.48 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  overflow-x: auto;
+  white-space: pre !important;
+}
+
+.arl-widget .mx-chdr { font: 700 13px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.arl-widget .mx-csub { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.arl-widget .mx-rhdr { font: 650 11.8px -apple-system, system-ui, sans-serif; fill: var(--w-ink); }
+.arl-widget .mx-rsub { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); }
+.arl-widget .mx-ghost { fill: none; stroke: var(--w-line); stroke-width: 1.3; stroke-dasharray: 4 4; }
+.arl-widget .mx-gtxt  { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); opacity: 0.72; }
+
+.arl-widget .mx-node { cursor: pointer; transition: opacity 0.14s ease; }
+.arl-widget .mx-node.dim { opacity: 0.22; }
+.arl-widget .mx-rect { fill: var(--w-bg); stroke: var(--w-line); stroke-width: 1.6; }
+.arl-widget .mx-ntitle { font: 650 12px -apple-system, system-ui, sans-serif; fill: var(--w-ink); pointer-events: none; }
+.arl-widget .mx-nsub   { font: 450 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--w-muted); pointer-events: none; }
+.arl-widget .mx-badge  { font: 700 9px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
+
+.arl-widget .mx-node.is-tgt    .mx-rect { fill: var(--w-tgt-bg);  stroke: var(--w-tgt);  stroke-width: 2.7; }
+.arl-widget .mx-node.is-res    .mx-rect { fill: var(--w-res-bg);  stroke: var(--w-res);  stroke-width: 2.2; }
+.arl-widget .mx-node.is-ar     .mx-rect { fill: var(--w-ar-bg);   stroke: var(--w-ar);   stroke-width: 2.3; }
+.arl-widget .mx-node.is-lp     .mx-rect { fill: var(--w-lp-bg);   stroke: var(--w-lp);   stroke-width: 2.3; }
+.arl-widget .mx-node.is-warn   .mx-rect { fill: var(--w-warn-bg); stroke: var(--w-warn); stroke-width: 2.4; }
+.arl-widget .mx-node.is-kda    .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 2.3; }
+.arl-widget .mx-node.is-anc    .mx-rect { fill: var(--w-kda-bg);  stroke: var(--w-kda);  stroke-width: 1.7; stroke-dasharray: 4 3; }
+.arl-widget .mx-node.is-anc-ar .mx-rect { fill: var(--w-ar-bg);   stroke: var(--w-ar);   stroke-width: 1.9; stroke-dasharray: 4 3; }
+</style>
+
+<div class="arl-widget" id="arlMxnWidget">
+  <div class="arl-tabs">
+    <button class="arl-tab active" data-arch="arloop_full">1. ARLoop (Full Accumulating List)</button>
+    <button class="arl-tab" data-arch="arloop_sw">2. ARLoop-SW (Pinned b0 + Window W=2)</button>
+    <button class="arl-tab" data-arch="delta">3. Ours (Step-Free Delta S)</button>
+  </div>
+
+  <div class="arl-subbar" id="arlLegend"></div>
+
+  <div class="arl-svgwrap">
+    <svg id="arlMxnSvg" viewbox="0 0 920 495" role="img" aria-label="ARLoop accumulating list versus sliding window across loop passes"></svg>
+  </div>
+
+  <div class="arl-panel">
+    <div class="arl-ptop">
+      <span class="arl-arch-tag" id="arlPTag"></span>
+      <h4 class="arl-ptitle anchored" id="arlPTitle"></h4>
+      <span class="arl-pmeta" id="arlPMeta"></span>
+    </div>
+    <div class="arl-pcols">
+      <div>
+        <div class="arl-kv"><strong class="arl-kvhdr">What This Block Reads</strong><span id="arlPReads"></span></div>
+        <div class="arl-kv"><strong class="arl-kvhdr">Takeaway</strong><span id="arlPDiff"></span></div>
+      </div>
+      <pre class="arl-pre" id="arlPCode"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("arlMxnSvg");
+  const legendEl = document.getElementById("arlLegend");
+
+  const COLS = [218, 412, 606, 816];
+  const CW = 172, CH = 56;
+  const ROW_Y = { anchor: 52, u0: 138, u1: 222, state: 316, out: 414 };
+
+  function buildArch(mode) {
+    const isAR = (mode === "arloop_full" || mode === "arloop_sw");
+    const nodes = {};
+
+    nodes.x0 = {
+      id: "x0", col: 0, row: 0, x: COLS[0] - CW/2, y: ROW_Y.anchor,
+      label: "Anchor · Input b0",
+      sub: "b0 = x0: [D] (pinned)",
+      vIn: [], hRead: null, hChain: [], hDirect: [], useAr: isAR,
+      reads: "Initial token embedding b0 = embed(tok[t]).",
+      diff: isAR
+        ? "Pinned in slot 0 of the candidate list so the token never loses its initial embedding."
+        : "Re-injected at the top of every pass."
+    };
+
+    const keys = ["p0", "p1", "p2", "pn"];
+    const pastBlocks = [];
+
+    keys.forEach((pk, cIdx) => {
+      const prevK = keys[cIdx - 1];
+      const u0 = "u0" + pk, u1 = "u1" + pk, st = "st" + pk;
+
+      if (mode === "arloop_full") {
+        const step0 = cIdx * 2 + 1;
+        const step1 = cIdx * 2 + 2;
+        const cand0 = [...pastBlocks];
+        pastBlocks.push(u0);
+        const cand1 = [...pastBlocks];
+        pastBlocks.push(u1);
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0, useAr: true,
+          label: `Layer 0 (${pk})`, sub: `AttnRes over ${1 + cand0.length} blocks`,
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: cand0.map(b => ({from: b, to: "st" + prevK})).filter(() => cIdx > 0),
+          hDirect: [],
+          reads: `Softmax depth-attention over [b0] + all ${cand0.length} prior block outputs using step query q_depth[${step0}].`,
+          diff: cIdx === 3
+            ? "At deep passes the list holds hundreds of vectors (O(N) memory + attention dilution), and q_depth[step] has no trained weights past training depth."
+            : "Every layer inside every pass appends into one single accumulating list."
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1, useAr: true,
+          label: `Layer 1 (${pk})`, sub: `AttnRes over ${1 + cand1.length} blocks`,
+          vIn: ["x0", u0], hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: cand0.map(b => ({from: b, to: "st" + prevK})).filter(() => cIdx > 0),
+          hDirect: [],
+          reads: `Softmax depth-attention over [b0, ..., ${u0}] using step query q_depth[${step1}].`,
+          diff: "Within-pass and cross-pass outputs live in the exact same growing list."
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true, isWarnNode: cIdx === 3,
+          label: cIdx === 3 ? `List [b0..b_318] O(N)!` : `List [b0 .. b_${cIdx*2+2}]`,
+          sub: `[${cIdx === 3 ? "319" : (1 + (cIdx+1)*2)}, D] grows linearly`,
+          vIn: [], hRead: null, hChain: [], hDirect: cIdx === 0 ? [u0, u1] : ["st" + prevK, u0, u1],
+          reads: "Appends every block output into one growing list.",
+          diff: "Full history wastes HBM and dilutes depth-attention at deeper passes, motivating ARLoop-SW (Tab 2)."
+        };
+      } else if (mode === "arloop_sw") {
+        const W = 2;
+        const win0 = pastBlocks.slice(-W);
+        pastBlocks.push(u0);
+        const win1 = pastBlocks.slice(-W);
+        pastBlocks.push(u1);
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0, useAr: true,
+          label: `Layer 0 (${pk})`, sub: cIdx === 0 ? "AttnRes [b0]" : `AttnRes [b0 + last W=2]`,
+          vIn: ["x0"],
+          hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: win0.filter(b => !b.endsWith(pk)).map(b => ({from: b, to: "st" + prevK})),
+          hDirect: [],
+          reads: cIdx === 0 ? "Reads [b0] only." : `Softmax depth-attention over { b0 } + { ${win0.join(", ")} } via q_depth[step].`,
+          diff: cIdx >= 2
+            ? "Pass 0 is now dark: evicted from the W=2 FIFO window, leaving only pinned b0 + the last 2 blocks."
+            : "Caps the list at 1 + W vectors by dropping blocks older than W steps."
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1, useAr: true,
+          label: `Layer 1 (${pk})`, sub: `AttnRes [b0 + last W=2]`,
+          vIn: ["x0", u0],
+          hRead: cIdx > 0 ? ("st" + prevK) : null,
+          hChain: win1.filter(b => !b.endsWith(pk)).map(b => ({from: b, to: "st" + prevK})),
+          hDirect: [],
+          reads: `Softmax depth-attention over { b0 } + { ${win1.join(", ")} }.`,
+          diff: cIdx > 0
+            ? `As soon as ${u0} finished, u0${prevK} slid out of the W=2 window—and q_depth[step] still locks depth to training steps.`
+            : "Sliding FIFO window across blocks plus pinned b0."
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `FIFO Window (W=2 + b0)`, sub: `[1 + W, D] = [3, D]`,
+          vIn: [], hRead: null, hChain: [], hDirect: [u0, u1],
+          reads: `Ring buffer keeping [b0, ${u0}, ${u1}] and evicting anything older than W=2.`,
+          diff: "Fixes O(N) memory, but hard-drops deductions older than W steps and still relies on step-indexed q_depth[step]."
+        };
+      } else {
+        const chain = [];
+        if (cIdx === 1) chain.push({from: "u0p0", to: "stp0"}, {from: "u1p0", to: "stp0"});
+        if (cIdx === 2) chain.push({from: "u1p0", to: "stp0"}, {from: "stp0", to: "stp1"}, {from: "u1p1", to: "stp1"});
+        if (cIdx === 3) chain.push({from: "stp0", to: "stp1"}, {from: "stp1", to: "stp2"});
+
+        nodes[u0] = {
+          id: u0, col: cIdx, row: 1, x: COLS[cIdx] - CW/2, y: ROW_Y.u0,
+          label: `Layer 0 (${pk})`, sub: "writes + reads S_attn, S_mlp",
+          vIn: ["x0"], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: chain, hDirect: [],
+          reads: "x0 + associative readout q(v) @ S across all earlier passes.",
+          diff: "Compresses arbitrary pass horizons into fixed-size S using content keys k(v), q(v) with zero step-indexed weights."
+        };
+        nodes[u1] = {
+          id: u1, col: cIdx, row: 2, x: COLS[cIdx] - CW/2, y: ROW_Y.u1,
+          label: `Layer 1 (${pk})`, sub: "reads live S from Layer 0",
+          vIn: [u0], hRead: cIdx > 0 ? ("st" + prevK) : null, hChain: [], hDirect: [],
+          reads: "Layer 0 output + updated S_attn, S_mlp.",
+          diff: "Extrapolates past training depth and provides ΔS for early stopping."
+        };
+        nodes[st] = {
+          id: st, col: cIdx, row: 3, x: COLS[cIdx] - CW/2, y: ROW_Y.state, isRail: true,
+          label: `S_${cIdx} (S_attn, S_mlp)`, sub: "2 × [dk, D] (delta)",
+          vIn: [], hRead: null, hChain: cIdx >= 2 ? [{from: "stp0", to: "stp1"}] : [],
+          hDirect: cIdx === 0 ? [u0, u1] : ["st" + prevK, u0, u1],
+          reads: "Associative key-value slots updated via v - k @ S.",
+          diff: "Selective forgetting via alpha(v) instead of hard FIFO age eviction."
+        };
+      }
+    });
+
+    nodes.out = {
+      id: "out", col: 3, row: 4, x: COLS[3] - CW/2, y: ROW_Y.out, useAr: isAR,
+      label: "Readout · Output Head", sub: "h_final[t] → LM Head",
+      vIn: isAR ? ["x0", "u0pn", "u1pn"] : [],
+      hRead: isAR ? null : "stpn", hChain: [], hDirect: [],
+      reads: isAR ? "Final depth-attention readout at token t -> LM Head." : "Final state at token t -> LM Head.",
+      diff: "Stays inside column t: h_final[t] predicts token t+1, never feeding back into the bottom of token t+1."
+    };
+
+    return { isAR, nodes, defaultNode: "u1p2" };
+  }
+
+  const CODES = {
+    arloop_full: `# 1. ARLoop (Full List): one growing list across all passes
+history = [b0]                                     # [B, T, D]
+step = 0
+for p in range(R):
+    for m in range(M):
+        S      = torch.stack(history, dim=-2)      # [B, T, 1+step, D] grows O(N)!
+        scores = rms_norm(S) @ q_depth[step]       # step-indexed query [D]
+        x_in   = (scores.softmax(-1).unsqueeze(-1) * S).sum(-2)
+        history.append(layers[m](x_in))            # append to single list
+        step += 1`,
+
+    arloop_sw: `# 2. ARLoop-SW: pinned b0 + FIFO sliding window of last W blocks
+window = []                                        # keeps last W blocks
+step = 0
+for p in range(R):
+    for m in range(M):
+        S      = torch.stack([b0] + window[-W:], dim=-2)  # [B, T, <=1+W, D]
+        scores = rms_norm(S) @ q_depth[step]              # still step-indexed!
+        x_in   = (scores.softmax(-1).unsqueeze(-1) * S).sum(-2)
+        window.append(layers[m](x_in))                    # >W steps slides out
+        step += 1`,
+
+    delta: `# 3. Ours: step-free content-addressed delta memory (S_attn, S_mlp)
+v = layers[m].sublayer(x)                          # [B, T, D]
+S = alpha(v) * S + beta(v) * outer(k(v), v - (alpha(v) * k(v)) @ S)
+u = (1 - g(v)) * v + g(v) * (q(v) @ S)             # zero step-indexed weights`
+  };
+
+  const ARCHS = {
+    arloop_full: { tag: "1 · ARLOOP (FULL LIST)", meta: "State: [1 + p·M, D] · Single growing list", build: () => buildArch("arloop_full") },
+    arloop_sw:   { tag: "2 · ARLOOP-SW (W=2)",    meta: "State: [1 + W, D] · Pinned b0 + FIFO W",    build: () => buildArch("arloop_sw") },
+    delta:       { tag: "3 · OURS (DELTA S)",     meta: "State: 2×[dk, D] · Step-free associative",  build: () => buildArch("delta") }
+  };
+
+  let curArchKey = "arloop_full";
+  let curModel = ARCHS.arloop_full.build();
+  let curNodeId = curModel.defaultNode;
+  let pinnedId = null;
+
+  function el(tag, attrs = {}, txt = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function renderLegend() {
+    const vCol = curModel.isAR ? "var(--w-ar)" : "var(--w-res)";
+    const vTxt = curModel.isAR ? "Depth-Attention (b0 + candidates)" : "Unit Residual";
+    const hCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "arloop_full" ? "var(--w-warn)" : "var(--w-lp)");
+    const hTxt = curArchKey === "delta" ? "Delta State S" : (curArchKey === "arloop_full" ? "Accumulating List O(N)" : "FIFO Window O(W)");
+    legendEl.innerHTML =
+      `<span class="arl-sw"><i class="arl-box" style="background:var(--w-tgt-bg);border:2px solid var(--w-tgt)"></i>Selected Block</span>` +
+      `<span class="arl-sw"><i class="arl-box" style="background:${vCol}"></i>${vTxt}</span>` +
+      `<span class="arl-sw"><i class="arl-box" style="background:${hCol}"></i>${hTxt}</span>` +
+      `<span class="arl-hint">${pinnedId ? "Pinned (click to unpin)" : "Hover Pass 2 or Pass N-1 · Click to pin"}</span>`;
+  }
+
+  function arrowPath(src, tgt, kind) {
+    const sx = src.x, sy = src.y, tx = tgt.x, ty = tgt.y;
+    if (kind === "hRead") {
+      if (src.col === tgt.col) return `M ${sx + CW/2} ${sy + CH} L ${tx + CW/2} ${ty - 4}`;
+      const x1 = sx + CW - 10, y1 = sy;
+      const x2 = tx - 4, y2 = ty + CH/2;
+      return `M ${x1} ${y1} C ${x1 + 26} ${y1 - 46}, ${x2 - 32} ${y2}, ${x2} ${y2}`;
+    }
+    if (kind === "hWrite" || kind === "hAnc") {
+      if (src.isRail && tgt.isRail) return `M ${sx + CW} ${sy + CH/2} L ${tx - 4} ${ty + CH/2}`;
+      if (tgt.row - src.row === 1) return `M ${sx + CW*0.56} ${sy + CH} L ${tx + CW*0.56} ${ty - 4}`;
+      const xe = sx + CW;
+      return `M ${xe} ${sy + CH*0.65} C ${xe + 16} ${sy + CH*0.65}, ${xe + 16} ${ty + CH*0.35}, ${tx + CW + 3} ${ty + CH*0.35}`;
+    }
+    if (src.col === tgt.col) {
+      if (tgt.row - src.row === 1) return `M ${sx + CW*0.44} ${sy + CH} L ${tx + CW*0.44} ${ty - 4}`;
+      const xe = sx;
+      return `M ${xe} ${sy + CH/2} C ${xe - 18} ${sy + CH/2}, ${xe - 18} ${ty + CH/2}, ${tx - 3} ${ty + CH/2}`;
+    }
+    const x1 = sx + CW, y1 = sy + CH/2, x2 = tx + CW*0.45, y2 = ty - 4;
+    return `M ${x1} ${y1} C ${x2} ${y1}, ${x2} ${(y1+y2)/2}, ${x2} ${y2}`;
+  }
+
+  function renderSvg() {
+    svg.innerHTML = "";
+    const defs = el("defs");
+    [["arl-res","var(--w-res)"],["arl-ar","var(--w-ar)"],["arl-lp","var(--w-lp)"],["arl-warn","var(--w-warn)"],["arl-kda","var(--w-kda)"]].forEach(([id, col]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${col}` }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    [["Pass 0","p = 0 (Initial)"],["Pass 1","p = 1"],["Pass 2","p = 2"],["Pass N-1","p = N-1 (Deep)"]].forEach(([h, s], i) => {
+      svg.appendChild(el("text", { class: "mx-chdr", x: COLS[i], y: 22, "text-anchor": "middle" }, h));
+      svg.appendChild(el("text", { class: "mx-csub", x: COLS[i], y: 37, "text-anchor": "middle" }, s));
+    });
+
+    const stateSub = {
+      arloop_full: "list: [1+pM, D] O(N)",
+      arloop_sw:   "[b0 + last W]: [1+W, D]",
+      delta:       "2×[dk, D] delta"
+    }[curArchKey];
+
+    [
+      [ROW_Y.anchor + 24, "Input Anchor", "b0 = x0: [D]"],
+      [ROW_Y.u0 + 24,     "Core Layer 0", "Attn + MLP"],
+      [ROW_Y.u1 + 24,     "Core Layer 1", "Attn + MLP"],
+      [ROW_Y.state + 24,  "Loop State",   stateSub],
+      [ROW_Y.out + 24,    "Readout",      "h_final[t]"]
+    ].forEach(([y, t1, t2]) => {
+      svg.appendChild(el("text", { class: "mx-rhdr", x: 10, y }, t1));
+      svg.appendChild(el("text", { class: "mx-rsub", x: 10, y: y + 15 }, t2));
+    });
+
+    const rCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "arloop_full" ? "var(--w-warn)" : "var(--w-lp)");
+    const rBg  = curArchKey === "delta" ? "var(--w-kda-bg)" : (curArchKey === "arloop_full" ? "var(--w-warn-bg)" : "var(--w-lp-bg)");
+    svg.appendChild(el("rect", { x: 122, y: ROW_Y.state - 10, width: 788, height: CH + 20, rx: 10, style: `fill:${rBg};stroke:${rCol};stroke-width:1.2;stroke-dasharray:5 4;opacity:0.55` }));
+
+    [ROW_Y.u0, ROW_Y.u1, ROW_Y.state].forEach(ry => {
+      svg.appendChild(el("text", { class: "mx-chdr", x: 711, y: ry + 32, "text-anchor": "middle", style: "fill:var(--w-muted)" }, "⋯"));
+    });
+
+    [1, 2, 3].forEach(i => {
+      svg.appendChild(el("rect", { class: "mx-ghost", x: COLS[i] - CW/2, y: ROW_Y.anchor, width: CW, height: CH, rx: 8 }));
+      svg.appendChild(el("text", { class: "mx-gtxt", x: COLS[i], y: ROW_Y.anchor + 32, "text-anchor": "middle" }, curModel.isAR ? "pinned b0 in slot 0" : "+ x0 anchor"));
+    });
+
+    const arrowG = el("g");
+    const nodeG  = el("g");
+    svg.appendChild(arrowG);
+    svg.appendChild(nodeG);
+
+    const tgt = curModel.nodes[curNodeId];
+    const vSet = new Set(tgt.vIn);
+    const dSet = new Set(tgt.hDirect);
+    const aSet = new Set();
+    tgt.hChain.forEach(e => { aSet.add(e.from); aSet.add(e.to); });
+
+    const hCol = curArchKey === "delta" ? "var(--w-kda)" : (curArchKey === "arloop_full" ? "var(--w-warn)" : "var(--w-lp)");
+    const hMark = curArchKey === "delta" ? "url(#arl-kda)" : (curArchKey === "arloop_full" ? "url(#arl-warn)" : "url(#arl-lp)");
+
+    tgt.hChain.forEach(e => {
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[e.from], curModel.nodes[e.to], "hAnc"),
+        style: `fill:none;stroke:${hCol};stroke-width:2.0;stroke-dasharray:4 3;opacity:0.9`,
+        "marker-end": hMark
+      }));
+    });
+    tgt.hDirect.forEach(sId => {
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[sId], tgt, "hWrite"),
+        style: `fill:none;stroke:${hCol};stroke-width:2.3`,
+        "marker-end": hMark
+      }));
+    });
+    tgt.vIn.forEach(sId => {
+      const vCol = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
+      const vMk  = tgt.useAr ? "url(#arl-ar)" : "url(#arl-res)";
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[sId], tgt, "v"),
+        style: `fill:none;stroke:${vCol};stroke-width:2.3`,
+        "marker-end": vMk
+      }));
+    });
+    if (tgt.hRead) {
+      const rdCol = curArchKey === "arloop_full" ? "var(--w-warn)" : "var(--w-lp)";
+      const rdMk  = curArchKey === "arloop_full" ? "url(#arl-warn)" : "url(#arl-lp)";
+      arrowG.appendChild(el("path", {
+        d: arrowPath(curModel.nodes[tgt.hRead], tgt, "hRead"),
+        style: `fill:none;stroke:${rdCol};stroke-width:2.5;stroke-dasharray:6 3`,
+        "marker-end": rdMk
+      }));
+    }
+
+    Object.values(curModel.nodes).forEach(n => {
+      let cls = "mx-node";
+      let badge = "", bCol = "var(--w-muted)";
+      if (n.id === curNodeId) { cls += " is-tgt"; badge = "SELECTED"; bCol = "var(--w-tgt)"; }
+      else if (n.id === tgt.hRead) {
+        cls += curArchKey === "arloop_full" ? " is-warn" : " is-lp";
+        badge = curArchKey === "arloop_full" ? "LIST READ" : (curArchKey === "arloop_sw" ? "WINDOW READ" : "STATE READ");
+        bCol  = curArchKey === "arloop_full" ? "var(--w-warn)" : "var(--w-lp)";
+      }
+      else if (vSet.has(n.id)) {
+        cls += tgt.useAr ? " is-ar" : " is-res";
+        badge = tgt.useAr ? (n.id === "x0" ? "PINNED b0" : "IN LIST") : "VERTICAL";
+        bCol  = tgt.useAr ? "var(--w-ar)" : "var(--w-res)";
+      }
+      else if (dSet.has(n.id)) {
+        cls += curArchKey === "delta" ? " is-kda" : " is-lp";
+        badge = "WRITE";
+        bCol  = hCol;
+      }
+      else if (aSet.has(n.id)) {
+        cls += curArchKey === "delta" ? " is-anc" : " is-anc-ar";
+        badge = curModel.isAR ? "IN LIST" : "FOLDED";
+        bCol  = curModel.isAR ? "var(--w-ar)" : hCol;
+      }
+      else { cls += " dim"; }
+
+      const g = el("g", { class: cls });
+      g.appendChild(el("rect", { class: "mx-rect", x: n.x, y: n.y, width: CW, height: CH, rx: n.isRail ? 10 : 8 }));
+      g.appendChild(el("text", { class: "mx-ntitle", x: n.x + 10, y: n.y + 21 }, n.label));
+      g.appendChild(el("text", { class: "mx-nsub",   x: n.x + 10, y: n.y + 37 }, n.sub));
+      if (badge) {
+        g.appendChild(el("text", { class: "mx-badge", x: n.x + CW - 8, y: n.y + 50, "text-anchor": "end", style: `fill:${bCol}` }, badge));
+      }
+      g.addEventListener("mouseenter", () => { if (!pinnedId) { curNodeId = n.id; updateAll(); } });
+      g.addEventListener("click", () => {
+        pinnedId = (pinnedId === n.id) ? null : n.id;
+        curNodeId = n.id;
+        updateAll();
+      });
+      nodeG.appendChild(g);
+    });
+  }
+
+  function updatePanel() {
+    const meta = ARCHS[curArchKey];
+    const tgt = curModel.nodes[curNodeId];
+    document.getElementById("arlPTag").textContent = meta.tag;
+    document.getElementById("arlPTitle").textContent = tgt.label;
+    document.getElementById("arlPMeta").textContent = meta.meta;
+    document.getElementById("arlPReads").textContent = tgt.reads || "";
+    document.getElementById("arlPDiff").textContent = tgt.diff || "";
+    document.getElementById("arlPCode").textContent = CODES[curArchKey];
+  }
+
+  function updateAll() {
+    renderLegend();
+    renderSvg();
+    updatePanel();
+  }
+
+  document.querySelectorAll("#arlMxnWidget .arl-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#arlMxnWidget .arl-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      curArchKey = btn.dataset.arch;
+      curModel = ARCHS[curArchKey].build();
+      pinnedId = null;
+      curNodeId = curModel.defaultNode;
+      updateAll();
+    });
+  });
+
+  updateAll();
+})();
+</script>
+
+<p>Stepping through the list and <code>q_depth[step]</code> above exposes two limits:</p>
 <ul>
 <li><strong>Locked to training depth.</strong> Because <code>q_depth</code> learns a separate parameter vector for every loop index <code>step</code>, the router only knows the step indices seen during training—the exact same extrapolation trap we hit with <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[7]</a></span> when rolling out deeper at test time.</li>
 <li><strong>No top-to-bottom handoff across tokens.</strong> When token <code>t - 1</code> finishes all <code>R</code> vertical loops at the top of the stack, its final representation <code>h_final[t - 1]</code> goes straight to the LM head to predict token <code>t</code>. Token <code>t</code> still starts at the bottom from its raw embedding <code>e_t</code> alone, never seeing <code>h_final[t - 1]</code>.</li>
@@ -621,7 +1227,7 @@ body.quarto-dark .rl-sw-widget {
 <h2 class="anchored" data-anchor-id="inside-one-shared-layer-hyper-connections-and-mhc">Inside One Shared Layer: Hyper-Connections and <code>mHC</code></h2>
 <p>Once token <code>t</code> receives both its own identity <code>e_t</code> and the previous token’s deep vector <code>h0[t - 1]</code>, adding them into one <code>[B, T, D]</code> vector (<code>e_t + h0[t - 1]</code>) causes the two signals to collide across repeated passes.</p>
 <p>To keep them separate without doubling Self-Attention or MLP weights, Recurloop borrows two-stream <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[4]</a></span>. In a standard Transformer, a residual wrapper around Self-Attention holds one vector <code>x</code> (<code>[D]</code>) per token:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>x_next <span class="op">=</span> <span class="fl">1.0</span> <span class="op">*</span> x <span class="op">+</span> <span class="fl">1.0</span> <span class="op">*</span> self_attn(<span class="fl">1.0</span> <span class="op">*</span> x)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>x_next <span class="op">=</span> <span class="fl">1.0</span> <span class="op">*</span> x <span class="op">+</span> <span class="fl">1.0</span> <span class="op">*</span> self_attn(<span class="fl">1.0</span> <span class="op">*</span> x)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Original Hyper-Connections (designed for standard non-looped networks, initialized symmetrically as <code>[e_t, e_t]</code>) widen that residual highway from one vector to two parallel lanes <code>H = [s0, s1]</code> of shape <code>[2, D]</code>, while keeping Self-Attention and MLP single-stream (<code>[D]</code>):</p>
 <style>
 .rl-hc-widget {
@@ -766,30 +1372,30 @@ body.quarto-dark .rl-hc-widget {
 <li><strong>Residual (<code>2×2</code> matrix <code>M</code>).</strong> Instead of fixed <code>1.0</code> skip weights, a dynamic <code>2×2</code> matrix <code>M</code> mixes <code>[s0, s1]</code> across the skip branch (<code>M @ H</code>).</li>
 </ol>
 <p>Recurloop adapts this to two sweeps by initializing <code>Sweep 1</code> <strong>asymmetrically</strong>: <code>s0 = e_t</code> stays a clean anchor for the current token, while <code>s1 = e_t + alpha_fb * gate(h0[t - 1])</code> carries the gated thought from <code>t - 1</code>. At the end of <code>R</code> loops, the two lanes sum back to <code>[B, T, D]</code> via <code>H.sum(dim=-2)</code> (<code>s0 + s1</code>).</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> two_stream_sublayer(H, sublayer, hc):</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [B, T, 2, D]   two residual lanes [s0, s1] per token</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    Hn   <span class="op">=</span> rms_norm(H)                                                  <span class="co"># [B, T, 2, D]</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    a, b <span class="op">=</span> hc.read_weights(Hn), hc.write_weights(Hn)                    <span class="co"># [B, T, 2], [B, T, 2]</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    M    <span class="op">=</span> torch.eye(<span class="dv">2</span>) <span class="op">+</span> hc.res_scale <span class="op">*</span> torch.tanh(hc.mix_logits(Hn))  <span class="co"># [B, T, 2, 2]</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    x_in <span class="op">=</span> torch.einsum(<span class="st">'bts,btsd-&gt;btd'</span>, a, Hn)                         <span class="co"># [2, D] -&gt; [D]</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    y    <span class="op">=</span> sublayer(x_in)                                               <span class="co"># [B, T, D]</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.einsum(<span class="st">'btij,btjd-&gt;btid'</span>, M, H) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> y.unsqueeze(<span class="op">-</span><span class="dv">2</span>)</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> recurloop_forward(tokens, core_layers, R):</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tokens)                                                   <span class="co"># [B, T, D]</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> torch.zeros_like(e)                                             <span class="co"># Sweep 0: no neighbor state</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> sweep <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">2</span>):</span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># [B, T, 2, D]</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> r <span class="kw">in</span> <span class="bu">range</span>(R):</span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> layer <span class="kw">in</span> core_layers:</span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>                H <span class="op">=</span> two_stream_sublayer(H, layer.self_attn, layer.hc_attn)</span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>                H <span class="op">=</span> two_stream_sublayer(H, layer.mlp,       layer.hc_mlp)</span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> rms_norm(H.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>))                                     <span class="co"># collapse s0 + s1 -&gt; [B, T, D]</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> sweep <span class="op">==</span> <span class="dv">0</span>:</span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>            h_shift <span class="op">=</span> F.pad(h[:, :<span class="op">-</span><span class="dv">1</span>, :], (<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">0</span>))                 <span class="co"># shift_right_1 along T</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a>            a <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(h_shift)               <span class="co"># gated feedback for Sweep 1</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> two_stream_sublayer(H, sublayer, hc):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [B, T, 2, D]   two residual lanes [s0, s1] per token</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    Hn   <span class="op">=</span> rms_norm(H)                                                  <span class="co"># [B, T, 2, D]</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    a, b <span class="op">=</span> hc.read_weights(Hn), hc.write_weights(Hn)                    <span class="co"># [B, T, 2], [B, T, 2]</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    M    <span class="op">=</span> torch.eye(<span class="dv">2</span>) <span class="op">+</span> hc.res_scale <span class="op">*</span> torch.tanh(hc.mix_logits(Hn))  <span class="co"># [B, T, 2, 2]</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    x_in <span class="op">=</span> torch.einsum(<span class="st">'bts,btsd-&gt;btd'</span>, a, Hn)                         <span class="co"># [2, D] -&gt; [D]</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    y    <span class="op">=</span> sublayer(x_in)                                               <span class="co"># [B, T, D]</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.einsum(<span class="st">'btij,btjd-&gt;btid'</span>, M, H) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> y.unsqueeze(<span class="op">-</span><span class="dv">2</span>)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> recurloop_forward(tokens, core_layers, R):</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tokens)                                                   <span class="co"># [B, T, D]</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> torch.zeros_like(e)                                             <span class="co"># Sweep 0: no neighbor state</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> sweep <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">2</span>):</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># [B, T, 2, D]</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> r <span class="kw">in</span> <span class="bu">range</span>(R):</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>            <span class="cf">for</span> layer <span class="kw">in</span> core_layers:</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>                H <span class="op">=</span> two_stream_sublayer(H, layer.self_attn, layer.hc_attn)</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a>                H <span class="op">=</span> two_stream_sublayer(H, layer.mlp,       layer.hc_mlp)</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> rms_norm(H.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>))                                     <span class="co"># collapse s0 + s1 -&gt; [B, T, D]</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> sweep <span class="op">==</span> <span class="dv">0</span>:</span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>            h_shift <span class="op">=</span> F.pad(h[:, :<span class="op">-</span><span class="dv">1</span>, :], (<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">0</span>))                 <span class="co"># shift_right_1 along T</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a>            a <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(h_shift)               <span class="co"># gated feedback for Sweep 1</span></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <section id="where-deepseeks-mhc-fits-in" class="level3">
 <h3 class="anchored" data-anchor-id="where-deepseeks-mhc-fits-in">Where DeepSeek’s <code>mHC</code> Fits In</h3>
 <p>In unconstrained Hyper-Connections, <code>M = I_2 + scale * tanh(...)</code> has unconstrained row and column sums. Multiplying unconstrained <code>2×2</code> matrices across dozens of layers or loop steps can quietly compound norms until gradients explode.</p>
@@ -809,19 +1415,19 @@ body.quarto-dark .rl-hc-widget {
 </ul></li>
 </ol>
 <p>Because <code>Sweep 0</code> of <code>"="</code> and <code>Sweep 1</code> of <code>"="</code> do not depend on each other, they stack along the batch dimension (<code>batch = 2</code>) and run simultaneously through <strong>one weight read from GPU memory</strong>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> decode_one_token_parallel_kv(tok_t, pocket_h0_prev, KV_0, KV_1):</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># tok_t: [1, 1]              newly sampled token (e.g. "=")</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># pocket_h0_prev: [1, 1, D]  Sweep 0 output saved from token t-1 (e.g. h0_"3")</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tok_t)                                                    <span class="co"># [1, 1, D]</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    a_1 <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(pocket_h0_prev)              <span class="co"># [1, 1, D]</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    H_0 <span class="op">=</span> torch.stack([e, e], dim<span class="op">=-</span><span class="dv">2</span>)                                   <span class="co"># Sweep 0 input: [1, 1, 2, D]</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    H_1 <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a_1], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># Sweep 1 input: [1, 1, 2, D]</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    H_pair <span class="op">=</span> torch.cat([H_0, H_1], dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># [2, 1, 2, D] -&gt; 1 weight load!</span></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    H_pair, KV_0, KV_1 <span class="op">=</span> run_looped_core_batched(H_pair, [KV_0, KV_1])</span>
-<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    h0_curr, h1_curr <span class="op">=</span> rms_norm(H_pair.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>)).chunk(<span class="dv">2</span>, dim<span class="op">=</span><span class="dv">0</span>)     <span class="co"># [1, 1, D] each</span></span>
-<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h1_curr), h0_curr, KV_0, KV_1                        <span class="co"># h0_curr goes into pocket</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> decode_one_token_parallel_kv(tok_t, pocket_h0_prev, KV_0, KV_1):</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># tok_t: [1, 1]              newly sampled token (e.g. "=")</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># pocket_h0_prev: [1, 1, D]  Sweep 0 output saved from token t-1 (e.g. h0_"3")</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    e <span class="op">=</span> embed(tok_t)                                                    <span class="co"># [1, 1, D]</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    a_1 <span class="op">=</span> torch.sigmoid(W_g(e)) <span class="op">*</span> rms_norm(pocket_h0_prev)              <span class="co"># [1, 1, D]</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    H_0 <span class="op">=</span> torch.stack([e, e], dim<span class="op">=-</span><span class="dv">2</span>)                                   <span class="co"># Sweep 0 input: [1, 1, 2, D]</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    H_1 <span class="op">=</span> torch.stack([e, e <span class="op">+</span> alpha_fb <span class="op">*</span> a_1], dim<span class="op">=-</span><span class="dv">2</span>)                  <span class="co"># Sweep 1 input: [1, 1, 2, D]</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    H_pair <span class="op">=</span> torch.cat([H_0, H_1], dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># [2, 1, 2, D] -&gt; 1 weight load!</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    H_pair, KV_0, KV_1 <span class="op">=</span> run_looped_core_batched(H_pair, [KV_0, KV_1])</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    h0_curr, h1_curr <span class="op">=</span> rms_norm(H_pair.<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">2</span>)).chunk(<span class="dv">2</span>, dim<span class="op">=</span><span class="dv">0</span>)     <span class="co"># [1, 1, D] each</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(h1_curr), h0_curr, KV_0, KV_1                        <span class="co"># h0_curr goes into pocket</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>At <code>batch = 1</code> autoregressive generation, runtime is bottlenecked by loading model weights from HBM rather than arithmetic, so folding both sweeps into one weight load avoids paying a <code>2×</code> wall-clock latency penalty while keeping <code>KV_0</code> and <code>KV_1</code> aligned with training.</p>
 </section>
 <section id="results-and-connection-to-our-cognitive-core" class="level2">
