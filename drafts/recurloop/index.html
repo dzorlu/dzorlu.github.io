@@ -357,6 +357,11 @@ div.csl-indent {
   </ul></li>
   <li><a href="#parallel-kv-caching-at-decode-time" id="toc-parallel-kv-caching-at-decode-time" class="nav-link" data-scroll-target="#parallel-kv-caching-at-decode-time">Parallel KV Caching at Decode Time</a></li>
   <li><a href="#results-and-connection-to-our-cognitive-core" id="toc-results-and-connection-to-our-cognitive-core" class="nav-link" data-scroll-target="#results-and-connection-to-our-cognitive-core">Results and Connection to Our Cognitive Core</a></li>
+  <li><a href="#ablations-wavefront-exchange-and-multi-stream-stencils" id="toc-ablations-wavefront-exchange-and-multi-stream-stencils" class="nav-link" data-scroll-target="#ablations-wavefront-exchange-and-multi-stream-stencils">Ablations: Wavefront Exchange and Multi-Stream Stencils</a>
+  <ul class="collapse">
+  <li><a href="#bucketed-wavefront-vs.-ring-reduction" id="toc-bucketed-wavefront-vs.-ring-reduction" class="nav-link" data-scroll-target="#bucketed-wavefront-vs.-ring-reduction">1. Bucketed Wavefront vs.&nbsp;Ring Reduction</a></li>
+  <li><a href="#controlled-sublayer-ablations-on-our-core" id="toc-controlled-sublayer-ablations-on-our-core" class="nav-link" data-scroll-target="#controlled-sublayer-ablations-on-our-core">2. Controlled Sublayer Ablations on Our Core</a></li>
+  </ul></li>
   </ul>
 </nav>
 </nav>
@@ -1508,9 +1513,532 @@ body.quarto-dark .rl-hc-widget {
 </tbody>
 </table>
 <p>Needing less than half the pretraining FLOPs to reach the same cross-entropy loss—and beating a larger dense baseline on multi-step state tracking—points directly at the same target as our cognitive core: <strong>turning shared parameters and structured loop state into higher accuracy per parameter and per FLOP</strong>. Where Recurloop separates clean token embeddings from cross-token feedback in two lanes, our gated-delta core <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[8]</a></span> separates Attention and MLP loop memory (<code>S_attn</code>, <code>S_mlp</code>) so wrong intermediate deductions are erased rather than averaged, and halts early once <code>ΔS</code> settles.</p>
+</section>
+<section id="ablations-wavefront-exchange-and-multi-stream-stencils" class="level2">
+<h2 class="anchored" data-anchor-id="ablations-wavefront-exchange-and-multi-stream-stencils">Ablations: Wavefront Exchange and Multi-Stream Stencils</h2>
+<section id="bucketed-wavefront-vs.-ring-reduction" class="level3">
+<h3 class="anchored" data-anchor-id="bucketed-wavefront-vs.-ring-reduction">1. Bucketed Wavefront vs.&nbsp;Ring Reduction</h3>
+<p>Instead of running all <code>R</code> loops twice (<code>Sweep 0</code> then <code>Sweep 1</code>), shifting state between <code>n</code>-layer depth buckets forms an <strong>ordered dynamic convolution</strong> (<code>[B, T, k, D] → [B, T, D]</code>) that propagates multi-hop latent chains in a single pass (<code>1×</code> FLOPs, <code>1×</code> KV cache)—unlike multi-GPU Ring Attention, which is a commutative sum with no nonlinear layers between hops:</p>
+<style>
+.wf-widget {
+  --wf-bg: #fcfcfb;
+  --wf-card: #f5f4f0;
+  --wf-pill: #ffffff;
+  --wf-ink: #1d1d1b;
+  --wf-muted: #5f5e5a;
+  --wf-line: #dcdad4;
+  --wf-green: #15803d;
+  --wf-green-bg: #dcfce7;
+  --wf-purp: #7c3aed;
+  --wf-purp-bg: #ede9fe;
+  --wf-amb: #d97706;
+  --wf-amb-bg: #fef3c7;
+  --wf-blue: #0284c7;
+  --wf-blue-bg: #e0f2fe;
+
+  margin: 1.2rem 0 1.5rem;
+  border: 1px solid var(--wf-line);
+  border-radius: 12px;
+  background: var(--wf-bg);
+  padding: 15px 17px;
+  color: var(--wf-ink);
+}
+body.quarto-dark .wf-widget {
+  --wf-bg: #181816;
+  --wf-card: #21211e;
+  --wf-pill: #1b1b18;
+  --wf-ink: #e8e6e1;
+  --wf-muted: #9c9a92;
+  --wf-line: #343430;
+  --wf-green: #4ade80;
+  --wf-green-bg: rgba(74, 222, 128, 0.16);
+  --wf-purp: #c084fc;
+  --wf-purp-bg: rgba(192, 132, 252, 0.18);
+  --wf-amb: #fbbf24;
+  --wf-amb-bg: rgba(251, 191, 36, 0.17);
+  --wf-blue: #38bdf8;
+  --wf-blue-bg: rgba(56, 189, 248, 0.17);
+}
+.wf-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+@media (max-width: 760px) { .wf-tabs { grid-template-columns: 1fr; } }
+.wf-tab {
+  background: var(--wf-card);
+  color: var(--wf-ink);
+  border: 1px solid var(--wf-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.81rem;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: center;
+}
+.wf-tab:hover { border-color: var(--wf-ink); }
+.wf-tab.active { background: var(--wf-ink); color: var(--wf-bg); border-color: var(--wf-ink); }
+.wf-svg {
+  background: var(--wf-card);
+  border: 1px solid var(--wf-line);
+  border-radius: 9px;
+  padding: 12px;
+}
+.wf-svg svg { width: 100%; height: auto; display: block; user-select: none; }
+.wf-cap {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--wf-muted);
+}
+.wf-node { cursor: pointer; transition: opacity 0.15s ease; }
+.wf-node.dim { opacity: 0.18; }
+</style>
+
+<div class="wf-widget" id="wfWidget">
+  <div class="wf-tabs">
+    <button class="wf-tab active" data-mode="causal">1. Causal Wavefront (shift_right_1 →)</button>
+    <button class="wf-tab" data-mode="bidir">2. Bidirectional Stencil (← Left &amp; Right →)</button>
+    <button class="wf-tab" data-mode="ring">3. Closed Ring Reduce (A → B → C → D ↩ A)</button>
+  </div>
+  <div class="wf-svg">
+    <svg id="wfSvg" viewbox="0 0 960 555" role="img" aria-label="Interactive wavefront and ring comparison"></svg>
+  </div>
+  <div class="wf-cap" id="wfCap"></div>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("wfSvg");
+  const cap = document.getElementById("wfCap");
+  const NAMES = ["A", "B", "C", "D"];
+  const XS = [155, 368, 581, 794];
+  const BW = 184;
+  let mode = "causal", selCol = 2;
+
+  function el(tag, attrs = {}, txt = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  function render() {
+    svg.innerHTML = "";
+    const defs = el("defs");
+    [["wfAmb","var(--wf-amb)"],["wfBlu","var(--wf-blue)"],["wfGrn","var(--wf-green)"],["wfPur","var(--wf-purp)"]].forEach(([id, c]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6.5", markerHeight: "6.5", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${c}` }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    NAMES.forEach((nm, c) => {
+      const t = el("text", {
+        x: XS[c], y: 22, "text-anchor": "middle",
+        style: `font:700 13px -apple-system,sans-serif;fill:${c === selCol ? "var(--wf-green)" : "var(--wf-ink)"};cursor:pointer`
+      }, mode === "ring" ? `Chunk ${nm}` : `Token ${nm}  (t = ${c})`);
+      t.addEventListener("mouseenter", () => { selCol = c; render(); });
+      svg.appendChild(t);
+    });
+
+    if (mode === "causal") {
+      const stageY = [36, 216, 396], stageH = 120;
+      const titles = [
+        ["Bucket 0  ·  Early Layers (Parallel [B, T, D])", "var(--wf-blue)"],
+        ["Bucket 1  ·  Mid Layers (Receives t − 1 from Bucket 0)", "var(--wf-purp)"],
+        ["Bucket 2  ·  Final Layers (2-Hop Causal Chain · 1× FLOPs, 1× KV)", "var(--wf-green)"]
+      ];
+      for (let s = 0; s < 3; s++) {
+        svg.appendChild(el("rect", { x: 16, y: stageY[s], width: 928, height: stageH, rx: 12, style: `fill:var(--wf-bg);stroke:${titles[s][1]};stroke-width:1.9` }));
+        svg.appendChild(el("text", { x: 30, y: stageY[s] + 22, style: `font:700 11.8px -apple-system,sans-serif;fill:${titles[s][1]}` }, titles[s][0]));
+      }
+      const inCone = (s, c) => c <= selCol && (selCol - c) <= (2 - s);
+      const isDiag = (s, c) => (c === selCol - (2 - s));
+      for (let s = 0; s < 2; s++) {
+        const y1 = stageY[s] + stageH - 12, y2 = stageY[s + 1] + 34;
+        svg.appendChild(el("text", { x: 24, y: (y1 + y2) / 2 + 4, style: "font:700 10.8px ui-monospace,monospace;fill:var(--wf-amb)" }, "shift_right_1 →"));
+        for (let c = 0; c < 4; c++) {
+          const hiS = inCone(s, c) && inCone(s + 1, c);
+          svg.appendChild(el("line", { x1: XS[c], y1, x2: XS[c], y2: y2 - 4, style: `stroke:var(--wf-blue);stroke-width:1.8;stroke-dasharray:4 3;opacity:${hiS ? 0.6 : 0.1}`, "marker-end": "url(#wfBlu)" }));
+          if (c < 3) {
+            const hiR = inCone(s, c) && inCone(s + 1, c + 1);
+            const mainD = isDiag(s, c) && isDiag(s + 1, c + 1);
+            svg.appendChild(el("path", { d: `M ${XS[c]} ${y1} C ${XS[c]} ${y1 + 40}, ${XS[c+1]} ${y2 - 40}, ${XS[c+1]} ${y2 - 4}`, style: `fill:none;stroke:var(--wf-amb);stroke-width:${mainD ? 3.3 : (hiR ? 2.2 : 1.4)};opacity:${hiR ? 0.96 : 0.13}`, "marker-end": "url(#wfAmb)" }));
+          }
+        }
+      }
+      for (let s = 0; s < 3; s++) {
+        NAMES.forEach((nm, c) => {
+          const cx = XS[c], by = stageY[s] + 34, bh = 72;
+          const active = inCone(s, c), isFinal = (s === 2 && c === selCol), relay = isDiag(s, c);
+          const g = el("g", { class: active ? "wf-node" : "wf-node dim" });
+          let fill = "var(--wf-card)", stroke = "var(--wf-line)", sw = 1.5;
+          if (isFinal) { fill = "var(--wf-green-bg)"; stroke = "var(--wf-green)"; sw = 2.6; }
+          else if (relay) { fill = "var(--wf-amb-bg)"; stroke = "var(--wf-amb)"; sw = 2.3; }
+          else if (c === selCol) { fill = "var(--wf-blue-bg)"; stroke = "var(--wf-blue)"; sw = 2.0; }
+          g.appendChild(el("rect", { x: cx - BW/2, y: by, width: BW, height: bh, rx: 8, style: `fill:${fill};stroke:${stroke};stroke-width:${sw}` }));
+          const l1 = s === 0 ? `b0_${nm}` : (s === 1 ? `b1_${nm}` : `b2_${nm} → LM Head`);
+          const reach = NAMES.filter((_, idx) => idx <= c && (c - idx) <= s);
+          g.appendChild(el("text", { x: cx, y: by + 28, "text-anchor": "middle", style: "font:700 10.8px ui-monospace,monospace;fill:var(--wf-ink)" }, l1));
+          g.appendChild(el("text", { x: cx, y: by + 50, "text-anchor": "middle", style: `font:600 10px -apple-system,sans-serif;fill:${isFinal ? "var(--wf-green)" : "var(--wf-muted)"}` }, `chain: ${reach.join(" → ")}`));
+          g.addEventListener("mouseenter", () => { selCol = c; render(); });
+          svg.appendChild(g);
+        });
+      }
+      const reach = NAMES.filter((_, idx) => idx <= selCol && (selCol - idx) <= 2);
+      cap.innerHTML = `Hover any column. <strong>Causal Wavefront (${NAMES[selCol]}):</strong> Ordered causal composition between depth buckets gives <code>${reach.join(" → ")}</code> in 1 pass (<code>1×</code> FLOPs, <code>1×</code> KV).`;
+
+    } else if (mode === "bidir") {
+      const stageY = [36, 216, 396], stageH = 120;
+      const titles = [
+        ["Bucket 0  ·  Early Layers (Local)", "var(--wf-blue)"],
+        ["Bucket 1  ·  Mid Layers (1-Hop Left + Right Stencil)", "var(--wf-purp)"],
+        ["Bucket 2  ·  Final Layers (2-Hop Symmetric Stencil)", "var(--wf-green)"]
+      ];
+      for (let s = 0; s < 3; s++) {
+        svg.appendChild(el("rect", { x: 16, y: stageY[s], width: 928, height: stageH, rx: 12, style: `fill:var(--wf-bg);stroke:${titles[s][1]};stroke-width:1.9` }));
+        svg.appendChild(el("text", { x: 30, y: stageY[s] + 22, style: `font:700 11.8px -apple-system,sans-serif;fill:${titles[s][1]}` }, titles[s][0]));
+      }
+      const inCone = (s, c) => Math.abs(c - selCol) <= (2 - s);
+      for (let s = 0; s < 2; s++) {
+        const y1 = stageY[s] + stageH - 12, y2 = stageY[s + 1] + 34;
+        svg.appendChild(el("text", { x: 22, y: (y1 + y2) / 2 + 4, style: "font:700 10.6px ui-monospace,monospace;fill:var(--wf-purp)" }, "← shift both →"));
+        for (let c = 0; c < 4; c++) {
+          const hiS = inCone(s, c) && inCone(s + 1, c);
+          svg.appendChild(el("line", { x1: XS[c], y1, x2: XS[c], y2: y2 - 4, style: `stroke:var(--wf-blue);stroke-width:${c === selCol ? 2.2 : 1.5};stroke-dasharray:4 3;opacity:${hiS ? 0.65 : 0.1}`, "marker-end": "url(#wfBlu)" }));
+          if (c < 3) {
+            const hiR = inCone(s, c) && inCone(s + 1, c + 1) && (c < selCol);
+            svg.appendChild(el("path", { d: `M ${XS[c] + 12} ${y1} C ${XS[c] + 12} ${y1 + 40}, ${XS[c+1] - 14} ${y2 - 40}, ${XS[c+1] - 14} ${y2 - 4}`, style: `fill:none;stroke:var(--wf-amb);stroke-width:${hiR ? 3.0 : 1.4};opacity:${hiR ? 0.96 : 0.11}`, "marker-end": "url(#wfAmb)" }));
+          }
+          if (c > 0) {
+            const hiL = inCone(s, c) && inCone(s + 1, c - 1) && (c > selCol);
+            svg.appendChild(el("path", { d: `M ${XS[c] - 12} ${y1} C ${XS[c] - 12} ${y1 + 40}, ${XS[c-1] + 14} ${y2 - 40}, ${XS[c-1] + 14} ${y2 - 4}`, style: `fill:none;stroke:var(--wf-purp);stroke-width:${hiL ? 3.0 : 1.4};opacity:${hiL ? 0.96 : 0.11}`, "marker-end": "url(#wfPur)" }));
+          }
+        }
+      }
+      for (let s = 0; s < 3; s++) {
+        NAMES.forEach((nm, c) => {
+          const cx = XS[c], by = stageY[s] + 34, bh = 72;
+          const active = inCone(s, c), isFinal = (s === 2 && c === selCol);
+          const g = el("g", { class: active ? "wf-node" : "wf-node dim" });
+          let fill = "var(--wf-card)", stroke = "var(--wf-line)", sw = 1.5;
+          if (isFinal) { fill = "var(--wf-green-bg)"; stroke = "var(--wf-green)"; sw = 2.6; }
+          else if (c === selCol) { fill = "var(--wf-blue-bg)"; stroke = "var(--wf-blue)"; sw = 2.0; }
+          else if (active && c < selCol) { fill = "var(--wf-amb-bg)"; stroke = "var(--wf-amb)"; sw = 2.2; }
+          else if (active && c > selCol) { fill = "var(--wf-purp-bg)"; stroke = "var(--wf-purp)"; sw = 2.2; }
+          g.appendChild(el("rect", { x: cx - BW/2, y: by, width: BW, height: bh, rx: 8, style: `fill:${fill};stroke:${stroke};stroke-width:${sw}` }));
+          const reach = NAMES.filter((_, idx) => Math.abs(idx - c) <= s);
+          g.appendChild(el("text", { x: cx, y: by + 28, "text-anchor": "middle", style: "font:700 10.8px ui-monospace,monospace;fill:var(--wf-ink)" }, `b${s}_${nm}`));
+          g.appendChild(el("text", { x: cx, y: by + 50, "text-anchor": "middle", style: `font:600 10px -apple-system,sans-serif;fill:${isFinal ? "var(--wf-green)" : "var(--wf-muted)"}` }, `knows: { ${reach.join(", ")} }`));
+          g.addEventListener("mouseenter", () => { selCol = c; render(); });
+          svg.appendChild(g);
+        });
+      }
+      const rf = NAMES.filter((_, idx) => Math.abs(idx - selCol) <= 2);
+      cap.innerHTML = `Hover any column. <strong>Bidirectional Stencil (${NAMES[selCol]}):</strong> Ordered dynamic convolution over <code>[left, self, right]</code> (<code>H: [B, T, 3, D]</code>, zero-padded at edges) reaches <code>{ ${rf.join(", ")} }</code>.`;
+
+    } else {
+      const stageY = [36, 168, 300, 432], stageH = 96;
+      const rCols = ["var(--wf-blue)", "var(--wf-purp)", "var(--wf-amb)", "var(--wf-green)"];
+      for (let s = 0; s < 4; s++) {
+        svg.appendChild(el("rect", { x: 16, y: stageY[s], width: 928, height: stageH, rx: 11, style: `fill:var(--wf-bg);stroke:${rCols[s]};stroke-width:1.8` }));
+        const lbl = s === 0 ? "Round 0  ·  Own Local KV" : (s === 3 ? "Round 3  ·  Commutative Reduce Complete ({A, B, C, D})" : `Round ${s}  ·  Ring Shift + Wraparound (D ↩ A)`);
+        svg.appendChild(el("text", { x: 28, y: stageY[s] + 20, style: `font:700 11.4px -apple-system,sans-serif;fill:${rCols[s]}` }, lbl));
+      }
+      const farSrc = (selCol + 1) % 4;
+      const relayCol = s => (farSrc + s) % 4;
+      for (let s = 0; s < 3; s++) {
+        const y1 = stageY[s] + stageH - 10, y2 = stageY[s + 1] + 28, fromC = relayCol(s);
+        for (let c = 0; c < 4; c++) {
+          const nxt = (c + 1) % 4, hi = (c === fromC);
+          if (c < 3) {
+            svg.appendChild(el("path", { d: `M ${XS[c]} ${y1} C ${XS[c]} ${y1 + 28}, ${XS[nxt]} ${y2 - 28}, ${XS[nxt]} ${y2 - 4}`, style: `fill:none;stroke:var(--wf-amb);stroke-width:${hi ? 3.2 : 1.4};opacity:${hi ? 0.96 : 0.15}`, "marker-end": "url(#wfAmb)" }));
+          } else {
+            svg.appendChild(el("path", { d: `M ${XS[3]} ${y1} C ${XS[3] + 95} ${y1 + 26}, ${XS[0] - 95} ${y2 - 26}, ${XS[0]} ${y2 - 4}`, style: `fill:none;stroke:var(--wf-purp);stroke-width:${hi ? 3.2 : 1.6};stroke-dasharray:6 3;opacity:${hi ? 0.98 : 0.22}`, "marker-end": "url(#wfPur)" }));
+          }
+        }
+      }
+      for (let s = 0; s < 4; s++) {
+        NAMES.forEach((nm, c) => {
+          const cx = XS[c], by = stageY[s] + 27, bh = 58;
+          const kvHolder = (c - s + 4) % 4, isTgt = (c === selCol), isRel = (c === relayCol(s));
+          const g = el("g", { class: (isTgt || isRel) ? "wf-node" : "wf-node dim" });
+          let fill = "var(--wf-card)", stroke = "var(--wf-line)", sw = 1.4;
+          if (s === 3 && isTgt) { fill = "var(--wf-green-bg)"; stroke = "var(--wf-green)"; sw = 2.6; }
+          else if (isRel) { fill = "var(--wf-amb-bg)"; stroke = "var(--wf-amb)"; sw = 2.3; }
+          else if (isTgt) { fill = "var(--wf-blue-bg)"; stroke = "var(--wf-blue)"; sw = 2.0; }
+          g.appendChild(el("rect", { x: cx - BW/2, y: by, width: BW, height: bh, rx: 8, style: `fill:${fill};stroke:${stroke};stroke-width:${sw}` }));
+          g.appendChild(el("text", { x: cx, y: by + 23, "text-anchor": "middle", style: "font:700 10.6px ui-monospace,monospace;fill:var(--wf-ink)" }, `Q_${nm} · KV_${NAMES[kvHolder]}`));
+          const seen = Array.from({length: s + 1}, (_, k) => NAMES[(c - k + 4) % 4]);
+          g.appendChild(el("text", { x: cx, y: by + 43, "text-anchor": "middle", style: `font:550 9.6px -apple-system,sans-serif;fill:${s===3 && isTgt ? "var(--wf-green)" : "var(--wf-muted)"}` }, `sum over: { ${seen.join(", ")} }`));
+          g.addEventListener("mouseenter", () => { selCol = c; render(); });
+          svg.appendChild(g);
+        });
+      }
+      cap.innerHTML = `Hover any column. <strong>Closed Ring Reduce (${NAMES[selCol]}):</strong> Commutative reduction (no nonlinear layers between hops), so hop order cancels out to give ordinary global Self-Attention.`;
+    }
+  }
+
+  document.querySelectorAll("#wfWidget .wf-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#wfWidget .wf-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.mode;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+</section>
+<section id="controlled-sublayer-ablations-on-our-core" class="level3">
+<h3 class="anchored" data-anchor-id="controlled-sublayer-ablations-on-our-core">2. Controlled Sublayer Ablations on Our Core</h3>
+<p>Testing each piece on our Sudoku cognitive core separates what happens <em>inside</em> <code>delta_step</code> (<code>No-Blend</code>) from widening the <em>outer</em> residual wire across neighbor cells (<code>Space-Stencil HC5</code>) versus recent loop steps (<code>Depth-Stencil HC4</code>, keeping the core independent of <code>2D</code> grid layout):</p>
+<style>
+.abf-widget {
+  --a-bg: #fcfcfb;
+  --a-card: #f5f4f0;
+  --a-pill: #ffffff;
+  --a-ink: #1d1d1b;
+  --a-muted: #5f5e5a;
+  --a-line: #dcdad4;
+  --a-blue: #0284c7;
+  --a-blue-bg: #e0f2fe;
+  --a-green: #15803d;
+  --a-green-bg: #dcfce7;
+  --a-red: #dc2626;
+  --a-red-bg: #fee2e2;
+  --a-purp: #7c3aed;
+  --a-purp-bg: #ede9fe;
+  --a-teal: #0d9488;
+  --a-teal-bg: #ccfbf1;
+
+  margin: 1.2rem 0 1.5rem;
+  border: 1px solid var(--a-line);
+  border-radius: 12px;
+  background: var(--a-bg);
+  padding: 15px 17px;
+  color: var(--a-ink);
+}
+body.quarto-dark .abf-widget {
+  --a-bg: #181816;
+  --a-card: #21211e;
+  --a-pill: #1b1b18;
+  --a-ink: #e8e6e1;
+  --a-muted: #9c9a92;
+  --a-line: #343430;
+  --a-blue: #38bdf8;
+  --a-blue-bg: rgba(56, 189, 248, 0.17);
+  --a-green: #4ade80;
+  --a-green-bg: rgba(74, 222, 128, 0.16);
+  --a-red: #f87171;
+  --a-red-bg: rgba(248, 113, 113, 0.18);
+  --a-purp: #c084fc;
+  --a-purp-bg: rgba(192, 132, 252, 0.18);
+  --a-teal: #2dd4bf;
+  --a-teal-bg: rgba(45, 212, 191, 0.18);
+}
+.abf-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 11px;
+}
+@media (max-width: 760px) { .abf-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.abf-tab {
+  background: var(--a-card);
+  color: var(--a-ink);
+  border: 1px solid var(--a-line);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 0.79rem;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.abf-tab:hover { border-color: var(--a-ink); }
+.abf-tab.active { background: var(--a-ink); color: var(--a-bg); border-color: var(--a-ink); }
+.abf-svg {
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.abf-svg svg { width: 100%; height: auto; display: block; user-select: none; }
+.abf-pre {
+  margin: 0 !important;
+  background: #1a1a18 !important;
+  color: #e8e6e1 !important;
+  border-radius: 8px !important;
+  padding: 10px 13px !important;
+  font: 0.77rem/1.48 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  overflow-x: auto;
+  white-space: pre !important;
+}
+</style>
+
+<div class="abf-widget" id="abfWidget">
+  <div class="abf-tabs">
+    <button class="abf-tab active" data-mode="a3">Baseline A3 (42.6%)</button>
+    <button class="abf-tab" data-mode="nb">1. No-Blend (32.9%)</button>
+    <button class="abf-tab" data-mode="hc5">2. Space-Stencil HC5 (45.9%)</button>
+    <button class="abf-tab" data-mode="dh4">3. Depth-Stencil HC4</button>
+  </div>
+  <div class="abf-svg">
+    <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
+  </div>
+  <pre class="abf-pre" id="abfCode"></pre>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("abfSvg");
+  const codeEl = document.getElementById("abfCode");
+  let mode = "a3";
+
+  function el(tag, attrs = {}, txt = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  const CODES = {
+    a3: `# Baseline A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step
+x = h + x0                                              # [B, T, D]
+u, S = delta_step(sublayer(x), S)                       # returns (1 - g) * v + g * o
+x = rms_norm(x + u)                                     # [B, T, D]`,
+
+    nb: `# Ablation 1 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% vs 42.6%
+x = h + x0                                              # [B, T, D] (unchanged)
+o, S = delta_step_noblend(sublayer(x), S)               # returns pure o = q @ S!
+x = rms_norm(x + o)                                     # [B, T, D]`,
+
+    hc5: `# Ablation 2 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
+H    = stack([h + x0, h_up, h_down, h_left, h_right], dim=-2)  # [B, T, 5, D]
+x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 5 -> 1 ([B, T, D])
+u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
+H    = rms_norm(M_5x5(H) @ H + b(x_in) * u)                    # [B, T, 5, D]`,
+
+    dh4: `# Ablation 3 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
+H    = stack([h + x0, h_m1, h_m2, h_m3], dim=-2)               # [B, T, 4, D] (zero 2D reshape)
+x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 4 -> 1 ([B, T, D])
+u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
+H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
+  };
+
+  function render() {
+    svg.innerHTML = "";
+    const defs = el("defs");
+    [["abfInk","var(--a-ink)"],["abfBlu","var(--a-blue)"],["abfGrn","var(--a-green)"],["abfPur","var(--a-purp)"],["abfTea","var(--a-teal)"]].forEach(([id, c]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${c}` }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    const isHC5 = (mode === "hc5"), isDH4 = (mode === "dh4"), isNB = (mode === "nb");
+    const isMulti = isHC5 || isDH4;
+    const col = isDH4 ? "var(--a-teal)" : "var(--a-purp)";
+    const bg  = isDH4 ? "var(--a-teal-bg)" : "var(--a-purp-bg)";
+    const mk  = isDH4 ? "url(#abfTea)" : "url(#abfPur)";
+    const nStr = isDH4 ? 4 : 5;
+
+    svg.appendChild(el("rect", {
+      x: 12, y: 58, width: 176, height: 78, rx: 8,
+      style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.3 : 1.7}`
+    }));
+    svg.appendChild(el("text", { x: 100, y: 82, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` },
+      isDH4 ? "H=[self, s-1, s-2, s-3]" : (isHC5 ? "H=[self, up,down,L,R]" : "x = h + x0")));
+    svg.appendChild(el("text", { x: 100, y: 102, "text-anchor": "middle", style: "font:650 9.8px monospace;fill:var(--a-ink)" },
+      isDH4 ? "[B, T, 4, D] (depth)" : (isHC5 ? "[B, T, 5, D] (space)" : "[B, T, D] (1 wire)")));
+    svg.appendChild(el("text", { x: 100, y: 121, "text-anchor": "middle", style: "font:550 9.1px sans-serif;fill:var(--a-muted)" },
+      isDH4 ? "last 3 steps · data-blind" : (isHC5 ? "4 neighbor cells" : "single residual wire")));
+
+    svg.appendChild(el("line", { x1: 188, y1: 97, x2: 204, y2: 97, style: "stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("circle", { cx: 204, cy: 97, r: 3.6, style: "fill:var(--a-ink)" }));
+
+    svg.appendChild(el("path", { d: "M 204 97 L 204 42 L 224 42", style: "fill:none;stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    if (isMulti) {
+      svg.appendChild(el("rect", { x: 228, y: 10, width: 138, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 297, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Read (${nStr} → 1)`));
+      svg.appendChild(el("text", { x: 297, y: 50, "text-anchor": "middle", style: "font:700 10.2px monospace;fill:var(--a-ink)" }, "x_in = a @ H"));
+      svg.appendChild(el("text", { x: 297, y: 65, "text-anchor": "middle", style: `font:600 9.2px monospace;fill:${col}` }, "→ [B, T, D]"));
+      svg.appendChild(el("line", { x1: 366, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    } else {
+      svg.appendChild(el("line", { x1: 224, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    }
+
+    svg.appendChild(el("rect", { x: 392, y: 10, width: 142, height: 64, rx: 7, style: "fill:var(--a-blue-bg);stroke:var(--a-blue);stroke-width:1.9" }));
+    svg.appendChild(el("text", { x: 463, y: 33, "text-anchor": "middle", style: "font:700 10.6px sans-serif;fill:var(--a-ink)" }, "Attn / MLP"));
+    svg.appendChild(el("text", { x: 463, y: 52, "text-anchor": "middle", style: "font:600 10px monospace;fill:var(--a-blue)" }, "v : [B, T, D]"));
+    svg.appendChild(el("line", { x1: 534, y1: 42, x2: 558, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+
+    svg.appendChild(el("rect", {
+      x: 562, y: 10, width: 196, height: 64, rx: 7,
+      style: `fill:${isNB ? "var(--a-red-bg)" : "var(--a-green-bg)"};stroke:${isNB ? "var(--a-red)" : "var(--a-green)"};stroke-width:${isNB ? 2.4 : 1.9}`
+    }));
+    svg.appendChild(el("text", { x: 660, y: 31, "text-anchor": "middle", style: `font:700 10.5px monospace;fill:${isNB ? "var(--a-red)" : "var(--a-green)"}` }, "delta_step(v, S)"));
+    svg.appendChild(el("text", { x: 660, y: 51, "text-anchor": "middle", style: "font:700 10.1px monospace;fill:var(--a-ink)" }, isNB ? "u = o  (no v blend)" : "u = (1−g)·v + g·o"));
+
+    if (isMulti) {
+      svg.appendChild(el("line", { x1: 758, y1: 42, x2: 782, y2: 42, style: `stroke:${col};stroke-width:2`, "marker-end": mk }));
+      svg.appendChild(el("rect", { x: 786, y: 10, width: 130, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 851, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Write (1 → ${nStr})`));
+      svg.appendChild(el("text", { x: 851, y: 50, "text-anchor": "middle", style: "font:700 10px monospace;fill:var(--a-ink)" }, `b * u → [${nStr}, D]`));
+      svg.appendChild(el("path", { d: "M 916 42 L 938 42 L 938 80", style: `fill:none;stroke:${col};stroke-width:2`, "marker-end": mk }));
+    } else {
+      svg.appendChild(el("path", { d: "M 758 42 L 938 42 L 938 80", style: "fill:none;stroke:var(--a-green);stroke-width:2", "marker-end": "url(#abfGrn)" }));
+    }
+
+    svg.appendChild(el("path", { d: "M 204 97 L 204 154 L 388 154", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("rect", {
+      x: 392, y: 126, width: 366, height: 56, rx: 7,
+      style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.6}`
+    }));
+    svg.appendChild(el("text", { x: 575, y: 149, "text-anchor": "middle", style: `font:700 10.5px sans-serif;fill:${isMulti ? col : "var(--a-ink)"}` },
+      isDH4 ? "Residual: 4×4 Matrix M @ H  (Depth Window)" : (isHC5 ? "Residual: 5×5 Matrix M @ H  (Space Stencil)" : "Residual: Plain 1.0 × x")));
+    svg.appendChild(el("text", { x: 575, y: 168, "text-anchor": "middle", style: "font:500 9.7px monospace;fill:var(--a-muted)" },
+      isMulti ? `M = I_${nStr} + scale·tanh(...)` : "carries x : [B, T, D]"));
+
+    svg.appendChild(el("path", { d: "M 758 154 L 938 154 L 938 114", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("circle", { cx: 938, cy: 97, r: 14, style: "fill:var(--a-pill);stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("text", { x: 938, y: 102, "text-anchor": "middle", style: "font:700 15px monospace;fill:var(--a-ink)" }, "+"));
+    svg.appendChild(el("line", { x1: 952, y1: 97, x2: 966, y2: 97, style: "stroke:var(--a-ink);stroke-width:2", "marker-end": "url(#abfInk)" }));
+    svg.appendChild(el("rect", { x: 970, y: 66, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
+    svg.appendChild(el("text", { x: 999, y: 95, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
+    svg.appendChild(el("text", { x: 999, y: 113, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${nStr},D]` : "[D]"));
+
+    codeEl.textContent = CODES[mode];
+  }
+
+  document.querySelectorAll("#abfWidget .abf-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#abfWidget .abf-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.mode;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
 
 
 
+
+</section>
 </section>
 
 <div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">

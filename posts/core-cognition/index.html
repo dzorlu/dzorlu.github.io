@@ -367,7 +367,7 @@ div.csl-indent {
   <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Equilibrium Derivation for Pass-Level <code>ΔS</code></a></li>
   <li><a href="#appendix-ablations" id="toc-appendix-ablations" class="nav-link" data-scroll-target="#appendix-ablations">Appendix C: Ablations, Deeper Loops, and Longer Training</a>
   <ul class="collapse">
-  <li><a href="#channel-separation-update-frequency-and-output-blend" id="toc-channel-separation-update-frequency-and-output-blend" class="nav-link" data-scroll-target="#channel-separation-update-frequency-and-output-blend">1. Channel Separation, Update Frequency, and Output Blend</a></li>
+  <li><a href="#component-and-multi-stream-ablations" id="toc-component-and-multi-stream-ablations" class="nav-link" data-scroll-target="#component-and-multi-stream-ablations">1. Component and Multi-Stream Ablations</a></li>
   <li><a href="#deeper-training-loops-on-sudoku-extreme" id="toc-deeper-training-loops-on-sudoku-extreme" class="nav-link" data-scroll-target="#deeper-training-loops-on-sudoku-extreme">2. Deeper Training Loops on Sudoku-Extreme</a></li>
   <li><a href="#full-78k-step-sudoku-schedule" id="toc-full-78k-step-sudoku-schedule" class="nav-link" data-scroll-target="#full-78k-step-sudoku-schedule">3. Full <code>78k</code>-Step Sudoku Schedule</a></li>
   </ul></li>
@@ -2859,11 +2859,247 @@ body.quarto-dark .lfw-ds-widget {
 </section>
 <section id="appendix-ablations" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-ablations">Appendix C: Ablations, Deeper Loops, and Longer Training</h2>
-<section id="channel-separation-update-frequency-and-output-blend" class="level3">
-<h3 class="anchored" data-anchor-id="channel-separation-update-frequency-and-output-blend">1. Channel Separation, Update Frequency, and Output Blend</h3>
-<p>Starting from <code>InfiLoop</code> (<code>B0</code>), each row below changes one piece of our design:</p>
+<section id="component-and-multi-stream-ablations" class="level3">
+<h3 class="anchored" data-anchor-id="component-and-multi-stream-ablations">1. Component and Multi-Stream Ablations</h3>
+<p>Toggle between the baseline sublayer and each controlled modification below:</p>
+<style>
+.abf-widget {
+  --a-bg: #fcfcfb;
+  --a-card: #f5f4f0;
+  --a-pill: #ffffff;
+  --a-ink: #1d1d1b;
+  --a-muted: #5f5e5a;
+  --a-line: #dcdad4;
+  --a-blue: #0284c7;
+  --a-blue-bg: #e0f2fe;
+  --a-green: #15803d;
+  --a-green-bg: #dcfce7;
+  --a-red: #dc2626;
+  --a-red-bg: #fee2e2;
+  --a-purp: #7c3aed;
+  --a-purp-bg: #ede9fe;
+  --a-teal: #0d9488;
+  --a-teal-bg: #ccfbf1;
+
+  margin: 1.2rem 0 1.5rem;
+  border: 1px solid var(--a-line);
+  border-radius: 12px;
+  background: var(--a-bg);
+  padding: 15px 17px;
+  color: var(--a-ink);
+}
+body.quarto-dark .abf-widget {
+  --a-bg: #181816;
+  --a-card: #21211e;
+  --a-pill: #1b1b18;
+  --a-ink: #e8e6e1;
+  --a-muted: #9c9a92;
+  --a-line: #343430;
+  --a-blue: #38bdf8;
+  --a-blue-bg: rgba(56, 189, 248, 0.17);
+  --a-green: #4ade80;
+  --a-green-bg: rgba(74, 222, 128, 0.16);
+  --a-red: #f87171;
+  --a-red-bg: rgba(248, 113, 113, 0.18);
+  --a-purp: #c084fc;
+  --a-purp-bg: rgba(192, 132, 252, 0.18);
+  --a-teal: #2dd4bf;
+  --a-teal-bg: rgba(45, 212, 191, 0.18);
+}
+.abf-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 11px;
+}
+@media (max-width: 760px) { .abf-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.abf-tab {
+  background: var(--a-card);
+  color: var(--a-ink);
+  border: 1px solid var(--a-line);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 0.79rem;
+  font-weight: 650;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.abf-tab:hover { border-color: var(--a-ink); }
+.abf-tab.active { background: var(--a-ink); color: var(--a-bg); border-color: var(--a-ink); }
+.abf-svg {
+  background: var(--a-card);
+  border: 1px solid var(--a-line);
+  border-radius: 9px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.abf-svg svg { width: 100%; height: auto; display: block; user-select: none; }
+.abf-pre {
+  margin: 0 !important;
+  background: #1a1a18 !important;
+  color: #e8e6e1 !important;
+  border-radius: 8px !important;
+  padding: 10px 13px !important;
+  font: 0.77rem/1.48 ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  overflow-x: auto;
+  white-space: pre !important;
+}
+</style>
+
+<div class="abf-widget" id="abfWidget">
+  <div class="abf-tabs">
+    <button class="abf-tab active" data-mode="a3">Baseline A3 (42.6%)</button>
+    <button class="abf-tab" data-mode="nb">1. No-Blend (32.9%)</button>
+    <button class="abf-tab" data-mode="hc5">2. Space-Stencil HC5 (45.9%)</button>
+    <button class="abf-tab" data-mode="dh4">3. Depth-Stencil HC4</button>
+  </div>
+  <div class="abf-svg">
+    <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
+  </div>
+  <pre class="abf-pre" id="abfCode"></pre>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.getElementById("abfSvg");
+  const codeEl = document.getElementById("abfCode");
+  let mode = "a3";
+
+  function el(tag, attrs = {}, txt = null) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== null) n.textContent = txt;
+    return n;
+  }
+
+  const CODES = {
+    a3: `# Baseline A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step
+x = h + x0                                              # [B, T, D]
+u, S = delta_step(sublayer(x), S)                       # returns (1 - g) * v + g * o
+x = rms_norm(x + u)                                     # [B, T, D]`,
+
+    nb: `# Ablation 1 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% vs 42.6%
+x = h + x0                                              # [B, T, D] (unchanged)
+o, S = delta_step_noblend(sublayer(x), S)               # returns pure o = q @ S!
+x = rms_norm(x + o)                                     # [B, T, D]`,
+
+    hc5: `# Ablation 2 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
+H    = stack([h + x0, h_up, h_down, h_left, h_right], dim=-2)  # [B, T, 5, D]
+x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 5 -> 1 ([B, T, D])
+u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
+H    = rms_norm(M_5x5(H) @ H + b(x_in) * u)                    # [B, T, 5, D]`,
+
+    dh4: `# Ablation 3 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
+H    = stack([h + x0, h_m1, h_m2, h_m3], dim=-2)               # [B, T, 4, D] (zero 2D reshape)
+x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 4 -> 1 ([B, T, D])
+u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
+H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
+  };
+
+  function render() {
+    svg.innerHTML = "";
+    const defs = el("defs");
+    [["abfInk","var(--a-ink)"],["abfBlu","var(--a-blue)"],["abfGrn","var(--a-green)"],["abfPur","var(--a-purp)"],["abfTea","var(--a-teal)"]].forEach(([id, c]) => {
+      const m = el("marker", { id, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "6", markerHeight: "6", orient: "auto" });
+      m.appendChild(el("path", { d: "M0 0L10 5L0 10z", style: `fill:${c}` }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+
+    const isHC5 = (mode === "hc5"), isDH4 = (mode === "dh4"), isNB = (mode === "nb");
+    const isMulti = isHC5 || isDH4;
+    const col = isDH4 ? "var(--a-teal)" : "var(--a-purp)";
+    const bg  = isDH4 ? "var(--a-teal-bg)" : "var(--a-purp-bg)";
+    const mk  = isDH4 ? "url(#abfTea)" : "url(#abfPur)";
+    const nStr = isDH4 ? 4 : 5;
+
+    svg.appendChild(el("rect", {
+      x: 12, y: 58, width: 176, height: 78, rx: 8,
+      style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.3 : 1.7}`
+    }));
+    svg.appendChild(el("text", { x: 100, y: 82, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` },
+      isDH4 ? "H=[self, s-1, s-2, s-3]" : (isHC5 ? "H=[self, up,down,L,R]" : "x = h + x0")));
+    svg.appendChild(el("text", { x: 100, y: 102, "text-anchor": "middle", style: "font:650 9.8px monospace;fill:var(--a-ink)" },
+      isDH4 ? "[B, T, 4, D] (depth)" : (isHC5 ? "[B, T, 5, D] (space)" : "[B, T, D] (1 wire)")));
+    svg.appendChild(el("text", { x: 100, y: 121, "text-anchor": "middle", style: "font:550 9.1px sans-serif;fill:var(--a-muted)" },
+      isDH4 ? "last 3 steps · data-blind" : (isHC5 ? "4 neighbor cells" : "single residual wire")));
+
+    svg.appendChild(el("line", { x1: 188, y1: 97, x2: 204, y2: 97, style: "stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("circle", { cx: 204, cy: 97, r: 3.6, style: "fill:var(--a-ink)" }));
+
+    svg.appendChild(el("path", { d: "M 204 97 L 204 42 L 224 42", style: "fill:none;stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    if (isMulti) {
+      svg.appendChild(el("rect", { x: 228, y: 10, width: 138, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 297, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Read (${nStr} → 1)`));
+      svg.appendChild(el("text", { x: 297, y: 50, "text-anchor": "middle", style: "font:700 10.2px monospace;fill:var(--a-ink)" }, "x_in = a @ H"));
+      svg.appendChild(el("text", { x: 297, y: 65, "text-anchor": "middle", style: `font:600 9.2px monospace;fill:${col}` }, "→ [B, T, D]"));
+      svg.appendChild(el("line", { x1: 366, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    } else {
+      svg.appendChild(el("line", { x1: 224, y1: 42, x2: 388, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+    }
+
+    svg.appendChild(el("rect", { x: 392, y: 10, width: 142, height: 64, rx: 7, style: "fill:var(--a-blue-bg);stroke:var(--a-blue);stroke-width:1.9" }));
+    svg.appendChild(el("text", { x: 463, y: 33, "text-anchor": "middle", style: "font:700 10.6px sans-serif;fill:var(--a-ink)" }, "Attn / MLP"));
+    svg.appendChild(el("text", { x: 463, y: 52, "text-anchor": "middle", style: "font:600 10px monospace;fill:var(--a-blue)" }, "v : [B, T, D]"));
+    svg.appendChild(el("line", { x1: 534, y1: 42, x2: 558, y2: 42, style: "stroke:var(--a-blue);stroke-width:2", "marker-end": "url(#abfBlu)" }));
+
+    svg.appendChild(el("rect", {
+      x: 562, y: 10, width: 196, height: 64, rx: 7,
+      style: `fill:${isNB ? "var(--a-red-bg)" : "var(--a-green-bg)"};stroke:${isNB ? "var(--a-red)" : "var(--a-green)"};stroke-width:${isNB ? 2.4 : 1.9}`
+    }));
+    svg.appendChild(el("text", { x: 660, y: 31, "text-anchor": "middle", style: `font:700 10.5px monospace;fill:${isNB ? "var(--a-red)" : "var(--a-green)"}` }, "delta_step(v, S)"));
+    svg.appendChild(el("text", { x: 660, y: 51, "text-anchor": "middle", style: "font:700 10.1px monospace;fill:var(--a-ink)" }, isNB ? "u = o  (no v blend)" : "u = (1−g)·v + g·o"));
+
+    if (isMulti) {
+      svg.appendChild(el("line", { x1: 758, y1: 42, x2: 782, y2: 42, style: `stroke:${col};stroke-width:2`, "marker-end": mk }));
+      svg.appendChild(el("rect", { x: 786, y: 10, width: 130, height: 64, rx: 7, style: `fill:${bg};stroke:${col};stroke-width:2.1` }));
+      svg.appendChild(el("text", { x: 851, y: 31, "text-anchor": "middle", style: `font:700 10.4px sans-serif;fill:${col}` }, `Write (1 → ${nStr})`));
+      svg.appendChild(el("text", { x: 851, y: 50, "text-anchor": "middle", style: "font:700 10px monospace;fill:var(--a-ink)" }, `b * u → [${nStr}, D]`));
+      svg.appendChild(el("path", { d: "M 916 42 L 938 42 L 938 80", style: `fill:none;stroke:${col};stroke-width:2`, "marker-end": mk }));
+    } else {
+      svg.appendChild(el("path", { d: "M 758 42 L 938 42 L 938 80", style: "fill:none;stroke:var(--a-green);stroke-width:2", "marker-end": "url(#abfGrn)" }));
+    }
+
+    svg.appendChild(el("path", { d: "M 204 97 L 204 154 L 388 154", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("rect", {
+      x: 392, y: 126, width: 366, height: 56, rx: 7,
+      style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.6}`
+    }));
+    svg.appendChild(el("text", { x: 575, y: 149, "text-anchor": "middle", style: `font:700 10.5px sans-serif;fill:${isMulti ? col : "var(--a-ink)"}` },
+      isDH4 ? "Residual: 4×4 Matrix M @ H  (Depth Window)" : (isHC5 ? "Residual: 5×5 Matrix M @ H  (Space Stencil)" : "Residual: Plain 1.0 × x")));
+    svg.appendChild(el("text", { x: 575, y: 168, "text-anchor": "middle", style: "font:500 9.7px monospace;fill:var(--a-muted)" },
+      isMulti ? `M = I_${nStr} + scale·tanh(...)` : "carries x : [B, T, D]"));
+
+    svg.appendChild(el("path", { d: "M 758 154 L 938 154 L 938 114", style: `fill:none;stroke:${isMulti ? col : "var(--a-muted)"};stroke-width:2`, "marker-end": isMulti ? mk : "url(#abfInk)" }));
+    svg.appendChild(el("circle", { cx: 938, cy: 97, r: 14, style: "fill:var(--a-pill);stroke:var(--a-ink);stroke-width:2" }));
+    svg.appendChild(el("text", { x: 938, y: 102, "text-anchor": "middle", style: "font:700 15px monospace;fill:var(--a-ink)" }, "+"));
+    svg.appendChild(el("line", { x1: 952, y1: 97, x2: 966, y2: 97, style: "stroke:var(--a-ink);stroke-width:2", "marker-end": "url(#abfInk)" }));
+    svg.appendChild(el("rect", { x: 970, y: 66, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
+    svg.appendChild(el("text", { x: 999, y: 95, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
+    svg.appendChild(el("text", { x: 999, y: 113, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${nStr},D]` : "[D]"));
+
+    codeEl.textContent = CODES[mode];
+  }
+
+  document.querySelectorAll("#abfWidget .abf-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#abfWidget .abf-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      mode = btn.dataset.mode;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Component ablation across Sudoku-Extreme and Maze-Hard.</caption>
+<caption><strong>Table 3.</strong> Component and multi-stream ablations across Sudoku-Extreme and Maze-Hard.</caption>
 <thead>
 <tr class="header">
 <th>Arm</th>
@@ -2927,9 +3163,19 @@ body.quarto-dark .lfw-ds-widget {
 <td style="text-align: right;"><strong><code>19.4%</code></strong></td>
 <td style="text-align: right;"><strong><code>18.3%</code></strong></td>
 </tr>
+<tr class="even">
+<td><strong>A3-hc5</strong></td>
+<td><strong>Space-stencil <code>HC5</code></strong></td>
+<td style="text-align: right;"><strong><code>35.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>45.9%</code></strong></td>
+<td style="text-align: right;"><strong><code>0.0%</code></strong></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
 </tbody>
 </table>
-<p>Sharing one matrix between Attention and MLP (<code>A1</code>) collapses at deep loops on both tasks, while updating separate matrices at every layer (<code>A3</code>) recovers accuracy at zero parameter cost over <code>A2</code>. Dropping the <code>(1 - g) * v + g * o</code> blend (<code>A3-nb</code>, returning <code>o = q @ S</code> alone) leaves a large accuracy gap across all loop depths, matching <a href="#appendix-loop-blend">Appendix A</a>.</p>
+<p>Sharing one matrix (<code>A1</code>) collapses at deep loops, and dropping the <code>(1 - g) * v + g * o</code> blend (<code>A3-nb</code>) hurts across all loop budgets (<a href="#appendix-loop-blend">Appendix A</a>). Widening the outer stream with a <code>5</code>-lane spatial Hyper-Connection (<code>A3-hc5</code>) lifts Sudoku further with zero deep-loop degradation—motivating our data-agnostic depth-stencil <code>HC4</code> control (<code>Tab 4</code> above) to separate multi-lane capacity from <code>2D</code> board geometry.</p>
 </section>
 <section id="deeper-training-loops-on-sudoku-extreme" class="level3">
 <h3 class="anchored" data-anchor-id="deeper-training-loops-on-sudoku-extreme">2. Deeper Training Loops on Sudoku-Extreme</h3>
