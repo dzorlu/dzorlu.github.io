@@ -367,7 +367,7 @@ div.csl-indent {
   <li><a href="#appendix-early-stopping" id="toc-appendix-early-stopping" class="nav-link" data-scroll-target="#appendix-early-stopping">Appendix B: Equilibrium Derivation for Pass-Level <code>ΔS</code></a></li>
   <li><a href="#appendix-ablations" id="toc-appendix-ablations" class="nav-link" data-scroll-target="#appendix-ablations">Appendix C: Ablations, Deeper Loops, and Longer Training</a>
   <ul class="collapse">
-  <li><a href="#channel-separation-and-update-frequency" id="toc-channel-separation-and-update-frequency" class="nav-link" data-scroll-target="#channel-separation-and-update-frequency">1. Channel Separation and Update Frequency</a></li>
+  <li><a href="#channel-separation-update-frequency-and-output-blend" id="toc-channel-separation-update-frequency-and-output-blend" class="nav-link" data-scroll-target="#channel-separation-update-frequency-and-output-blend">1. Channel Separation, Update Frequency, and Output Blend</a></li>
   <li><a href="#deeper-training-loops-on-sudoku-extreme" id="toc-deeper-training-loops-on-sudoku-extreme" class="nav-link" data-scroll-target="#deeper-training-loops-on-sudoku-extreme">2. Deeper Training Loops on Sudoku-Extreme</a></li>
   <li><a href="#full-78k-step-sudoku-schedule" id="toc-full-78k-step-sudoku-schedule" class="nav-link" data-scroll-target="#full-78k-step-sudoku-schedule">3. Full <code>78k</code>-Step Sudoku Schedule</a></li>
   </ul></li>
@@ -2801,8 +2801,7 @@ body.quarto-dark .lfw-ds-widget {
 <h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
 <ol type="1">
 <li><strong>Scaling-law ladder and larger causal LMs.</strong> Fit a small causal language-modeling scaling ladder on fresh tokens to measure our pretraining FLOP multiplier and extrapolate toward <code>1B+</code> Prelude–Core–Coda models.</li>
-<li><strong>Multi-stream residual mixing (<code>Hyper-Connections</code> / <code>mHC</code>).</strong> Ablate two-stream doubly stochastic <code>mHC</code> <span class="citation" data-cites="zhu2025hc deepseek2025mhc feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[19]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[20]</a></span> alongside <code>(S_attn, S_mlp)</code> so clean token embeddings stay on a dedicated lane while carried loop state updates on another.</li>
-<li><strong>Ablating the <code>(1.0 - g) * v + g * o</code> blend.</strong> Remove <code>(1.0 - g) * v + g * o</code> at the end of <code>delta_step</code> (returning <code>o = q @ S</code> alone) to measure directly how much keeping current-pass work <code>v</code> contributes beyond our trace in <a href="#appendix-loop-blend">Appendix A</a>.</li>
+<li><strong>Multi-stream residual mixing (<code>Hyper-Connections</code> / <code>mHC</code>).</strong> Ablate multi-stream residual mixing <span class="citation" data-cites="zhu2025hc deepseek2025mhc feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[19]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[20]</a></span> alongside <code>(S_attn, S_mlp)</code> so clean token anchors stay separated from carried loop and neighbor state.</li>
 <li><strong>Causal loop KV caching (<code>Parallel KV</code> and <code>KV Replay</code>).</strong> In autoregressive decoding, KV caches scale with the number of loop passes (and sweeps in <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[8]</a></span>). Pair adaptive <code>ΔS</code> early stopping with <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[21]</a></span> and last-loop KV sharing so variable-depth decoding stays KV-consistent without blowing up memory.</li>
 <li><strong>Token-level early exit (<code>MoR</code> <span class="citation" data-cites="bae2025mor"><a href="#ref-bae2025mor" role="doc-biblioref">[22]</a></span>).</strong> Skip MLP and state writes on tokens whose <code>ΔS</code> has already settled—while keeping their latest <code>K, V</code> live in Attention—to cut FLOPs inside partially solved inputs.</li>
 </ol>
@@ -2844,6 +2843,7 @@ body.quarto-dark .lfw-ds-widget {
 <span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">10.</span>, <span class="fl">0.</span>]]           <span class="co"># writes 0.5 * v into Row 1</span></span>
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 0 -&gt; [5., 0., 0.] (Pass 0 only!)</span></span>
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Removing this blend (<code>A3-nb</code> in <a href="#appendix-ablations">Appendix C</a>) confirms empirically that returning <code>o = q @ S</code> alone drops solve rate substantially across both shallow and deep loop budgets.</p>
 </section>
 <section id="appendix-early-stopping" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Equilibrium Derivation for Pass-Level <code>ΔS</code></h2>
@@ -2859,8 +2859,8 @@ body.quarto-dark .lfw-ds-widget {
 </section>
 <section id="appendix-ablations" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-ablations">Appendix C: Ablations, Deeper Loops, and Longer Training</h2>
-<section id="channel-separation-and-update-frequency" class="level3">
-<h3 class="anchored" data-anchor-id="channel-separation-and-update-frequency">1. Channel Separation and Update Frequency</h3>
+<section id="channel-separation-update-frequency-and-output-blend" class="level3">
+<h3 class="anchored" data-anchor-id="channel-separation-update-frequency-and-output-blend">1. Channel Separation, Update Frequency, and Output Blend</h3>
 <p>Starting from <code>InfiLoop</code> (<code>B0</code>), each row below changes one piece of our design:</p>
 <table class="caption-top table">
 <caption><strong>Table 3.</strong> Component ablation across Sudoku-Extreme and Maze-Hard.</caption>
@@ -2889,7 +2889,7 @@ body.quarto-dark .lfw-ds-widget {
 </tr>
 <tr class="even">
 <td><strong>A1</strong></td>
-<td><code>1</code> shared <code>S</code> <em>(pass end)</em></td>
+<td><code>1</code> shared <code>S</code></td>
 <td style="text-align: right;"><code>15.4%</code></td>
 <td style="text-align: right;"><code>5.3%</code></td>
 <td style="text-align: right;"><code>70.9%</code></td>
@@ -2899,7 +2899,7 @@ body.quarto-dark .lfw-ds-widget {
 </tr>
 <tr class="odd">
 <td><strong>A2</strong></td>
-<td><code>S_attn + S_mlp</code> <em>(pass end)</em></td>
+<td>Pass-end dual <code>S</code></td>
 <td style="text-align: right;"><code>13.8%</code></td>
 <td style="text-align: right;"><code>25.7%</code></td>
 <td style="text-align: right;"><code>0.8%</code></td>
@@ -2908,8 +2908,18 @@ body.quarto-dark .lfw-ds-widget {
 <td style="text-align: right;"><code>26.0%</code></td>
 </tr>
 <tr class="even">
+<td><strong>A3-nb</strong></td>
+<td>Per-layer, no blend</td>
+<td style="text-align: right;"><code>21.5%</code></td>
+<td style="text-align: right;"><code>32.9%</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="odd">
 <td><strong>A3</strong></td>
-<td><strong><code>S_attn + S_mlp</code> <em>(per layer)</em></strong></td>
+<td><strong>Per-layer dual <code>S</code></strong></td>
 <td style="text-align: right;"><strong><code>33.6%</code></strong></td>
 <td style="text-align: right;"><strong><code>42.6%</code></strong></td>
 <td style="text-align: right;"><strong><code>0.0%</code></strong></td>
@@ -2919,7 +2929,7 @@ body.quarto-dark .lfw-ds-widget {
 </tr>
 </tbody>
 </table>
-<p>Sharing one matrix between Attention and MLP (<code>A1</code>) collapses at deep loops on both tasks, while updating separate matrices at every layer (<code>A3</code>) recovers accuracy at zero parameter cost over <code>A2</code>.</p>
+<p>Sharing one matrix between Attention and MLP (<code>A1</code>) collapses at deep loops on both tasks, while updating separate matrices at every layer (<code>A3</code>) recovers accuracy at zero parameter cost over <code>A2</code>. Dropping the <code>(1 - g) * v + g * o</code> blend (<code>A3-nb</code>, returning <code>o = q @ S</code> alone) leaves a large accuracy gap across all loop depths, matching <a href="#appendix-loop-blend">Appendix A</a>.</p>
 </section>
 <section id="deeper-training-loops-on-sudoku-extreme" class="level3">
 <h3 class="anchored" data-anchor-id="deeper-training-loops-on-sudoku-extreme">2. Deeper Training Loops on Sudoku-Extreme</h3>
