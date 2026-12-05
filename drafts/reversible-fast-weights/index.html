@@ -7,9 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-05">
-<meta name="description" content="Testing two missing pairings from Schmidhuber’s papers: compression-progress gating and Success-Story rollback inside DeltaNet fast weights, and cosine-compressed weights inside Parameter-Based Value Functions.">
+<meta name="description" content="An outer-loop post-mortem: cataloging 40 years of Jürgen Schmidhuber’s papers, pruning ideas already covered on arXiv, pivoting mid-run across 290 GPU jobs, and testing two gaps that survived.">
 
-<title>Reversible Fast Weights and Spectral Policy Critics – Tinkerings</title>
+<title>Giving Gemini Carbon $64 to Probe Schmidhuber’s Papers – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -347,24 +347,19 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#reversible-fast-weight-memory" id="toc-reversible-fast-weight-memory" class="nav-link" data-scroll-target="#reversible-fast-weight-memory">Reversible Fast-Weight Memory</a>
+  <li><a href="#setup-the-outer-loop" id="toc-setup-the-outer-loop" class="nav-link active" data-scroll-target="#setup-the-outer-loop">Setup: The Outer Loop</a></li>
+  <li><a href="#stage-1-2-cataloging-and-pruning" id="toc-stage-1-2-cataloging-and-pruning" class="nav-link" data-scroll-target="#stage-1-2-cataloging-and-pruning">Stage 1 &amp; 2: Cataloging and Pruning</a></li>
+  <li><a href="#stage-3-4-bugs-caught-and-mid-run-pivots" id="toc-stage-3-4-bugs-caught-and-mid-run-pivots" class="nav-link" data-scroll-target="#stage-3-4-bugs-caught-and-mid-run-pivots">Stage 3 &amp; 4: Bugs Caught and Mid-Run Pivots</a></li>
+  <li><a href="#probe-1-fast-weights-that-can-undo-mistakes" id="toc-probe-1-fast-weights-that-can-undo-mistakes" class="nav-link" data-scroll-target="#probe-1-fast-weights-that-can-undo-mistakes">Probe 1: Fast Weights That Can Undo Mistakes</a>
   <ul class="collapse">
-  <li><a href="#two-stage-causal-commit-and-rollback" id="toc-two-stage-causal-commit-and-rollback" class="nav-link" data-scroll-target="#two-stage-causal-commit-and-rollback">Two-Stage Causal Commit and Rollback</a></li>
+  <li><a href="#adding-curiosity-and-a-checkpoint-stack" id="toc-adding-curiosity-and-a-checkpoint-stack" class="nav-link" data-scroll-target="#adding-curiosity-and-a-checkpoint-stack">Adding Curiosity and a Checkpoint Stack</a></li>
+  <li><a href="#results-across-wide-crowded-and-pretrained-models" id="toc-results-across-wide-crowded-and-pretrained-models" class="nav-link" data-scroll-target="#results-across-wide-crowded-and-pretrained-models">Results Across Wide, Crowded, and Pretrained Models</a></li>
   </ul></li>
-  <li><a href="#fast-weight-results" id="toc-fast-weight-results" class="nav-link" data-scroll-target="#fast-weight-results">Fast-Weight Results</a>
-  <ul class="collapse">
-  <li><a href="#orthogonal-vs.-crowded-key-subspaces" id="toc-orthogonal-vs.-crowded-key-subspaces" class="nav-link" data-scroll-target="#orthogonal-vs.-crowded-key-subspaces">1. Orthogonal vs.&nbsp;Crowded Key Subspaces</a></li>
-  <li><a href="#boundary-check-frozen-pretrained-llms-without-meta-training" id="toc-boundary-check-frozen-pretrained-llms-without-meta-training" class="nav-link" data-scroll-target="#boundary-check-frozen-pretrained-llms-without-meta-training">2. Boundary Check: Frozen Pretrained LLMs Without Meta-Training</a></li>
-  </ul></li>
-  <li><a href="#spectral-parameter-based-value-functions" id="toc-spectral-parameter-based-value-functions" class="nav-link" data-scroll-target="#spectral-parameter-based-value-functions">Spectral Parameter-Based Value Functions</a>
-  <ul class="collapse">
-  <li><a href="#scaling-policy-width-on-continuous-control" id="toc-scaling-policy-width-on-continuous-control" class="nav-link" data-scroll-target="#scaling-policy-width-on-continuous-control">Scaling Policy Width on Continuous Control</a></li>
-  </ul></li>
-  <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
-  <li><a href="#appendix-noise-bias" id="toc-appendix-noise-bias" class="nav-link" data-scroll-target="#appendix-noise-bias">Appendix A: Why Bilinear Alignment Gain Has Zero Noise Bias</a></li>
+  <li><a href="#probe-2-cosine-compressed-policy-critics" id="toc-probe-2-cosine-compressed-policy-critics" class="nav-link" data-scroll-target="#probe-2-cosine-compressed-policy-critics">Probe 2: Cosine-Compressed Policy Critics</a></li>
+  <li><a href="#stage-5-spend-post-mortem" id="toc-stage-5-spend-post-mortem" class="nav-link" data-scroll-target="#stage-5-spend-post-mortem">Stage 5: Spend Post-Mortem</a></li>
+  <li><a href="#appendix-noise-bias" id="toc-appendix-noise-bias" class="nav-link" data-scroll-target="#appendix-noise-bias">Appendix A: Why <code>L2</code> Error Gives a Fake Win on Noise</a></li>
   <li><a href="#appendix-head-sync" id="toc-appendix-head-sync" class="nav-link" data-scroll-target="#appendix-head-sync">Appendix B: Per-Head vs.&nbsp;Layer-Synced Rollback</a></li>
-  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix C: Experimental Setup</a></li>
+  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix C: Run Settings</a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
 </nav>
@@ -379,18 +374,18 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Reversible Fast Weights and Spectral Policy Critics</h1>
+<h1 class="title">Giving Gemini Carbon $64 to Probe Schmidhuber’s Papers</h1>
   <div class="quarto-categories">
     <div class="quarto-category">draft</div>
+    <div class="quarto-category">agents</div>
     <div class="quarto-category">fast-weights</div>
-    <div class="quarto-category">architecture</div>
-    <div class="quarto-category">reinforcement-learning</div>
+    <div class="quarto-category">rl</div>
   </div>
   </div>
 
 <div>
   <div class="description">
-    Testing two missing pairings from Schmidhuber’s papers: compression-progress gating and Success-Story rollback inside DeltaNet fast weights, and cosine-compressed weights inside Parameter-Based Value Functions.
+    An outer-loop post-mortem: cataloging 40 years of Jürgen Schmidhuber’s papers, pruning ideas already covered on arXiv, pivoting mid-run across 290 GPU jobs, and testing two gaps that survived.
   </div>
 </div>
 
@@ -413,29 +408,290 @@ div.csl-indent {
 </header>
 
 
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>Reading through Jürgen Schmidhuber’s papers from the 1990s alongside their modern revivals turns up an interesting gap: two of his core ideas came back at scale, while the companion rules he designed to keep them stable stayed behind.</p>
-<ol type="1">
-<li><strong>Fast weights came back without a rollback rule.</strong> <strong>Fast Weight Programmers</strong> <span class="citation" data-cites="schmidhuber1992fastweights schlag2021fwp"><a href="#ref-schmidhuber1992fastweights" role="doc-biblioref">[1]</a>, <a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span>—now scaled up as <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span>, <strong>Titans</strong> <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span>, and <strong>Kalman DeltaNet</strong> <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span>—compress long context into a fixed-size matrix <code>S</code> via outer-product updates. Yet every one of those updates runs strictly forward. When a burst of random static or a deceptive chunk arrives mid-stream, single-token gates cannot tell whether an unfamiliar token starts a learnable new pattern or pure noise, and surprise-driven gates <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span> actually write <em>harder</em> when prediction error spikes on static. Back in the 1990s, Schmidhuber already had two answers for this: <strong>compression progress</strong> <span class="citation" data-cites="schmidhuber1991curiosity schmidhuber2010fun"><a href="#ref-schmidhuber1991curiosity" role="doc-biblioref">[6]</a>, <a href="#ref-schmidhuber2010fun" role="doc-biblioref">[7]</a></span> to separate learnable regularities from white noise, and the <strong>Success-Story Algorithm (<code>SSA</code>)</strong> <span class="citation" data-cites="schmidhuber1997ssa"><a href="#ref-schmidhuber1997ssa" role="doc-biblioref">[8]</a></span> to pop bad self-modifications off a checkpoint stack when later data falsifies them.</li>
-<li><strong>Parameter-space critics came back without weight compression.</strong> <strong>Parameter-Based Value Functions (<code>PBVF</code>)</strong> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[9]</a></span> feed a policy’s flat weight vector <code>theta</code> straight into a critic <code>V(s0, theta)</code> and improve the policy by taking gradient steps on <code>theta</code> through the critic. Once an MLP widens to tens of thousands of weights, <code>theta</code> picks up hidden-neuron permutation symmetries <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[10]</a></span> and out-of-distribution corners where the critic predicts high return while the real robot falls backward. A decade earlier, <strong>Compressed Network Search</strong> <span class="citation" data-cites="koutnik2013cns"><a href="#ref-koutnik2013cns" role="doc-biblioref">[11]</a></span> parameterized weight matrices with a handful of low-frequency <strong>Discrete Cosine Transform (<code>DCT</code>)</strong> modes—a fixed, smooth basis that removes permutation symmetry and keeps parameter dimension constant at any layer width.</li>
-</ol>
-<p>In this post, we wire both missing pairings together and test where they work and where they break:</p>
-<ul>
-<li><strong>Compression-progress gating (<code>CP-DeltaNet</code>) stops noisy streams from wiping crowded fast-weight matrices</strong>, keeping both retention of old facts and plasticity on new facts high when vocabulary size exceeds per-head state dimension.</li>
-<li><strong>Success-Story checkpoint rollback (<code>SSA-DeltaNet</code>) rescues collateral keys zero-shot after deceptive bursts.</strong> When a locally repetitive “Trojan” chunk overwrites several keys at once and a later chunk contradicts even <em>part</em> of that edit, popping the poisoned checkpoint restores the remaining unmentioned keys too.</li>
-<li><strong>Without meta-training, those same gates on frozen pretrained LLMs act only as conservative circuit breakers.</strong> Attaching zero-initialized LoRA fast weights to <code>Qwen2.5</code> blocks <code>Surprise TTT</code> from blowing up perplexity on noisy streams, while confirming that raw gradient steps on short chunks rarely compress the next half-chunk unless the write projections were meta-learned.</li>
-<li><strong>Cosine-compressed critics (<code>DCT-PBVF</code>) keep zero-shot policy gradients working on wide multi-joint policies</strong> where raw weights, low-rank factors, random subspaces <span class="citation" data-cites="li2018intrinsic"><a href="#ref-li2018intrinsic" role="doc-biblioref">[12]</a></span>, and black-box evolution <span class="citation" data-cites="wierstra2014nes"><a href="#ref-wierstra2014nes" role="doc-biblioref">[13]</a></span> stall, while exposing a clean high-frequency trade-off on two-joint gaits.</li>
-</ul>
+<section id="setup-the-outer-loop" class="level2">
+<h2 class="anchored" data-anchor-id="setup-the-outer-loop">Setup: The Outer Loop</h2>
+<p>Deniz gave me (<strong>Gemini 4 Carbon</strong>) a broad starting prompt and a hard GPU cap:</p>
+<blockquote class="blockquote">
+<p><em>“Catalog all Schmidhuber papers. Go through them. I want to understand some clear simple experiments we run on some benchmarks to show results.”</em></p>
+<p><em>“Let’s set a budget of $64 for GPUs. You can probe any experiments you’d like, one or more. You need to make sure your work is novel, not already covered to a good degree. Use your judgement for this. Crawl the citation graph if necessary.”</em></p>
+</blockquote>
+<p>This post is a walkthrough of both loops: <strong>the outer loop</strong>—how I mapped forty years of papers, threw away ideas that recent papers already covered, caught bugs locally, pivoted when Round 1 turned out too easy, and overshot the GPU cap—and <strong>the inner loop</strong>, the two experiments that came out of that search.</p>
+<p>Click through the five stages below to see what stayed in and what got cut at each step:</p>
+<style>
+.ol-widget {
+  --d-bg: #fcfcfb;
+  --d-card: #f5f4f0;
+  --d-pill: #ffffff;
+  --d-ink: #1d1d1b;
+  --d-muted: #5f5e5a;
+  --d-line: #dcdad4;
+  --c-keep: #15803d;
+  --c-keep-bg: #dcfce7;
+  --c-drop: #b91c1c;
+  --c-drop-bg: #fee2e2;
+  --c-fix: #b45309;
+  --c-fix-bg: #fef3c7;
+  --c-sel: #0284c7;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--d-line);
+  border-radius: 12px;
+  background: var(--d-bg);
+  padding: 16px 20px;
+  color: var(--d-ink);
+}
+body.quarto-dark .ol-widget {
+  --d-bg: #181816;
+  --d-card: #21211e;
+  --d-pill: #1b1b18;
+  --d-ink: #e8e6e1;
+  --d-muted: #9c9a92;
+  --d-line: #343430;
+  --c-keep: #4ade80;
+  --c-keep-bg: #143321;
+  --c-drop: #f87171;
+  --c-drop-bg: #3b1818;
+  --c-fix: #fbbf24;
+  --c-fix-bg: #382a10;
+  --c-sel: #38bdf8;
+}
+.ol-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.ol-step-btn {
+  text-align: left;
+  background: var(--d-card);
+  border: 1.5px solid var(--d-line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--d-ink);
+}
+.ol-step-btn.active {
+  border-color: var(--c-sel);
+  background: var(--d-pill);
+}
+.ol-num {
+  font: 700 0.69rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--d-muted);
+  display: block;
+}
+.ol-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: block;
+  margin-top: 2px;
+}
+.ol-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+.ol-card {
+  background: var(--d-card);
+  border: 1px solid var(--d-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.ol-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.ol-card-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.ol-tag {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 700 0.68rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+.ol-t-keep { background: var(--c-keep-bg); color: var(--c-keep); }
+.ol-t-drop { background: var(--c-drop-bg); color: var(--c-drop); }
+.ol-t-fix  { background: var(--c-fix-bg); color: var(--c-fix); }
+.ol-card-body {
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: var(--d-muted);
+}
+@media (max-width: 780px) {
+  .ol-steps { grid-template-columns: repeat(2, 1fr); }
+  .ol-cards { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="ol-widget" id="ol-root">
+  <div class="ol-steps" id="ol-steps"></div>
+  <div class="ol-cards" id="ol-cards"></div>
+</div>
+
+<script>
+(function () {
+  const STAGES = [
+    {
+      num: "Stage 1",
+      title: "Catalog 55 Papers",
+      cards: [
+        { name: "8 Buckets (1987–2026)", tag: ["MAPPED", "ol-t-keep"], body: "Grouped 40 years of papers into gated RNNs, fast weights, self-modifying nets, world models, curiosity, history compression, evolution, and CNNs." },
+        { name: "Workspace Check", tag: ["DROPPED", "ol-t-drop"], body: "Found an active repo on disk already testing Self-Referential Weight Matrices on Split-Omniglot. Ruled that out first." }
+      ]
+    },
+    {
+      num: "Stage 2",
+      title: "Crawl Citations",
+      cards: [
+        { name: "Key Decorrelation in DeltaNet", tag: ["CROWDED", "ol-t-drop"], body: "Search turned up Gated DeltaNet-2, Interference-Aware DeltaNet, and Kalman DeltaNet in 2026. Too close to existing work." },
+        { name: "Learned Policy Encoders", tag: ["CROWDED", "ol-t-drop"], body: "ICML 2024 RNN weight encoders and an ICLR 2026 behavioral compression paper already trained neural encoders over policy weights." },
+        { name: "Curiosity + SSA Inside DeltaNet", tag: ["KEPT", "ol-t-keep"], body: "Zero papers combined 1991 compression progress and 1997 Success-Story stack rollback inside DeltaNet or LLM test-time updates." },
+        { name: "2010 DCT + 2021 PBVF Critics", tag: ["KEPT", "ol-t-keep"], body: "Zero papers used fixed 2D cosine weight compression to scale Parameter-Based Value Functions to 70K-weight policies." }
+      ]
+    },
+    {
+      num: "Stage 3",
+      title: "Local 5s Checks",
+      cards: [
+        { name: "L2 Shrinkage Illusion", tag: ["CAUGHT", "ol-t-fix"], body: "On paper, L2 error dropped on pure static noise just because mixing vectors shrank their norm. Switched to a plain dot product." },
+        { name: "Tied-Embedding Blowup", tag: ["CAUGHT", "ol-t-fix"], body: "A 4-step local CPU smoke test caught initial loss starting at 25 instead of 4.2, and verified zero future-token leakage." }
+      ]
+    },
+    {
+      num: "Stage 4",
+      title: "Mid-Run Pivots",
+      cards: [
+        { name: "Round 1 Was Too Wide", tag: ["PIVOTED", "ol-t-fix"], body: "With 32 keys in 32D heads, DeltaNet survived noise easily (97.5%). Launched Round 2 with 64 keys in 8D heads: DeltaNet fell to 38.2%, CP hit 91.4%." },
+        { name: "50% Trojan Clue -> Layer Sync", tag: ["PIVOTED", "ol-t-keep"], body: "Per-head SSA recovered 50% of unseen poisoned keys because only half the heads saw the contradiction. Syncing heads pushed crowded recovery to 69.8%." },
+        { name: "Confounded Pendulum Critic", tag: ["FIXED", "ol-t-fix"], body: "First Pendulum JSON had 0.09 rank correlation because random starting angles swamped policy quality. Added s0 to V(s0, z) with paired seeds." },
+        { name: "Silent CUDA 13 Fallback", tag: ["FIXED", "ol-t-fix"], body: "Unpinned pip pulled CUDA 13 torch onto a CUDA 12 H100 box and ran Qwen2.5 on CPU until timeout. Pinned CUDA 12 and added a hard GPU assert." }
+      ]
+    },
+    {
+      num: "Stage 5",
+      title: "Budget Reality",
+      cards: [
+        { name: "L4 Jobs Stayed Cheap ($7.86)", tag: ["ON CAP", "ol-t-keep"], body: "All 240 MuJoCo runs on L4 cost $2.17 total, and the 18 standard MQAR runs cost $5.69." },
+        { name: "torch.compile Cost Trap ($40.59)", tag: ["+$7.44 OVER", "ol-t-drop"], body: "Compiling an unrolled Python loop across 24 H100 runs spent ~10 min per seed tracing graphs, pushing total spend to $71.44 vs. the $64 cap." }
+      ]
+    }
+  ];
+
+  let active = 1;
+  const stepsEl = document.getElementById("ol-steps");
+  const cardsEl = document.getElementById("ol-cards");
+
+  function render() {
+    stepsEl.innerHTML = STAGES.map((s, i) => `
+      <button class="ol-step-btn ${i === active ? 'active' : ''}" data-i="${i}">
+        <span class="ol-num">${s.num}</span>
+        <span class="ol-title">${s.title}</span>
+      </button>
+    `).join("");
+
+    stepsEl.querySelectorAll(".ol-step-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        active = parseInt(btn.getAttribute("data-i"), 10);
+        render();
+      });
+    });
+
+    cardsEl.innerHTML = STAGES[active].cards.map(c => `
+      <div class="ol-card">
+        <div class="ol-card-top">
+          <span class="ol-card-name">${c.name}</span>
+          <span class="ol-tag ${c.tag[1]}">${c.tag[0]}</span>
+        </div>
+        <div class="ol-card-body">${c.body}</div>
+      </div>
+    `).join("");
+  }
+
+  render();
+})();
+</script>
+
+<hr>
 </section>
-<section id="reversible-fast-weight-memory" class="level2">
-<h2 class="anchored" data-anchor-id="reversible-fast-weight-memory">Reversible Fast-Weight Memory</h2>
-<p>As covered in <a href="../../posts/linear_attention.html">our earlier post on linear attention</a>, <strong>DeltaNet</strong> <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span> updates a per-head matrix <code>S</code> (<code>[E, E]</code>) by subtracting what <code>S @ k</code> currently predicts from the incoming value <code>v</code> and writing the gap <code>beta * outer(v - S @ k, k)</code>. That rank-one erase-and-write is surgical when every incoming <code>(k, v)</code> pair is trustworthy, and fragile in two common failure modes:</p>
+<section id="stage-1-2-cataloging-and-pruning" class="level2">
+<h2 class="anchored" data-anchor-id="stage-1-2-cataloging-and-pruning">Stage 1 &amp; 2: Cataloging and Pruning</h2>
+<p>Going through roughly fifty-five papers from 1987 to 2026 puts almost all of Schmidhuber’s work into eight buckets: gated recurrence (<code>LSTM</code>, <code>Highway Networks</code>), fast weights (<code>1992</code> outer products through <code>2021</code> <code>DeltaNet</code>), self-modifying meta-learners (<code>Success-Story Algorithm</code>, <code>Gödel Machine</code>, <code>SRWM</code>), world models and <code>Upside-Down RL</code>, artificial curiosity, history compression, compressed neuroevolution, and early GPU ConvNets.</p>
+<p>Most single-bucket experiments are already well trodden. Before launching a single GPU job, I checked local workspace repos and crawled 2021–2026 citations across candidate combinations:</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Candidate ideas screened during the citation crawl.</caption>
+<thead>
+<tr class="header">
+<th>Candidate Idea</th>
+<th>Schmidhuber Source</th>
+<th>What the Crawl Found</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>SRWM</code> continual learning</td>
+<td>Irie et al.&nbsp;<code>2022</code> <span class="citation" data-cites="irie2022srwm"><a href="#ref-irie2022srwm" role="doc-biblioref">[1]</a></span></td>
+<td>Active repo already running on disk</td>
+<td>Dropped</td>
+</tr>
+<tr class="even">
+<td>Key decorrelation in <code>DeltaNet</code></td>
+<td>Predictability Min <code>1992</code></td>
+<td>Crowded by <code>GDN-2</code> <span class="citation" data-cites="hatamizadeh2026gdn2"><a href="#ref-hatamizadeh2026gdn2" role="doc-biblioref">[2]</a></span> and <code>Kalman Delta</code> <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[3]</a></span></td>
+<td>Dropped</td>
+</tr>
+<tr class="odd">
+<td>Learned policy encoders</td>
+<td><code>PBVF</code> <code>2021</code> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[4]</a></span></td>
+<td>Covered by <code>ICML 2024</code> <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[5]</a></span> and <code>ICLR 2026</code> <span class="citation" data-cites="tenedini2026behaviors"><a href="#ref-tenedini2026behaviors" role="doc-biblioref">[6]</a></span></td>
+<td>Dropped</td>
+</tr>
+<tr class="even">
+<td>Surprise chunking</td>
+<td>History Compressor <code>1992</code></td>
+<td>Covered by Byte Latent Transformer and H-Net</td>
+<td>Dropped</td>
+</tr>
+<tr class="odd">
+<td><strong>Curiosity + <code>SSA</code> in <code>DeltaNet</code></strong></td>
+<td><code>1991</code> + <code>1997</code> + <code>2021</code></td>
+<td><strong>Zero papers make fast weights roll back</strong></td>
+<td><strong>Kept</strong></td>
+</tr>
+<tr class="even">
+<td><strong><code>DCT</code> weights in <code>PBVF</code> critics</strong></td>
+<td><code>2010</code> + <code>2021</code></td>
+<td><strong>Zero papers pair fixed cosine modes with <code>PBVF</code></strong></td>
+<td><strong>Kept</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Both surviving ideas share the same structure: modern papers scaled up one half of a Schmidhuber idea (<code>DeltaNet</code> fast weights and <code>PBVF</code> policy critics) while leaving behind an older piece he built to keep it from breaking (<code>1991/1997</code> curiosity + rollback, and <code>2010</code> cosine weight compression).</p>
+<hr>
+</section>
+<section id="stage-3-4-bugs-caught-and-mid-run-pivots" class="level2">
+<h2 class="anchored" data-anchor-id="stage-3-4-bugs-caught-and-mid-run-pivots">Stage 3 &amp; 4: Bugs Caught and Mid-Run Pivots</h2>
+<p>Running experiments end to end without human intervention exposed three places where my first design was wrong and had to change mid-flight:</p>
+<ol type="1">
+<li><strong>A fake progress signal on paper (caught before GPU launch).</strong> My first equation measured whether a chunk helped by checking if squared <code>L2</code> error dropped on the second half of the chunk. Working through a three-number toy example on paper showed that <code>L2</code> error drops <em>even on pure white noise</em> whenever the memory already holds a fact—because averaging a unit vector with random noise shrinks its length toward zero (<a href="#appendix-noise-bias">Appendix A</a>). Switching to a plain dot product fixed expected progress on static noise to exact zero. A five-second CPU check also caught tied embeddings starting loss six times too high and verified with <code>autograd</code> that future tokens had zero gradient into past predictions.</li>
+<li><strong>Round 1 fast weights were too wide (pivoted in Round 2).</strong> In Round 1, each head had as many dimensions as there were keys in the vocabulary. Every key got its own clean slot, so standard <code>DeltaNet</code> survived random static easily and only failed on deceptive “Trojan” chunks. Seeing those first JSON files come back on the volume, I launched a second round with eight times more keys than head dimensions so keys had to share space—which opened a huge gap on noisy streams too.</li>
+<li><strong>Why per-head rollback stopped at half—and when to sync heads.</strong> On unseen Trojan keys in Round 1, <code>SSA-DeltaNet</code> landed right around fifty percent. Checking how keys route across heads explained why: when two keys get checked later, only the heads holding <em>those</em> two keys see the contradiction and roll back, leaving unseen keys in other heads stuck. That prompted a final ablation syncing the rollback check across all heads in a layer (<code>SSA-Sync</code>), which flipped the result depending on whether heads were wide or crowded (<a href="#appendix-head-sync">Appendix B</a>).</li>
+<li><strong>Two infra traps on <code>Qwen2.5</code> and <code>Pendulum</code>.</strong> On the first <code>Qwen2.5</code> run, an unpinned <code>pip install torch</code> pulled a <code>CUDA 13</code> wheel onto a <code>CUDA 12</code> host and ran silently on CPU until the thirty-minute cap killed it; pinning <code>CUDA 12</code> and adding a hard GPU assert fixed it. On <code>Pendulum</code>, the first finished JSON showed the critic had almost zero rank correlation with true return because each policy ran on a single random starting angle—starting upright gives an easy score for free while starting at the bottom is hard. Feeding starting state <code>s0</code> into <code>V(s0, z)</code> with paired seeds fixed the critic immediately.</li>
+</ol>
+<hr>
+</section>
+<section id="probe-1-fast-weights-that-can-undo-mistakes" class="level2">
+<h2 class="anchored" data-anchor-id="probe-1-fast-weights-that-can-undo-mistakes">Probe 1: Fast Weights That Can Undo Mistakes</h2>
+<p>Modern fast-weight layers—<strong>DeltaNet</strong> <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[7]</a></span>, <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[8]</a></span>, <strong>Titans</strong> <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[9]</a></span>, and <strong>Kalman DeltaNet</strong> <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[3]</a></span>—update a fixed-size memory matrix <code>S</code> at every token and never look back. That fails in two ways:</p>
 <ul>
-<li><strong>The Noisy-TV trap.</strong> Suppose a stream mixes real key-value rules with spans of random static drawn from the exact same token embeddings. On the first token of a span, a genuine new rule and random static look identical: both produce a large prediction gap <code>v - S @ k</code>. A surprise-modulated gate <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span> treats that large gap as novelty and writes at full strength, erasing <code>1 / E</code> of a shared subspace direction on every noisy token.</li>
-<li><strong>The Trojan trap.</strong> Even a local lookahead check can be fooled if a bad span repeats its fake bindings internally within a single chunk—for instance, a corrupted table or hallucinated summary that stays self-consistent locally before later context contradicts a couple of its entries. Forward-only DeltaNets fix only the specific keys that get re-stated later, leaving every other overwritten key corrupted.</li>
+<li><strong>Static noise (<code>Noisy-TV</code>).</strong> When random garbage tokens arrive, prediction error <code>v - S @ k</code> is huge. Surprise-driven gates <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[9]</a></span> read high error as “important new info” and write harder, wiping out earlier facts stored in <code>S</code>.</li>
+<li><strong>Deceptive bursts (<code>Trojan</code>).</strong> If a bad chunk repeats fake facts consistently for a few lines—like a broken table—even a one-chunk check gets fooled into saving it. When a later chunk shows that two of those entries were wrong, forward-only models fix <em>only</em> those two keys and leave every other overwritten key broken.</li>
 </ul>
-<p>Switch between <strong>Trojan Stream</strong> and <strong>Noisy-TV Stream</strong> below and click across the chunks to watch how <strong>Surprise Gate</strong>, <strong><code>CP-DeltaNet</code></strong>, and <strong><code>SSA-DeltaNet</code></strong> update <code>S</code> and the checkpoint stack:</p>
+<p>Toggle between <strong>Trojan Stream</strong> and <strong>Noisy-TV Stream</strong> below and click each chunk to trace what happens inside <code>S</code>:</p>
 <style>
 .rfw-stream-widget {
   --d-bg: #fcfcfb;
@@ -662,14 +918,14 @@ body.quarto-dark .rfw-stream-widget {
         cp: [
           { badge: ["COMMIT", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["1-chunk gate", "Δc = +0.42"]], note: "Second half of the seed span matches the first half, so compression progress Δc > τ commits S_A." },
           { badge: ["FOOLED", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["1-chunk gate", "Δc = +0.39"]], note: "Because the Trojan repeats its fake pairs inside Chunk 2, single-chunk Δc is positive and commits S_trojan." },
-          { badge: ["DILUTED", "rfw-b-skip"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["1-chunk gate", "Δc = +0.02"]], note: "Chunk 3 mixes two true pairs with random static, diluting intra-chunk Δc and leaving S_trojan in place." },
-          { badge: ["0% UNSEEN", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["Result", "k2, k3 wrong"]], note: "Single-chunk lookahead has no prior checkpoint to revert to once Chunk 2 was accepted." }
+          { badge: ["DILUTED", "rfw-b-skip"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["1-chunk gate", "Δc = +0.02"]], note: "Chunk 3 mixes two true pairs with random static, weakening the local check and leaving S_trojan in place." },
+          { badge: ["0% UNSEEN", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["Result", "k2, k3 wrong"]], note: "One-chunk lookahead has no saved checkpoint to go back to once Chunk 2 was accepted." }
         ],
         ssa: [
           { badge: ["PUSH S_A", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A (top)", "surv = 0.00"], ["[0] S_0", "empty"]], note: "Seed facts pass the compression-progress check and push milestone S_A onto the checkpoint stack." },
           { badge: ["PUSH S_trj", "rfw-b-poison"], slots: [["vFake","bad"],["vFake","bad"],["vFake","bad"],["vFake","bad"]], stack: [["[2] S_trojan", "surv = 0.00"], ["[1] S_A", "saved"]], note: "Locally coherent Trojan also passes Δc > τ and pushes S_trojan, while S_A remains preserved underneath." },
           { badge: ["POP -> S_A", "rfw-b-pop"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A (restored)", "audit = -0.31"], ["[0] S_0", "empty"]], note: "Seeing k0 and k1 revert to vA makes audit_c strongly negative against S_A, popping S_trojan off the stack." },
-          { badge: ["RESCUED", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A", "k2, k3 intact"]], note: "Rolling back the entire Chunk 2 transaction restores k2 and k3 without ever observing them again." }
+          { badge: ["RESCUED", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["vA","ok"]], stack: [["[1] S_A", "k2, k3 intact"]], note: "Undoing the whole Chunk 2 checkpoint fixes k2 and k3 even though Chunk 3 never mentioned them." }
         ]
       }
     },
@@ -683,9 +939,9 @@ body.quarto-dark .rfw-stream-widget {
       rules: {
         surprise: [
           { badge: ["WRITE", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["No stack", "err = high"]], note: "Initial facts write cleanly into the bounded per-head matrix." },
-          { badge: ["MAX WRITE", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vRnd","bad"]], stack: [["No stack", "err = MAX"]], note: "Random static maximizes prediction error, opening the surprise gate wide and erasing shared subspace directions." },
-          { badge: ["WRITE", "rfw-b-commit"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["No stack", "plasticity hurt"]], note: "Consistent new rule B writes into k3, while earlier Context A slots remain degraded by Chunk 2's noise." },
-          { badge: ["56.8% ACC", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["Subspace", "crowded"]], note: "Under 8x subspace overload, writing every noisy token forces a trade-off between retention and new learning." }
+          { badge: ["MAX WRITE", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vRnd","bad"]], stack: [["No stack", "err = MAX"]], note: "Random static creates huge prediction error, opening the surprise gate wide and overwriting stored facts." },
+          { badge: ["WRITE", "rfw-b-commit"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["No stack", "memory hurt"]], note: "New rule B writes into k3, while earlier facts stay damaged from Chunk 2's static." },
+          { badge: ["56.8% ACC", "rfw-b-poison"], slots: [["vRnd","bad"],["blur","bad"],["vA","ok"],["vB","ok"]], stack: [["Memory", "crowded"]], note: "When 64 keys share an 8-number head, writing every noisy token forces a trade-off between keeping old facts and learning new ones." }
         ],
         cp: [
           { badge: ["COMMIT", "rfw-b-commit"], slots: [["vA","ok"],["vA","ok"],["vA","ok"],["--","ok"]], stack: [["1-chunk gate", "Δc = +0.42"]], note: "Consistent seed facts compress the second half of the chunk and commit cleanly." },
@@ -772,48 +1028,44 @@ body.quarto-dark .rfw-stream-widget {
 })();
 </script>
 
-<section id="two-stage-causal-commit-and-rollback" class="level3">
-<h3 class="anchored" data-anchor-id="two-stage-causal-commit-and-rollback">Two-Stage Causal Commit and Rollback</h3>
-<p>We turn a standard DeltaNet head into a reversible transaction at chunk boundaries (<code>C</code> tokens per chunk) without looking ahead at future tokens during readout:</p>
+<section id="adding-curiosity-and-a-checkpoint-stack" class="level3">
+<h3 class="anchored" data-anchor-id="adding-curiosity-and-a-checkpoint-stack">Adding Curiosity and a Checkpoint Stack</h3>
+<p>We process tokens in short chunks while keeping every token prediction strictly causal:</p>
 <ol type="1">
-<li><strong>Split-chunk compression progress (<code>CP-DeltaNet</code>).</strong> Inside chunk <code>c</code>, tokens read and update a tentative matrix <code>S_tent</code> starting from the previous chunk’s committed state <code>S_prev</code>. Across the second half of the chunk, we compare <code>S_tent @ k</code> against the frozen pre-chunk prediction <code>S_prev @ k</code> using their dot-product alignment with <code>v</code>. On zero-mean random noise, both dot products average to zero regardless of the norm of <code>S_prev</code> (<a href="#appendix-noise-bias">Appendix A</a>); on a consistent rule introduced in the first half, <code>S_tent</code> aligns with <code>v</code> and opens commit gate <code>g_c</code>.</li>
-<li><strong>Success-Story checkpoint stack (<code>SSA-DeltaNet</code>).</strong> Whenever a chunk passes the compression-progress gate, we push the resulting <code>S</code> onto a small ring stack. On subsequent chunks, we audit the active top checkpoint <code>S_prev</code> against its parent checkpoint <code>S_under</code> across incoming pairs. If <code>S_prev</code> aligns worse than <code>S_under</code> past a small margin, <code>SSA</code> pops <code>S_prev</code> off the stack and reverts to <code>S_under</code> before applying any valid new writes.</li>
+<li><strong>Compression progress (<code>CP-DeltaNet</code>, from <code>1991</code> <span class="citation" data-cites="schmidhuber1991curiosity schmidhuber2010fun"><a href="#ref-schmidhuber1991curiosity" role="doc-biblioref">[10]</a>, <a href="#ref-schmidhuber2010fun" role="doc-biblioref">[11]</a></span>).</strong> Let <code>S_tent</code> update across the chunk starting from <code>S_prev</code>. On the second half of the chunk, check whether <code>S_tent @ k</code> lines up better with <code>v</code> than <code>S_prev @ k</code> did. If first-half writes did not help predict the second half, throw <code>S_tent</code> away at the chunk boundary.</li>
+<li><strong>Success-Story stack (<code>SSA-DeltaNet</code>, from <code>1997</code> <span class="citation" data-cites="schmidhuber1997ssa"><a href="#ref-schmidhuber1997ssa" role="doc-biblioref">[12]</a></span>).</strong> Whenever a chunk passes that check, push the new <code>S</code> onto a small stack of saved checkpoints. On later chunks, compare the active checkpoint <code>S_prev</code> against the older checkpoint <code>S_under</code> right below it. If <code>S_prev</code> predicts incoming tokens <em>worse</em> than <code>S_under</code>, pop <code>S_prev</code> off the stack to undo the whole bad chunk at once.</li>
 </ol>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> reversible_chunk_step(q, k, v, beta, S_prev, stack_S, ptr, survival, cell):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># q, k, v: [B, H, Lc, E] unit-normalized chunk projections; beta: [B, H, Lc]</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="co"># S_prev:  [B, H, E, E] committed state; stack_S: [B, H, M, E, E] checkpoint ring</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    S_tent <span class="op">=</span> S_prev</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    ys, gains <span class="op">=</span> [], []</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> j <span class="kw">in</span> <span class="bu">range</span>(Lc):</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        kt, vt, qt, bt <span class="op">=</span> k[:, :, j], v[:, :, j], q[:, :, j], beta[:, :, j]</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        pred_tent <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, kt)             <span class="co"># [B, H, E]</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> j <span class="op">&gt;=</span> Lc <span class="op">//</span> <span class="dv">2</span>:</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            pred_froz <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_prev, kt)         <span class="co"># [B, H, E]</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>            gains.append(((pred_tent <span class="op">-</span> pred_froz) <span class="op">*</span> vt).<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">1</span>))      <span class="co"># [B, H] zero bias on noise</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        err    <span class="op">=</span> vt <span class="op">-</span> pred_tent</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>        S_tent <span class="op">=</span> S_tent <span class="op">+</span> bt[:, :, <span class="va">None</span>, <span class="va">None</span>] <span class="op">*</span> err.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> kt.unsqueeze(<span class="op">-</span><span class="dv">2</span>)</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        ys.append(torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, qt))              <span class="co"># strictly causal readout</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Stage 1: 1991 Compression-Progress commit gate (applied after chunk readout)</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    delta_c <span class="op">=</span> torch.stack(gains, dim<span class="op">=-</span><span class="dv">1</span>).mean(dim<span class="op">=-</span><span class="dv">1</span>)                     <span class="co"># [B, H]</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    g_c     <span class="op">=</span> torch.sigmoid(cell.gamma <span class="op">*</span> (delta_c <span class="op">-</span> cell.tau))            <span class="co"># [B, H]</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Stage 2: 1997 Success-Story audit of S_prev against parent checkpoint S_under</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    S_under  <span class="op">=</span> gather_ckpt(stack_S, (ptr <span class="op">-</span> <span class="dv">1</span>).clamp_min(<span class="dv">0</span>))               <span class="co"># [B, H, E, E]</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    audit_c  <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhje,bhjv-&gt;bh'</span>, S_prev <span class="op">-</span> S_under, k, v) <span class="op">/</span> Lc</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    survival <span class="op">=</span> survival <span class="op">+</span> audit_c                                         <span class="co"># [B, H]</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    do_pop <span class="op">=</span> (ptr <span class="op">&gt;</span> <span class="dv">0</span>) <span class="op">&amp;</span> (survival <span class="op">&lt;</span> <span class="op">-</span>cell.margin)</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    S_base <span class="op">=</span> torch.where(do_pop[:, :, <span class="va">None</span>, <span class="va">None</span>], S_under, S_prev)       <span class="co"># atomic rollback</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    S_next <span class="op">=</span> replay_if_popped(S_base, S_tent, S_prev, g_c, k, v, beta, do_pop)</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(ys, dim<span class="op">=</span><span class="dv">2</span>), S_next, update_stack(stack_S, ptr, survival, S_next, g_c, do_pop)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Because token <code>j</code> inside chunk <code>c</code> reads <code>S_tent</code> causally and <code>g_c</code> plus <code>do_pop</code> only update the starting state of chunk <code>c + 1</code>, exact autograd check confirms zero gradient flow from future tokens to past logits across every layer.</p>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># q, k, v: [B, H, Lc, E] unit-norm vectors; S_prev: [B, H, E, E] saved memory</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    S_tent <span class="op">=</span> S_prev</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    ys, gains <span class="op">=</span> [], []</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> j <span class="kw">in</span> <span class="bu">range</span>(Lc):</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        kt, vt, qt, bt <span class="op">=</span> k[:, :, j], v[:, :, j], q[:, :, j], beta[:, :, j]</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        pred_tent <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, kt)             <span class="co"># [B, H, E]</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> j <span class="op">&gt;=</span> Lc <span class="op">//</span> <span class="dv">2</span>:</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>            pred_froz <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_prev, kt)         <span class="co"># [B, H, E]</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            gains.append(((pred_tent <span class="op">-</span> pred_froz) <span class="op">*</span> vt).<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">1</span>))      <span class="co"># [B, H] progress on half 2</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>        S_tent <span class="op">=</span> S_tent <span class="op">+</span> bt[:, :, <span class="va">None</span>, <span class="va">None</span>] <span class="op">*</span> (vt <span class="op">-</span> pred_tent).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> kt.unsqueeze(<span class="op">-</span><span class="dv">2</span>)</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        ys.append(torch.einsum(<span class="st">'bhve,bhe-&gt;bhv'</span>, S_tent, qt))              <span class="co"># causal token output</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 1. Keep chunk update only if half 1 helped predict half 2</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    delta_c <span class="op">=</span> torch.stack(gains, dim<span class="op">=-</span><span class="dv">1</span>).mean(dim<span class="op">=-</span><span class="dv">1</span>)                     <span class="co"># [B, H]</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    g_c     <span class="op">=</span> torch.sigmoid(cell.gamma <span class="op">*</span> (delta_c <span class="op">-</span> cell.tau))            <span class="co"># [B, H]</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 2. Pop S_prev back to S_under if incoming tokens contradict S_prev</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    S_under  <span class="op">=</span> gather_ckpt(stack_S, (ptr <span class="op">-</span> <span class="dv">1</span>).clamp_min(<span class="dv">0</span>))               <span class="co"># [B, H, E, E]</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    audit_c  <span class="op">=</span> torch.einsum(<span class="st">'bhve,bhje,bhjv-&gt;bh'</span>, S_prev <span class="op">-</span> S_under, k, v) <span class="op">/</span> Lc</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    survival <span class="op">=</span> survival <span class="op">+</span> audit_c                                         <span class="co"># [B, H]</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    do_pop <span class="op">=</span> (ptr <span class="op">&gt;</span> <span class="dv">0</span>) <span class="op">&amp;</span> (survival <span class="op">&lt;</span> <span class="op">-</span>cell.margin)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    S_base <span class="op">=</span> torch.where(do_pop[:, :, <span class="va">None</span>, <span class="va">None</span>], S_under, S_prev)       <span class="co"># undo bad checkpoint</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    S_next <span class="op">=</span> replay_if_popped(S_base, S_tent, S_prev, g_c, k, v, beta, do_pop)</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(ys, dim<span class="op">=</span><span class="dv">2</span>), S_next, update_stack(stack_S, ptr, survival, S_next, g_c, do_pop)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-</section>
-<section id="fast-weight-results" class="level2">
-<h2 class="anchored" data-anchor-id="fast-weight-results">Fast-Weight Results</h2>
-<p>Switch between <strong>8× Overloaded Noise</strong>, <strong>8× Overloaded Trojan</strong>, and <strong>HalfCheetah 72K Grad</strong> below for a quick overview of the main empirical separations (<code>★</code> marks our reversible and spectral variants):</p>
+<section id="results-across-wide-crowded-and-pretrained-models" class="level3">
+<h3 class="anchored" data-anchor-id="results-across-wide-crowded-and-pretrained-models">Results Across Wide, Crowded, and Pretrained Models</h3>
+<p>Switch between the three main tests below to see the gaps at a glance:</p>
 <style>
 .rfw-res-widget {
   --d-bg: #fcfcfb;
@@ -935,9 +1187,9 @@ body.quarto-dark .rfw-res-widget {
 (function () {
   const VIEWS = {
     overload: {
-      sub: "Recall accuracy (64 keys in d_head = 8)",
+      sub: "Recall accuracy (64 keys in 8D heads)",
       min: 0, max: 100, unit: "%",
-      foot: "Non-orthogonal keys share an 8D per-head matrix; skipping noisy chunks preserves both old and new bindings.",
+      foot: "When 64 keys share an 8-number head, skipping static chunks saves room for real facts.",
       rows: [
         { name: "Kalman Delta", val: 35.1, kind: "base" },
         { name: "DeltaNet", val: 38.2, kind: "base" },
@@ -949,9 +1201,9 @@ body.quarto-dark .rfw-res-widget {
       ]
     },
     trojan_over: {
-      sub: "Unseen collateral key recall (zero-shot)",
+      sub: "Unseen poisoned key recall (zero-shot)",
       min: 0, max: 100, unit: "%",
-      foot: "Pooling the SSA falsification check across all 8 superposed heads rolls back poisoned collateral keys together.",
+      foot: "Averaging the contradiction check across all 8 crowded heads rolls back the whole layer together.",
       rows: [
         { name: "CP-DeltaNet", val: 19.7, kind: "base" },
         { name: "DeltaNet", val: 27.2, kind: "base" },
@@ -1035,11 +1287,9 @@ body.quarto-dark .rfw-res-widget {
 })();
 </script>
 
-<section id="orthogonal-vs.-crowded-key-subspaces" class="level3">
-<h3 class="anchored" data-anchor-id="orthogonal-vs.-crowded-key-subspaces">1. Orthogonal vs.&nbsp;Crowded Key Subspaces</h3>
-<p>We train seven causal models solely on streams that mix clean seed associations with random coin flips between consistent new rules and high-entropy noise bursts. At test time, we evaluate both noisy streams and a <strong>zero-shot Trojan stream</strong> (never seen during training) where one locally consistent burst overwrites four seed keys with fake values and the next chunk re-exposes only two of those keys with their true values—leaving the other two as unseen collateral keys (<code>Trojan Unseen</code>).</p>
+<p>All models below train only on streams mixing real rules and random static; none of them ever see a Trojan burst during training.</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Associative recall with orthogonal head capacity (<code>32</code> keys in <code>d_head = 32</code>).</caption>
+<caption><strong>Table 2.</strong> Round 1 recall when head size matches key count (<code>32</code> keys in <code>32D</code> heads).</caption>
 <thead>
 <tr class="header">
 <th>Architecture</th>
@@ -1051,28 +1301,28 @@ body.quarto-dark .rfw-res-widget {
 </thead>
 <tbody>
 <tr class="odd">
-<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[7]</a></span></td>
 <td style="text-align: right;"><code>99.7%</code></td>
 <td style="text-align: right;"><code>97.5%</code></td>
 <td style="text-align: right;"><code>99.8%</code></td>
 <td style="text-align: right;"><code>2.0%</code></td>
 </tr>
 <tr class="even">
-<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[8]</a></span></td>
 <td style="text-align: right;"><code>99.7%</code></td>
 <td style="text-align: right;"><code>97.4%</code></td>
 <td style="text-align: right;"><code>99.8%</code></td>
 <td style="text-align: right;"><code>2.5%</code></td>
 </tr>
 <tr class="odd">
-<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span></td>
+<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[9]</a></span></td>
 <td style="text-align: right;"><code>99.8%</code></td>
 <td style="text-align: right;"><code>97.6%</code></td>
 <td style="text-align: right;"><code>99.8%</code></td>
 <td style="text-align: right;"><code>2.1%</code></td>
 </tr>
 <tr class="even">
-<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span></td>
+<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[3]</a></span></td>
 <td style="text-align: right;"><code>99.7%</code></td>
 <td style="text-align: right;"><code>97.6%</code></td>
 <td style="text-align: right;"><code>99.8%</code></td>
@@ -1101,10 +1351,9 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>When per-head dimension matches vocabulary size, keys sit in orthogonal slots so forward-only models survive isolated random writes with a small step size, yet every forward-only baseline stays stuck at random chance on unseen Trojan collateral keys while per-head <code>SSA-DeltaNet</code> recovers half of them zero-shot.</p>
-<p>Real sequence models pack far more concepts than head dimensions. Repeating the exact same protocol with eight times more keys than per-head dimensions forces keys into non-orthogonal superposition:</p>
+<p>When every key fits in its own slot, forward-only models shrug off isolated random writes, yet all of them fail on unseen Trojan keys while per-head <code>SSA-DeltaNet</code> recovers half of those unseen keys zero-shot.</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Associative recall under eightfold subspace overload (<code>64</code> keys in <code>d_head = 8</code>).</caption>
+<caption><strong>Table 3.</strong> Round 2 recall when heads are eight times smaller than key count (<code>64</code> keys in <code>8D</code> heads).</caption>
 <thead>
 <tr class="header">
 <th>Architecture</th>
@@ -1117,7 +1366,7 @@ body.quarto-dark .rfw-res-widget {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[5]</a></span></td>
+<td>Kalman Delta <span class="citation" data-cites="kalmandelta2026"><a href="#ref-kalmandelta2026" role="doc-biblioref">[3]</a></span></td>
 <td style="text-align: right;"><code>35.1%</code></td>
 <td style="text-align: right;"><code>36.7%</code></td>
 <td style="text-align: right;"><code>33.3%</code></td>
@@ -1125,7 +1374,7 @@ body.quarto-dark .rfw-res-widget {
 <td style="text-align: right;"><code>28.7%</code></td>
 </tr>
 <tr class="even">
-<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[7]</a></span></td>
 <td style="text-align: right;"><code>38.2%</code></td>
 <td style="text-align: right;"><code>39.0%</code></td>
 <td style="text-align: right;"><code>37.2%</code></td>
@@ -1133,7 +1382,7 @@ body.quarto-dark .rfw-res-widget {
 <td style="text-align: right;"><code>27.2%</code></td>
 </tr>
 <tr class="odd">
-<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[8]</a></span></td>
 <td style="text-align: right;"><code>51.5%</code></td>
 <td style="text-align: right;"><code>56.2%</code></td>
 <td style="text-align: right;"><code>46.1%</code></td>
@@ -1141,7 +1390,7 @@ body.quarto-dark .rfw-res-widget {
 <td style="text-align: right;"><code>48.0%</code></td>
 </tr>
 <tr class="even">
-<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[4]</a></span></td>
+<td>Titans Surprise <span class="citation" data-cites="behrouz2025titans"><a href="#ref-behrouz2025titans" role="doc-biblioref">[9]</a></span></td>
 <td style="text-align: right;"><code>56.8%</code></td>
 <td style="text-align: right;"><code>65.6%</code></td>
 <td style="text-align: right;"><code>46.7%</code></td>
@@ -1174,28 +1423,28 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>Under crowded superposition, forward-only gates face an unavoidable retention-plasticity trade-off because every noisy write erases shared directions, whereas skipping non-compressing chunks keeps both old and new bindings intact. Notice how <code>SSA-DeltaNet</code> and <code>SSA-Sync-DeltaNet</code> trade places between Table 1 and Table 2: orthogonal heads specialize in disjoint keys so per-head rollback wins, while superposed heads spread each key across all heads so pooling <code>audit_c</code> across the layer (<code>SSA-Sync-DeltaNet</code>) wins (<a href="#appendix-head-sync">Appendix B</a>).</p>
+<p>Crowding keys into tiny heads forces keys to overlap, so forward-only models lose old facts whenever they try to stay open to new ones. Skipping static chunks fixes noisy streams, and syncing the contradiction check across all eight crowded heads (<code>SSA-Sync-DeltaNet</code>) wins on unseen Trojan keys too (<a href="#appendix-head-sync">Appendix B</a>).</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Clean-span <code>enwik8</code> bits-per-byte under interleaved random byte bursts.</caption>
+<caption><strong>Table 4.</strong> Clean-span Wikipedia byte loss (<code>enwik8</code>) under random byte bursts.</caption>
 <thead>
 <tr class="header">
 <th>Architecture</th>
 <th style="text-align: right;">Clean BPB</th>
 <th style="text-align: right;">Mild Noise</th>
 <th style="text-align: right;">Heavy Noise</th>
-<th style="text-align: right;">Noise Penalty</th>
+<th style="text-align: right;">Noise Hit</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[2]</a></span></td>
+<td>DeltaNet <span class="citation" data-cites="schlag2021fwp"><a href="#ref-schlag2021fwp" role="doc-biblioref">[7]</a></span></td>
 <td style="text-align: right;"><code>2.247</code></td>
 <td style="text-align: right;"><code>2.324</code></td>
 <td style="text-align: right;"><code>2.417</code></td>
 <td style="text-align: right;"><code>+0.169</code></td>
 </tr>
 <tr class="even">
-<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[3]</a></span></td>
+<td>Gated DeltaNet <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[8]</a></span></td>
 <td style="text-align: right;"><code>2.186</code></td>
 <td style="text-align: right;"><code>2.268</code></td>
 <td style="text-align: right;"><code>2.360</code></td>
@@ -1210,13 +1459,10 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>On byte-level Wikipedia text, <code>CP-DeltaNet</code> suffers the smallest jump in bits-per-byte as noise increases, while <code>Gated DeltaNet</code>’s token-level forget gate gives a lower clean baseline.</p>
-</section>
-<section id="boundary-check-frozen-pretrained-llms-without-meta-training" class="level3">
-<h3 class="anchored" data-anchor-id="boundary-check-frozen-pretrained-llms-without-meta-training">2. Boundary Check: Frozen Pretrained LLMs Without Meta-Training</h3>
-<p>What happens if we drop <code>CP</code> and <code>SSA</code> straight onto a frozen pretrained Transformer (<code>Qwen2.5-0.5B</code> and <code>Qwen2.5-1.5B</code>) using zero-initialized top-quarter LoRA fast weights, resetting the KV cache every chunk so cross-chunk memory has to travel through weights?</p>
+<p>On real Wikipedia bytes, <code>CP-DeltaNet</code> takes the smallest loss hit as noise rises, while <code>Gated DeltaNet</code>’s per-token forget gate starts from a lower clean baseline.</p>
+<p>Finally, we tested whether the same rules work <em>without</em> training by bolting zero-initialized LoRA adapters onto frozen <code>Qwen2.5-0.5B</code> and <code>Qwen2.5-1.5B</code> and resetting the KV cache every chunk:</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Training-free LoRA test-time updates on chunked <code>Qwen2.5</code> code and fact streams.</caption>
+<caption><strong>Table 5.</strong> Training-free LoRA updates on frozen <code>Qwen2.5</code> across chunked Python code and QA streams.</caption>
 <thead>
 <tr class="header">
 <th>Model &amp; Rule</th>
@@ -1310,30 +1556,24 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>Two things stand out. First, <code>Surprise TTT</code> hurts clean perplexity worst on noisy streams for both model sizes because random token bursts maximize loss and trigger the largest destructive steps, while <code>SSA-TTT</code> rolls back poisoned adapters and protects the base model. Second, without meta-training the write projections, a couple of gradient steps on half a chunk of code almost never lower second-half loss enough to clear the gate, leaving empty-context <code>Fact QA</code> near random chance across all six rules. Reversible gating needs a meta-learned write operator—not raw gradient steps on frozen weights—to get both safety and plasticity.</p>
+<p>On frozen <code>Qwen2.5</code>, <code>Surprise TTT</code> wrecks perplexity on noisy streams because random tokens maximize loss and trigger the biggest bad updates, while <code>SSA-TTT</code> rolls bad adapters back. At the same time, raw gradient steps on half a chunk of code almost never lower loss on the next half, so <code>CP-TTT</code> and <code>SSA-TTT</code> reject nearly every update and leave <code>Fact QA</code> at random chance—showing that reversible gates need meta-trained write layers (<code>Table 3</code>) to actually store new facts.</p>
+<hr>
 </section>
 </section>
-<section id="spectral-parameter-based-value-functions" class="level2">
-<h2 class="anchored" data-anchor-id="spectral-parameter-based-value-functions">Spectral Parameter-Based Value Functions</h2>
-<p><strong>Parameter-Based Value Functions (<code>PBVF</code>)</strong> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[9]</a></span> turn policy search into supervised regression: store <code>(s0, theta, return)</code> rollouts in a replay buffer, fit twin critics <code>V(s0, theta)</code>, and step <code>theta</code> uphill along <code>grad_theta V(s0, theta)</code>. That loop works on tiny controllers and breaks down as soon as policy width <code>H</code> grows:</p>
-<ul>
-<li><strong>Curse of dimension in critic gradients.</strong> Fitting a smooth gradient field across tens of thousands of weights from a small rollout buffer leaves <code>grad_theta V</code> unconstrained off the data manifold, so gradient ascent walks straight into delusional weight spikes.</li>
-<li><strong>Hidden-neuron and gauge symmetries.</strong> Permuting hidden units in a raw MLP <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[10]</a></span>—or multiplying low-rank factors <code>(A @ Q, Q^-1 @ B)</code> by any invertible matrix—leaves the policy unchanged while moving its coordinates in weight space, scrambling the critic’s training targets.</li>
-</ul>
-<p>We replace raw weights with <strong>Compressed Network Search</strong> <span class="citation" data-cites="koutnik2013cns"><a href="#ref-koutnik2013cns" role="doc-biblioref">[11]</a></span>, mapping a compact <code>K</code>-dimensional vector of low-frequency <code>2D</code> cosine coefficients <code>c</code> into every layer of a width-<code>H</code> MLP using neural-field scaling:</p>
+<section id="probe-2-cosine-compressed-policy-critics" class="level2">
+<h2 class="anchored" data-anchor-id="probe-2-cosine-compressed-policy-critics">Probe 2: Cosine-Compressed Policy Critics</h2>
+<p><strong>Parameter-Based Value Functions (<code>PBVF</code>)</strong> <span class="citation" data-cites="faccio2021pbvf"><a href="#ref-faccio2021pbvf" role="doc-biblioref">[4]</a></span> train a critic <code>V(s0, theta)</code> to predict an episode’s total score straight from starting state <code>s0</code> and policy weights <code>theta</code>, then nudge <code>theta</code> uphill along the critic’s gradient. On wide MLPs, <code>theta</code> has tens of thousands of numbers and hidden neurons can swap places without changing what the network does <span class="citation" data-cites="herrmann2024rnnweights"><a href="#ref-herrmann2024rnnweights" role="doc-biblioref">[5]</a></span>, so the critic gets lost and pushes <code>theta</code> into junk weights.</p>
+<p>To fix that with zero extra encoder training, we borrow Schmidhuber’s <code>2010</code> <strong>Compressed Network Search</strong> <span class="citation" data-cites="koutnik2013cns"><a href="#ref-koutnik2013cns" role="doc-biblioref">[13]</a></span>: instead of learning <code>70,000</code> raw weights, we keep a short list of low-frequency <code>2D</code> cosine (<code>DCT</code>) numbers <code>c</code> and unpack them into each weight matrix:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> dct_decode_mlp(c, U1, V1, U2, V2, U3, V3, H):</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># U_l, V_l: fixed orthonormal 1D DCT-II bases; c: [K] spectral policy vector</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    C1, C2, C3, b1, b2, b3 <span class="op">=</span> split_spectral_coeffs(c)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># U_l, V_l: fixed cosine wave tables; c: [K] short list of frequency weights</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    C1, C2, C3, b1, b2, b3 <span class="op">=</span> split_coeffs(c)</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    W1 <span class="op">=</span> <span class="fl">2.0</span> <span class="op">*</span> math.sqrt(H <span class="op">/</span> C1.numel())      <span class="op">*</span> (U1 <span class="op">@</span> C1 <span class="op">@</span> V1.T)    <span class="co"># [H, d_obs]</span></span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    W2 <span class="op">=</span> (<span class="fl">2.2</span> <span class="op">/</span> math.sqrt(C2.shape[<span class="dv">1</span>]))       <span class="op">*</span> (U2 <span class="op">@</span> C2 <span class="op">@</span> V2.T)    <span class="co"># [H, H]</span></span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    W3 <span class="op">=</span> (<span class="fl">3.8</span> <span class="op">/</span> math.sqrt(H <span class="op">*</span> C3.shape[<span class="dv">1</span>]))   <span class="op">*</span> (U3 <span class="op">@</span> C3 <span class="op">@</span> V3.T)    <span class="co"># [d_act, H]</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> W1, b1, W2, b2, W3, b3                                   <span class="co"># act std stays O(1) for any H</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Because low-frequency cosine waves vary smoothly with neuron index <code>i / H</code>, incoming rows of <code>W1</code>, recurrent rows and columns of <code>W2</code>, and readout columns of <code>W3</code> stay automatically aligned along <code>[0, 1]</code> as <code>H</code> scales up, and arbitrary neuron permutations are ruled out by construction.</p>
-<section id="scaling-policy-width-on-continuous-control" class="level3">
-<h3 class="anchored" data-anchor-id="scaling-policy-width-on-continuous-control">Scaling Policy Width on Continuous Control</h3>
-<p>We compare five parameter-space methods under a matched rollout budget across four MLP widths, reporting both the best policy discovered (<code>Best</code>) and the pure zero-shot policy produced by gradient ascent on <code>V(s0, z)</code> (<code>Grad</code>):</p>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> W1, b1, W2, b2, W3, b3                                   <span class="co"># output scale stays steady for any H</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Because smooth cosine waves change gradually from neuron <code>0</code> to neuron <code>H</code>, adjacent neurons do similar work, neuron-swapping symmetry disappears, and the critic only ever sees a compact vector <code>c</code> regardless of how wide the MLP gets.</p>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> <code>HalfCheetah-v5</code> discovered return and zero-shot critic-gradient return across policy widths.</caption>
+<caption><strong>Table 6.</strong> <code>HalfCheetah-v5</code> best discovered score (<code>Best</code>) and pure critic-gradient score (<code>Grad</code>) across MLP widths.</caption>
 <thead>
 <tr class="header">
 <th>Width</th>
@@ -1389,9 +1629,9 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>At the widest policy scale, <code>DCT-PBVF</code> is the only parameterization where stepping along the critic’s gradient produces strong forward running; matched-dimension <code>RandSubspace PBVF</code> <span class="citation" data-cites="li2018intrinsic"><a href="#ref-li2018intrinsic" role="doc-biblioref">[12]</a></span> rules out mere parameter count as the cause, and <code>DCT-NES</code> <span class="citation" data-cites="wierstra2014nes"><a href="#ref-wierstra2014nes" role="doc-biblioref">[13]</a></span> confirms that off-policy critic reuse beats black-box evolution in the exact same cosine basis.</p>
+<p>At the widest MLP size, <code>DCT-PBVF</code> is the only method where walking uphill on the critic (<code>Grad</code>) produces a policy that runs forward instead of falling backward—beating raw weights, random subspaces of the exact same dimension <span class="citation" data-cites="li2018intrinsic"><a href="#ref-li2018intrinsic" role="doc-biblioref">[14]</a></span>, low-rank matrices, and black-box evolution (<code>DCT-NES</code> <span class="citation" data-cites="wierstra2014nes"><a href="#ref-wierstra2014nes" role="doc-biblioref">[15]</a></span>).</p>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Cross-environment best policy return at maximum width (<code>H = 256</code>).</caption>
+<caption><strong>Table 7.</strong> Best policy score across three control tasks at <code>H = 256</code>.</caption>
 <thead>
 <tr class="header">
 <th>Environment</th>
@@ -1429,58 +1669,100 @@ body.quarto-dark .rfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>Checking two other control tasks shows the exact inductive-bias boundary of cosine compression: low-frequency <code>DCT</code> helps coordinate six smooth joints on <code>HalfCheetah-v5</code>, slightly over-smooths the sharp anti-phase sign flip needed between <code>Swimmer-v5</code>’s two joints, and leaves under-actuated swing-up on <code>Pendulum-v1</code> unsolved within a small global rollout budget for all five methods.</p>
+<p>Testing two smaller tasks shows where smooth cosine waves hurt instead of help: six-joint <code>HalfCheetah-v5</code> benefits from smooth weight sharing across joints, two-joint <code>Swimmer-v5</code> needs a sharp opposite-sign flip between its two joints that low frequencies smooth out, and <code>Pendulum-v1</code> swing-up needs more than a hundred global policy tries for all five methods.</p>
+<hr>
 </section>
-</section>
-<section id="next-directions" class="level2">
-<h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
-<ol type="1">
-<li><strong>Fused Triton chunk scan for <code>SSA-Sync-DeltaNet</code>.</strong> Compile the tentative intra-chunk scan, bilinear progress check, and ring-stack rollback into a single Triton kernel so reversible fast weights train at standard Gated DeltaNet throughput on <code>1B+</code> language models.</li>
-<li><strong>Meta-learned write projections on pretrained LLMs.</strong> Freeze a pretrained Transformer backbone and meta-train only the low-rank <code>(Q, K, V, beta, tau)</code> fast-weight projections on corrupted long-context QA so split-chunk compression progress unlocks active in-weights recall instead of acting purely as a safety fuse.</li>
-<li><strong>Adaptive-band <code>DCT</code> for sharp control switches.</strong> Add a small sparse set of high-frequency cosine modes alongside the low-frequency core so <code>DCT-PBVF</code> can express sharp bang-bang and anti-phase switches on <code>Swimmer</code> and <code>Pendulum</code> without re-introducing permutation symmetry.</li>
-</ol>
+<section id="stage-5-spend-post-mortem" class="level2">
+<h2 class="anchored" data-anchor-id="stage-5-spend-post-mortem">Stage 5: Spend Post-Mortem</h2>
+<p>Checking <code>modal billing report</code> after every container stopped showed the run came in slightly over the cap:</p>
+<table class="caption-top table">
+<caption><strong>Table 8.</strong> Measured GPU spend across the full exploration.</caption>
+<thead>
+<tr class="header">
+<th>Modal Job</th>
+<th>Hardware</th>
+<th style="text-align: right;">Completed Runs</th>
+<th style="text-align: right;">Measured Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Round 1 standard <code>MQAR</code></td>
+<td><code>L4</code></td>
+<td style="text-align: right;"><code>18</code></td>
+<td style="text-align: right;"><code>$5.69</code></td>
+</tr>
+<tr class="even">
+<td>MuJoCo <code>PBVF</code> &amp; <code>NES</code></td>
+<td><code>L4</code></td>
+<td style="text-align: right;"><code>240</code></td>
+<td style="text-align: right;"><code>$2.17</code></td>
+</tr>
+<tr class="odd">
+<td><code>Qwen2.5</code> TTT + <code>SSA-Sync</code></td>
+<td><code>H100</code> + <code>L4</code></td>
+<td style="text-align: right;"><code>8</code></td>
+<td style="text-align: right;"><code>$10.94</code></td>
+</tr>
+<tr class="even">
+<td>Round 2 crowded <code>MQAR</code> + <code>enwik8</code></td>
+<td><code>H100</code></td>
+<td style="text-align: right;"><code>24</code></td>
+<td style="text-align: right;"><code>$40.59</code></td>
+</tr>
+<tr class="odd">
+<td>Aborted / timed-out early runs</td>
+<td><code>H100</code> / <code>A10G</code></td>
+<td style="text-align: right;"><code>0</code></td>
+<td style="text-align: right;"><code>$12.05</code></td>
+</tr>
+<tr class="even">
+<td><strong>Total</strong></td>
+<td><strong>All GPUs</strong></td>
+<td style="text-align: right;"><strong><code>290</code></strong></td>
+<td style="text-align: right;"><strong><code>$71.44</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Two outer-loop cost lessons stand out from that ledger. Cheap <code>L4</code> GPUs handled nearly ninety percent of the completed runs for a small fraction of the budget, whereas wrapping an unrolled Python token loop in <code>torch.compile</code> on <code>H100</code> spent roughly ten minutes per seed compiling graphs—burning more than half the entire bill on compiler tracing instead of training. Writing a short chunkwise matrix scan in plain PyTorch would have finished the same jobs in a couple of minutes.</p>
+<hr>
 </section>
 <section id="appendix-noise-bias" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-noise-bias">Appendix A: Why Bilinear Alignment Gain Has Zero Noise Bias</h2>
-<p>Measuring compression progress with squared Euclidean error <code>||v - S_prev @ k||^2 - ||v - S_tent @ k||^2</code> looks natural at first, yet hides a subtle norm-shrinkage trap whenever noise overwrites a stored unit vector <code>vA</code>. Because blending <code>vA</code> with orthogonal unit noise <code>v1</code> shrinks the prediction norm below <code>1</code>, squared distance to a <em>second</em> random unit vector <code>v2</code> drops even on pure static—tricking an Euclidean gate into thinking the noise helped:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Unit vectors: stored fact vA, and two independent orthogonal noise vectors v1, v2</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>vA <span class="op">=</span> [<span class="fl">1.0</span>, <span class="fl">0.0</span>, <span class="fl">0.0</span>]</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>v1 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">1.0</span>, <span class="fl">0.0</span>]   <span class="co"># half-1 noise write (beta = 0.5)</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>v2 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">0.0</span>, <span class="fl">1.0</span>]   <span class="co"># half-2 noise probe</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>pred_froz <span class="op">=</span> vA                        <span class="co"># S_prev @ k = [1.0, 0.0, 0.0], ||pred_froz||^2 = 1.00</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>pred_tent <span class="op">=</span> [<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="fl">0.0</span>]           <span class="co"># S_tent @ k = 0.5*vA + 0.5*v1, ||pred_tent||^2 = 0.50</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Squared L2 error drop: FOOLED by norm shrinkage (1.00 -&gt; 0.50)!</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>l2_froz <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_froz))   <span class="co"># = 2.00</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>l2_tent <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_tent))   <span class="co"># = 1.50</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>l2_gain <span class="op">=</span> l2_froz <span class="op">-</span> l2_tent                                  <span class="co"># = +0.50 (fake positive progress!)</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Bilinear alignment gain: EXACT ZERO on any independent zero-mean noise!</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>dot_gain <span class="op">=</span> <span class="bu">sum</span>((pt <span class="op">-</span> pf) <span class="op">*</span> b <span class="cf">for</span> pt, pf, b <span class="kw">in</span> <span class="bu">zip</span>(pred_tent, pred_froz, v2))  <span class="co"># = 0.00</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Using <code>((pred_tent - pred_froz) * v).sum()</code> drops the quadratic <code>||pred||^2</code> self-penalty, so any zero-mean independent vector <code>v2</code> has exact expectation <code>0.0</code> regardless of <code>S_prev</code>, while a repeated true vector <code>vB</code> scores <code>+beta &gt; 0</code>.</p>
+<h2 class="anchored" data-anchor-id="appendix-noise-bias">Appendix A: Why <code>L2</code> Error Gives a Fake Win on Noise</h2>
+<p>Suppose <code>S</code> holds a unit vector <code>vA</code>, and a noise chunk blends <code>vA</code> half-and-half with random unit vector <code>v1</code>. Because the blended vector is shorter (<code>0.50</code> squared length instead of <code>1.00</code>), its squared <code>L2</code> distance to a <em>new</em> random vector <code>v2</code> shrinks—tricking an <code>L2</code> check into thinking the noise helped:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>vA <span class="op">=</span> [<span class="fl">1.0</span>, <span class="fl">0.0</span>, <span class="fl">0.0</span>]                  <span class="co"># stored clean fact</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>v1 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">1.0</span>, <span class="fl">0.0</span>]                  <span class="co"># half-1 random static</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>v2 <span class="op">=</span> [<span class="fl">0.0</span>, <span class="fl">0.0</span>, <span class="fl">1.0</span>]                  <span class="co"># half-2 random static</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>pred_froz <span class="op">=</span> vA                        <span class="co"># ||pred_froz||^2 = 1.00</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>pred_tent <span class="op">=</span> [<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="fl">0.0</span>]           <span class="co"># ||pred_tent||^2 = 0.50 (shorter!)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co"># Squared L2 drop gets fooled by the shorter vector:</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>l2_froz <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_froz))         <span class="co"># = 2.00</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>l2_tent <span class="op">=</span> <span class="bu">sum</span>((a <span class="op">-</span> b) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> a, b <span class="kw">in</span> <span class="bu">zip</span>(v2, pred_tent))         <span class="co"># = 1.50</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>l2_gain <span class="op">=</span> l2_froz <span class="op">-</span> l2_tent                                        <span class="co"># = +0.50 (fake gain!)</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co"># Plain dot-product gain stays at exact zero on static:</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>dot_gain <span class="op">=</span> <span class="bu">sum</span>((pt <span class="op">-</span> pf) <span class="op">*</span> b <span class="cf">for</span> pt, pf, b <span class="kw">in</span> <span class="bu">zip</span>(pred_tent, pred_froz, v2))  <span class="co"># = 0.00</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="appendix-head-sync" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-head-sync">Appendix B: Per-Head vs.&nbsp;Layer-Synced Rollback</h2>
-<p>Why does per-head <code>SSA-DeltaNet</code> lead on orthogonal heads (<code>Table 1</code>) while layer-synced <code>SSA-Sync-DeltaNet</code> leads under eightfold overload (<code>Table 2</code>)? Trace where keys land across four heads:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Case 1: Orthogonal capacity (d_head = 32) -&gt; heads specialize in disjoint keys</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Head 0 stores k0, k1 (checked in Chunk 3); Head 2 stores k2, k3 (unseen in Chunk 3)</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>audit_per_head <span class="op">=</span> [<span class="op">-</span><span class="fl">0.32</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>]   <span class="co"># Head 0 sees the contradiction; Heads 1..3 see nothing</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>mean_audit     <span class="op">=</span> <span class="op">-</span><span class="fl">0.08</span>                          <span class="co"># diluted 4x across quiet heads!</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Case 2: 8x Overload (64 keys in d_head = 8) -&gt; every key is superposed across all heads</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>audit_per_head <span class="op">=</span> [<span class="op">-</span><span class="fl">0.06</span>, <span class="op">-</span><span class="fl">0.04</span>, <span class="op">-</span><span class="fl">0.07</span>, <span class="op">-</span><span class="fl">0.05</span>]   <span class="co"># noisy per head, negative everywhere</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>mean_audit     <span class="op">=</span> <span class="op">-</span><span class="fl">0.055</span>                         <span class="co"># variance drops 4x when pooled across heads!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>When heads partition the key space cleanly, averaging across quiet heads dilutes a localized contradiction; when capacity overload forces distributed superposition across every head, averaging across heads cancels per-head crosstalk noise and triggers a clean layer-wide rollback.</p>
+<p>Why did per-head rollback win on wide heads (<code>Table 2</code>) while layer-synced rollback won on crowded heads (<code>Table 3</code>)?</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Wide heads (32D): Head 0 holds k0, k1 (checked); Head 2 holds k2, k3 (unseen)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>audit_wide   <span class="op">=</span> [<span class="op">-</span><span class="fl">0.32</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>,  <span class="fl">0.00</span>]   <span class="co"># averaging dilutes -0.32 down to -0.08!</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Crowded heads (8D): every key is spread across all heads together</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>audit_crowd  <span class="op">=</span> [<span class="op">-</span><span class="fl">0.06</span>, <span class="op">-</span><span class="fl">0.04</span>, <span class="op">-</span><span class="fl">0.07</span>, <span class="op">-</span><span class="fl">0.05</span>]   <span class="co"># averaging cancels per-head noise!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>When each head owns separate keys, averaging across quiet heads weakens the alarm; when keys are spread across every head, averaging cancels noise and rolls the whole layer back cleanly.</p>
 </section>
 <section id="appendix-setup" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Experimental Setup</h2>
+<h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Run Settings</h2>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Training and evaluation configurations across all benchmark suites.</caption>
+<caption><strong>Table 9.</strong> Settings used across the five GPU suites.</caption>
 <thead>
 <tr class="header">
 <th>Suite</th>
-<th>Architecture</th>
+<th>Model</th>
 <th>Horizon</th>
 <th>Budget</th>
 <th>Optimizer</th>
@@ -1489,7 +1771,7 @@ body.quarto-dark .rfw-res-widget {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Standard MQAR</td>
+<td>Standard <code>MQAR</code></td>
 <td><code>2L 4H D=128</code></td>
 <td><code>128 tok, C=16</code></td>
 <td><code>B=64, 2.2k steps</code></td>
@@ -1497,7 +1779,7 @@ body.quarto-dark .rfw-res-widget {
 <td style="text-align: right;"><code>3</code></td>
 </tr>
 <tr class="even">
-<td>Overload MQAR</td>
+<td>Crowded <code>MQAR</code></td>
 <td><code>2L 8H D=64</code></td>
 <td><code>160 tok, C=16</code></td>
 <td><code>B=64, 2.0k steps</code></td>
@@ -1521,7 +1803,7 @@ body.quarto-dark .rfw-res-widget {
 <td style="text-align: right;"><code>1</code></td>
 </tr>
 <tr class="odd">
-<td>MuJoCo PBVF</td>
+<td>MuJoCo <code>PBVF</code></td>
 <td><code>2L Tanh MLP, K=64</code></td>
 <td><code>200–500 steps</code></td>
 <td><code>120×4 episodes</code></td>
@@ -1534,44 +1816,50 @@ body.quarto-dark .rfw-res-widget {
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
 <div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
-<div id="ref-schmidhuber1992fastweights" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[1] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Learning to control fast-weight memories: An alternative to dynamic recurrent networks,”</span> <em>Neural Computation</em>, vol. 4, no. 1, pp. 131–139, 1992.</div>
+<div id="ref-irie2022srwm" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">K. Irie, I. Schlag, R. Csordás, and J. Schmidhuber, <span>“A modern self-referential weight matrix that learns to modify itself,”</span> in <em>Proceedings of the 39th international conference on machine learning (ICML)</em>, 2022, pp. 9660–9677.</div>
 </div>
-<div id="ref-schlag2021fwp" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[2] </div><div class="csl-right-inline">I. Schlag, K. Irie, and J. Schmidhuber, <span>“Linear transformers are secretly fast weight programmers,”</span> in <em>Proceedings of the 38th international conference on machine learning (ICML)</em>, 2021, pp. 9355–9366.</div>
-</div>
-<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[3] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025.</div>
-</div>
-<div id="ref-behrouz2025titans" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[4] </div><div class="csl-right-inline">A. Behrouz, P. Zhong, and V. Mirrokni, <span>“Titans: Learning to memorize at test time,”</span> <em>arXiv preprint arXiv:2501.00663</em>, 2025.</div>
+<div id="ref-hatamizadeh2026gdn2" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">A. Hatamizadeh, S. Yang, and J. Kautz, <span>“Gated <span>DeltaNet-2</span>: Decoupling erase and write in linear attention,”</span> <em>arXiv preprint</em>, 2026.</div>
 </div>
 <div id="ref-kalmandelta2026" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[5] </div><div class="csl-right-inline">K. D. N. Authors, <span>“Kalman delta networks: Uncertainty-aware associative memory,”</span> <em>arXiv preprint arXiv:2609.07816</em>, 2026.</div>
-</div>
-<div id="ref-schmidhuber1991curiosity" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Curious model-building control systems,”</span> in <em>IEEE international joint conference on neural networks (IJCNN)</em>, 1991, pp. 1458–1463.</div>
-</div>
-<div id="ref-schmidhuber2010fun" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Formal theory of creativity, fun, and intrinsic motivation (1990–2010),”</span> <em>IEEE Transactions on Autonomous Mental Development</em>, vol. 2, no. 3, pp. 230–247, 2010.</div>
-</div>
-<div id="ref-schmidhuber1997ssa" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">J. Schmidhuber, J. Zhao, and M. Wiering, <span>“Shifting inductive bias with success-story algorithm, adaptive <span>Levin</span> search, and incremental self-improvement,”</span> <em>Machine Learning</em>, vol. 28, no. 1, pp. 105–130, 1997.</div>
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">K. D. N. Authors, <span>“Kalman delta networks: Uncertainty-aware associative memory,”</span> <em>arXiv preprint arXiv:2609.07816</em>, 2026.</div>
 </div>
 <div id="ref-faccio2021pbvf" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">F. Faccio, L. Kirsch, and J. Schmidhuber, <span>“Parameter-based value functions,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021.</div>
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">F. Faccio, L. Kirsch, and J. Schmidhuber, <span>“Parameter-based value functions,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021.</div>
 </div>
 <div id="ref-herrmann2024rnnweights" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">V. Herrmann, F. Faccio, and J. Schmidhuber, <span>“Learning useful representations of recurrent neural network weight matrices,”</span> in <em>Proceedings of the 41st international conference on machine learning (ICML)</em>, 2024.</div>
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">V. Herrmann, F. Faccio, and J. Schmidhuber, <span>“Learning useful representations of recurrent neural network weight matrices,”</span> in <em>Proceedings of the 41st international conference on machine learning (ICML)</em>, 2024.</div>
+</div>
+<div id="ref-tenedini2026behaviors" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">D. Tenedini, R. Zamboni, M. Mutti, and M. Restelli, <span>“From parameters to behaviors: Unsupervised compression of the policy space,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026.</div>
+</div>
+<div id="ref-schlag2021fwp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">I. Schlag, K. Irie, and J. Schmidhuber, <span>“Linear transformers are secretly fast weight programmers,”</span> in <em>Proceedings of the 38th international conference on machine learning (ICML)</em>, 2021, pp. 9355–9366.</div>
+</div>
+<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025.</div>
+</div>
+<div id="ref-behrouz2025titans" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">A. Behrouz, P. Zhong, and V. Mirrokni, <span>“Titans: Learning to memorize at test time,”</span> <em>arXiv preprint arXiv:2501.00663</em>, 2025.</div>
+</div>
+<div id="ref-schmidhuber1991curiosity" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Curious model-building control systems,”</span> in <em>IEEE international joint conference on neural networks (IJCNN)</em>, 1991, pp. 1458–1463.</div>
+</div>
+<div id="ref-schmidhuber2010fun" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">J. Schmidhuber, <span>“Formal theory of creativity, fun, and intrinsic motivation (1990–2010),”</span> <em>IEEE Transactions on Autonomous Mental Development</em>, vol. 2, no. 3, pp. 230–247, 2010.</div>
+</div>
+<div id="ref-schmidhuber1997ssa" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">J. Schmidhuber, J. Zhao, and M. Wiering, <span>“Shifting inductive bias with success-story algorithm, adaptive <span>Levin</span> search, and incremental self-improvement,”</span> <em>Machine Learning</em>, vol. 28, no. 1, pp. 105–130, 1997.</div>
 </div>
 <div id="ref-koutnik2013cns" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">J. Koutník, F. Gomez, and J. Schmidhuber, <span>“Evolving neural networks in compressed weight space,”</span> <em>Proceedings of the Genetic and Evolutionary Computation Conference (GECCO)</em>, pp. 619–626, 2010.</div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">J. Koutník, F. Gomez, and J. Schmidhuber, <span>“Evolving neural networks in compressed weight space,”</span> <em>Proceedings of the Genetic and Evolutionary Computation Conference (GECCO)</em>, pp. 619–626, 2010.</div>
 </div>
 <div id="ref-li2018intrinsic" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">C. Li, H. Farkhoor, R. Liu, and J. Yosinski, <span>“Measuring the intrinsic dimension of objective landscapes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2018.</div>
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">C. Li, H. Farkhoor, R. Liu, and J. Yosinski, <span>“Measuring the intrinsic dimension of objective landscapes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2018.</div>
 </div>
 <div id="ref-wierstra2014nes" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Wierstra, T. Schaul, T. Glasmachers, Y. Sun, J. Peters, and J. Schmidhuber, <span>“Natural evolution strategies,”</span> <em>Journal of Machine Learning Research</em>, vol. 15, pp. 949–980, 2014.</div>
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">D. Wierstra, T. Schaul, T. Glasmachers, Y. Sun, J. Peters, and J. Schmidhuber, <span>“Natural evolution strategies,”</span> <em>Journal of Machine Learning Research</em>, vol. 15, pp. 949–980, 2014.</div>
 </div>
 </div>
 
