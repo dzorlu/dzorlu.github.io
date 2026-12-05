@@ -1888,10 +1888,10 @@ body.quarto-dark .abf-widget {
 
 <div class="abf-widget" id="abfWidget">
   <div class="abf-tabs">
-    <button class="abf-tab active" data-mode="a3">Baseline A3 (42.6%)</button>
-    <button class="abf-tab" data-mode="nb">1. No-Blend (32.9%)</button>
-    <button class="abf-tab" data-mode="hc5">2. Space-Stencil HC5 (45.9%)</button>
-    <button class="abf-tab" data-mode="dh4">3. Depth-Stencil HC4</button>
+    <button class="abf-tab active" data-mode="a3">A3 · Per-Layer Dual S (42.6%)</button>
+    <button class="abf-tab" data-mode="nb">A4 · No-Blend (32.9%)</button>
+    <button class="abf-tab" data-mode="hc5">A5 · Space-Stencil HC5 (45.9%)</button>
+    <button class="abf-tab" data-mode="dh4">A6 · Depth-Stencil HC4</button>
   </div>
   <div class="abf-svg">
     <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
@@ -1914,23 +1914,23 @@ body.quarto-dark .abf-widget {
   }
 
   const CODES = {
-    a3: `# Baseline A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step
+    a3: `# A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step -> 42.6% @ 160
 x = h + x0                                              # [B, T, D]
 u, S = delta_step(sublayer(x), S)                       # returns (1 - g) * v + g * o
 x = rms_norm(x + u)                                     # [B, T, D]`,
 
-    nb: `# Ablation 1 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% vs 42.6%
+    nb: `# A4 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% @ 160
 x = h + x0                                              # [B, T, D] (unchanged)
 o, S = delta_step_noblend(sublayer(x), S)               # returns pure o = q @ S!
 x = rms_norm(x + o)                                     # [B, T, D]`,
 
-    hc5: `# Ablation 2 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
+    hc5: `# A5 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
 H    = stack([h + x0, h_up, h_down, h_left, h_right], dim=-2)  # [B, T, 5, D]
 x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 5 -> 1 ([B, T, D])
 u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
 H    = rms_norm(M_5x5(H) @ H + b(x_in) * u)                    # [B, T, 5, D]`,
 
-    dh4: `# Ablation 3 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
+    dh4: `# A6 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
 H    = stack([h + x0, h_m1, h_m2, h_m3], dim=-2)               # [B, T, 4, D] (zero 2D reshape)
 x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 4 -> 1 ([B, T, D])
 u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged

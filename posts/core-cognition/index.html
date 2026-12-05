@@ -2843,7 +2843,7 @@ body.quarto-dark .lfw-ds-widget {
 <span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>S    <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">10.</span>, <span class="fl">0.</span>]]           <span class="co"># writes 0.5 * v into Row 1</span></span>
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>o    <span class="op">=</span> q <span class="op">@</span> S                                   <span class="co"># reads Row 0 -&gt; [5., 0., 0.] (Pass 0 only!)</span></span>
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>u    <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o                       <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 AND Pass 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Removing this blend (<code>A3-nb</code> in <a href="#appendix-ablations">Appendix C</a>) confirms empirically that returning <code>o = q @ S</code> alone drops solve rate substantially across both shallow and deep loop budgets.</p>
+<p>Removing this blend (<code>A4</code> in <a href="#appendix-ablations">Appendix C</a>) confirms empirically that returning <code>o = q @ S</code> alone drops solve rate substantially across both shallow and deep loop budgets.</p>
 </section>
 <section id="appendix-early-stopping" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-early-stopping">Appendix B: Equilibrium Derivation for Pass-Level <code>ΔS</code></h2>
@@ -2951,10 +2951,10 @@ body.quarto-dark .abf-widget {
 
 <div class="abf-widget" id="abfWidget">
   <div class="abf-tabs">
-    <button class="abf-tab active" data-mode="a3">Baseline A3 (42.6%)</button>
-    <button class="abf-tab" data-mode="nb">1. No-Blend (32.9%)</button>
-    <button class="abf-tab" data-mode="hc5">2. Space-Stencil HC5 (45.9%)</button>
-    <button class="abf-tab" data-mode="dh4">3. Depth-Stencil HC4</button>
+    <button class="abf-tab active" data-mode="a3">A3 · Per-Layer Dual S (42.6%)</button>
+    <button class="abf-tab" data-mode="nb">A4 · No-Blend (32.9%)</button>
+    <button class="abf-tab" data-mode="hc5">A5 · Space-Stencil HC5 (45.9%)</button>
+    <button class="abf-tab" data-mode="dh4">A6 · Depth-Stencil HC4</button>
   </div>
   <div class="abf-svg">
     <svg id="abfSvg" viewbox="0 0 1040 195" role="img" aria-label="Interactive sublayer ablation flow diagram"></svg>
@@ -2977,23 +2977,23 @@ body.quarto-dark .abf-widget {
   }
 
   const CODES = {
-    a3: `# Baseline A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step
+    a3: `# A3: 1 wire outside, blended (1 - g) * v + g * o inside delta_step -> 42.6% @ 160
 x = h + x0                                              # [B, T, D]
 u, S = delta_step(sublayer(x), S)                       # returns (1 - g) * v + g * o
 x = rms_norm(x + u)                                     # [B, T, D]`,
 
-    nb: `# Ablation 1 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% vs 42.6%
+    nb: `# A4 (No-Blend): drops (1 - g) * v + g * o inside delta_step -> 32.9% @ 160
 x = h + x0                                              # [B, T, D] (unchanged)
 o, S = delta_step_noblend(sublayer(x), S)               # returns pure o = q @ S!
 x = rms_norm(x + o)                                     # [B, T, D]`,
 
-    hc5: `# Ablation 2 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
+    hc5: `# A5 (Space-Stencil HC5): 5 lanes = [self, up, down, left, right] -> 45.9% @ 160
 H    = stack([h + x0, h_up, h_down, h_left, h_right], dim=-2)  # [B, T, 5, D]
 x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 5 -> 1 ([B, T, D])
 u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
 H    = rms_norm(M_5x5(H) @ H + b(x_in) * u)                    # [B, T, 5, D]`,
 
-    dh4: `# Ablation 3 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
+    dh4: `# A6 (Depth-Stencil HC4): 4 lanes = [self, step-1, step-2, step-3] (data-blind!)
 H    = stack([h + x0, h_m1, h_m2, h_m3], dim=-2)               # [B, T, 4, D] (zero 2D reshape)
 x_in = einsum('bts,btsd->btd', a(H), rms_norm(H))              # squash 4 -> 1 ([B, T, D])
 u, S = delta_step(sublayer(x_in), S)                           # delta_step unchanged
@@ -3144,16 +3144,6 @@ H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
 <td style="text-align: right;"><code>26.0%</code></td>
 </tr>
 <tr class="even">
-<td><strong>A3-nb</strong></td>
-<td>Per-layer, no blend</td>
-<td style="text-align: right;"><code>21.5%</code></td>
-<td style="text-align: right;"><code>32.9%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
-<td style="text-align: right;"><code>—</code></td>
-<td style="text-align: right;"><code>—</code></td>
-<td style="text-align: right;"><code>—</code></td>
-</tr>
-<tr class="odd">
 <td><strong>A3</strong></td>
 <td><strong>Per-layer dual <code>S</code></strong></td>
 <td style="text-align: right;"><strong><code>33.6%</code></strong></td>
@@ -3163,8 +3153,18 @@ H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
 <td style="text-align: right;"><strong><code>19.4%</code></strong></td>
 <td style="text-align: right;"><strong><code>18.3%</code></strong></td>
 </tr>
+<tr class="odd">
+<td><strong>A4</strong></td>
+<td>Per-layer, no blend</td>
+<td style="text-align: right;"><code>21.5%</code></td>
+<td style="text-align: right;"><code>32.9%</code></td>
+<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
 <tr class="even">
-<td><strong>A3-hc5</strong></td>
+<td><strong>A5</strong></td>
 <td><strong>Space-stencil <code>HC5</code></strong></td>
 <td style="text-align: right;"><strong><code>35.1%</code></strong></td>
 <td style="text-align: right;"><strong><code>45.9%</code></strong></td>
@@ -3175,7 +3175,7 @@ H    = rms_norm(M_4x4(H) @ H + b(x_in) * u)                    # [B, T, 4, D]`
 </tr>
 </tbody>
 </table>
-<p>Sharing one matrix (<code>A1</code>) collapses at deep loops, and dropping the <code>(1 - g) * v + g * o</code> blend (<code>A3-nb</code>) hurts across all loop budgets (<a href="#appendix-loop-blend">Appendix A</a>). Widening the outer stream with a <code>5</code>-lane spatial Hyper-Connection (<code>A3-hc5</code>) lifts Sudoku further with zero deep-loop degradation—motivating our data-agnostic depth-stencil <code>HC4</code> control (<code>Tab 4</code> above) to separate multi-lane capacity from <code>2D</code> board geometry.</p>
+<p>Sharing one matrix (<code>A1</code>) collapses at deep loops, and dropping the <code>(1 - g) * v + g * o</code> blend (<code>A4</code>) hurts across all loop budgets (<a href="#appendix-loop-blend">Appendix A</a>). Widening the outer stream with a <code>5</code>-lane spatial Hyper-Connection (<code>A5</code>) lifts Sudoku further with zero deep-loop degradation—motivating our data-agnostic depth-stencil <code>HC4</code> control (<code>A6</code> above) to separate multi-lane capacity from <code>2D</code> board geometry.</p>
 </section>
 <section id="deeper-training-loops-on-sudoku-extreme" class="level3">
 <h3 class="anchored" data-anchor-id="deeper-training-loops-on-sudoku-extreme">2. Deeper Training Loops on Sudoku-Extreme</h3>
