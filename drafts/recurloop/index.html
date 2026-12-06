@@ -2356,50 +2356,45 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
     const sx1 = CX[2] + CW - 12, sy1 = Y_STATE, tx2 = CX[3] - 4, ty2 = Y_PASS + CH * 0.72;
     arrowG.appendChild(el("path", { d: `M ${sx1} ${sy1} C ${sx1 + 22} ${sy1 - 28}, ${tx2 - 26} ${ty2}, ${tx2} ${ty2}`, style: `fill:none;stroke:${rdCol};stroke-width:2.4;stroke-dasharray:6 3`, "marker-end": rdMk }));
 
-    if (isPHC) {
-      // Persistent K-stream bundle flowing continuously across all passes without K -> 1 crush!
-      [[0, 1], [1, 2], [2, 3]].forEach(([a, b]) => {
+    const wCol = isPHC ? "var(--a-blue)" : (isDH4 ? "var(--a-teal)" : (isHC5 ? "var(--a-purp)" : (isTH3 ? "var(--a-red)" : "var(--a-blue)")));
+    const wBg  = isPHC ? "var(--a-blue-bg)" : (isDH4 ? "var(--a-teal-bg)" : (isHC5 ? "var(--a-purp-bg)" : (isTH3 ? "var(--a-red-bg)" : "var(--a-blue-bg)")));
+    const wMk  = isPHC ? "url(#pBlu)" : (isDH4 ? "url(#pTea)" : (isHC5 ? "url(#pPur)" : (isTH3 ? "url(#pRed)" : "url(#pBlu)")));
+
+    // Consistent sequential carry p-3 -> p-2 -> p-1 -> p across ALL arms!
+    [[0, 1], [1, 2], [2, 3]].forEach(([a, b]) => {
+      if (isPHC) {
         [0.28, 0.44, 0.60].forEach(frac => {
           arrowG.appendChild(el("line", {
             x1: CX[a] + CW, y1: Y_PASS + CH * frac, x2: CX[b] - 4, y2: Y_PASS + CH * frac,
-            style: "stroke:var(--a-blue);stroke-width:2.0", "marker-end": "url(#pBlu)"
+            style: `stroke:${wCol};stroke-width:2.0`, "marker-end": wMk
           }));
         });
-      });
-    } else if (isDH4) {
+      } else {
+        arrowG.appendChild(el("line", {
+          x1: CX[a] + CW, y1: Y_PASS + CH * 0.42, x2: CX[b] - 4, y2: Y_PASS + CH * 0.42,
+          style: `stroke:${wCol};stroke-width:2.3`, "marker-end": wMk
+        }));
+      }
+    });
+
+    // Only A6 adds direct multi-pass skip-arcs jumping over intermediate passes!
+    if (isDH4) {
       const c0 = CX[0] + CW / 2, c1 = CX[1] + CW / 2, t0 = CX[3] + CW * 0.30, t1 = CX[3] + CW * 0.58;
       arrowG.appendChild(el("path", { d: `M ${c0} ${Y_PASS} C ${c0} 36, ${t0} 36, ${t0} ${Y_PASS - 4}`, style: "fill:none;stroke:var(--a-teal);stroke-width:2.3", "marker-end": "url(#pTea)" }));
       arrowG.appendChild(el("path", { d: `M ${c1} ${Y_PASS} C ${c1} 52, ${t1} 52, ${t1} ${Y_PASS - 4}`, style: "fill:none;stroke:var(--a-teal);stroke-width:2.3", "marker-end": "url(#pTea)" }));
-      arrowG.appendChild(el("line", { x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42, style: "stroke:var(--a-teal);stroke-width:2.4", "marker-end": "url(#pTea)" }));
-    } else if (isHC5) {
-      arrowG.appendChild(el("line", { x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42, style: "stroke:var(--a-purp);stroke-width:2.5", "marker-end": "url(#pPur)" }));
-    } else if (isTH3) {
-      arrowG.appendChild(el("line", { x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42, style: "stroke:var(--a-red);stroke-width:2.5", "marker-end": "url(#pRed)" }));
-    } else {
-      arrowG.appendChild(el("line", { x1: CX[2] + CW, y1: Y_PASS + CH * 0.42, x2: CX[3] - 4, y2: Y_PASS + CH * 0.42, style: "stroke:var(--a-blue);stroke-width:2.3", "marker-end": "url(#pBlu)" }));
     }
 
-    drawCard(nodeG, CX[0], Y_PASS, CW, CH, isPHC
-      ? { fill: "var(--a-blue-bg)", stroke: "var(--a-blue)", sw: 2.1, title: "H_{p−3} : [K, D]", sub: "all K streams intact", badge: "UNCRUSHED", bCol: "var(--a-blue)" }
-      : (isDH4
-        ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "h_{p−3} (same cell)", sub: "lane 3 : [D]", badge: "IN HC4", bCol: "var(--a-teal)" }
-        : { fill: "var(--a-bg)", stroke: "var(--a-line)", sw: 1.6, dim: true, title: "h_{p−3}", sub: "overwritten on wire" }));
-
-    drawCard(nodeG, CX[1], Y_PASS, CW, CH, isPHC
-      ? { fill: "var(--a-blue-bg)", stroke: "var(--a-blue)", sw: 2.1, title: "H_{p−2} : [K, D]", sub: "all K streams intact", badge: "UNCRUSHED", bCol: "var(--a-blue)" }
-      : (isDH4
-        ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "h_{p−2} (same cell)", sub: "lane 2 : [D]", badge: "IN HC4", bCol: "var(--a-teal)" }
-        : { fill: "var(--a-bg)", stroke: "var(--a-line)", sw: 1.6, dim: true, title: "h_{p−2}", sub: "overwritten on wire" }));
-
-    drawCard(nodeG, CX[2], Y_PASS, CW, CH, isPHC
-      ? { fill: "var(--a-blue-bg)", stroke: "var(--a-blue)", sw: 2.2, title: "H_{p−1} : [K, D]", sub: "stream 0 gets +x0", badge: "K STREAMS", bCol: "var(--a-blue)" }
-      : (isDH4
-        ? { fill: "var(--a-teal-bg)", stroke: "var(--a-teal)", sw: 2.2, title: "[h_{p−1}+x0, h_{p−1}]", sub: "lanes 0, 1 : [2, D]", badge: "IN HC4", bCol: "var(--a-teal)" }
-        : (isHC5
-          ? { fill: "var(--a-purp-bg)", stroke: "var(--a-purp)", sw: 2.3, title: "[self, up, dn, L, R]", sub: "5 cells · p−1 only", badge: "SPACE 5×D", bCol: "var(--a-purp)" }
-          : (isTH3
-            ? { fill: "var(--a-red-bg)", stroke: "var(--a-red)", sw: 2.3, title: "[self, t−1, t+1]", sub: "1D row-wrap noise!", badge: "1D 3×D", bCol: "var(--a-red)" }
-            : { fill: "var(--a-blue-bg)", stroke: "var(--a-blue)", sw: 2.2, title: "h_{p−1} + x0", sub: "1 wire : [D]", badge: "1-STEP", bCol: "var(--a-blue)" }))));
+    for (let i = 0; i < 3; i++) {
+      const lag = 3 - i;
+      const title = isPHC ? `H_{p−${lag}} : [K, D]` : `h_{p−${lag}} : [D]`;
+      const sub = isPHC
+        ? (i === 2 ? "stream 0 += x0" : "K streams uncrushed")
+        : (isDH4 ? "seq + direct HC4 arc" : (isHC5 ? "2D 5×D → crushes [D]" : (isTH3 ? "1D 3×D → row-wrap!" : "1-wire sequential carry")));
+      const bdg = isPHC ? "K STREAMS" : (isDH4 ? "IN HC4" : (isHC5 ? "SPACE 5×D" : (isTH3 ? "1D 3×D" : "1 WIRE")));
+      drawCard(nodeG, CX[i], Y_PASS, CW, CH, {
+        fill: wBg, stroke: wCol, sw: 2.1, title, sub, badge: bdg, bCol: wCol
+      });
+    }
 
     drawCard(nodeG, CX[3], Y_PASS, CW, CH, {
       fill: "var(--a-tgt-bg)", stroke: "var(--a-tgt)", sw: 2.7,
