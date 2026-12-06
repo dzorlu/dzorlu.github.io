@@ -1845,7 +1845,7 @@ body.quarto-dark .wf-widget {
 </section>
 <section id="controlled-sublayer-ablations-on-our-core" class="level3">
 <h3 class="anchored" data-anchor-id="controlled-sublayer-ablations-on-our-core">2. Controlled Sublayer Ablations on Our Core</h3>
-<p>Testing each piece on our Sudoku cognitive core separates what happens <em>inside</em> <code>delta_step</code> (<code>A4 · No-Blend</code>) from widening the <em>outer</em> residual stream across neighbor cells (<code>A5 · Space-Stencil HC5</code>) versus recent loop passes (<code>A6 · Depth-Stencil HC4</code>):</p>
+<p>Testing each piece on our Sudoku cognitive core separates what happens <em>inside</em> <code>delta_step</code> (<code>A4 · No-Blend</code>) from widening the <em>outer</em> residual stream via handcrafted stencils (<code>A5–A7</code>) versus learned persistent streams (<code>A8 · Persistent HC4</code>):</p>
 <style>
 .abf-widget {
   --a-bg: #fcfcfb;
@@ -2059,7 +2059,7 @@ body.quarto-dark .abf-widget {
     <button class="abf-tab" data-mode="hc5">A5 · 2D Space HC5 (45.9%)</button>
     <button class="abf-tab" data-mode="dh4">A6 · Depth-Stencil HC4 (45.8%)</button>
     <button class="abf-tab" data-mode="th3">A7 · 1D Token HC3 (33.2%)</button>
-    <button class="abf-tab" data-mode="phc">A8 · Persistent HC_K (Proposed)</button>
+    <button class="abf-tab" data-mode="phc">A8 · Persistent HC4 (54.9%)</button>
   </div>
 
   <div class="abf-stage-lbl">
@@ -2112,7 +2112,7 @@ def sublayer_with_hc(H, sublayer, hc, S, cell):
     return rms_norm(H), S
 
 # Outer pass loop: H : [B, T, K, D] stays live across all passes (collapses K -&gt; 1 only once at readout)
-H = torch.cat([h.unsqueeze(-2), torch.zeros(B, T, K - 1, D)], dim=-2)               # [B, T, K, D]
+H = h.unsqueeze(-2).repeat(1, 1, K, 1)                                              # [B, T, K, D]     distinct W_b[k] breaks symmetry
 for p in range(N_passes):
     stream_0 = H[:, :, :1, :] + x0.unsqueeze(-2)                                    # [B, T, 1, D]  +x0 on stream 0 only
     H        = torch.cat([stream_0, H[:, :, 1:, :]], dim=-2)                        # [B, T, K, D]  streams 1..K-1 intact
@@ -2143,7 +2143,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 
   const NOTES = {
     a3:  {
-      pass: "Only Pass p−1 enters on 1 wire; older passes live folded inside State S",
+      pass: "1 sequential wire h_{p−3} → h_{p−2} → h_{p−1} → Pass p; older passes live folded inside State S",
       sub:  "Single wire x : [B, T, D] + blended (1−g)·v + g·o"
     },
     nb:  {
@@ -2240,10 +2240,10 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
       ]
     },
     {
-      key: "phc", title: "A8 · Persistent HC_K", sub: "Proposed",
+      key: "phc", title: "A8 · Persistent HC4", sub: "54.9% @160",
       lines: [
         ["sec", "# 1. Init H:[B,T,K,D] ONCE"],
-        ["hi-gold", "H = cat([h, zeros(K-1)], -2)"],
+        ["hi-gold", "H = h.unsqueeze(-2).repeat(1,1,K,1)"],
         ["sec", "# 2. Keep K Streams Uncrushed"],
         ["",    "for p in range(N_passes):"],
         ["hi-gold", "  H = cat([H[:,:,:1]+x0, H[:,:,1:]])"],
@@ -2328,11 +2328,11 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
       passSvg.appendChild(el("text", { class: "mx-csub", x: CX[i] + CW / 2, y: 32, "text-anchor": "middle" }, s));
     });
 
-    const streamSub = isPHC ? "H: [K, D] persistent" : (isDH4 ? "H: [4, D] (depth)" : (isHC5 ? "H: [5, D] (2D)" : (isTH3 ? "H: [3, D] (1D)" : "x: [D] (1 wire)")));
-    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_PASS + 22 }, "Pass Stream"));
+    const streamSub = isPHC ? "[B, T, K, D]" : (isDH4 ? "[B, T, 4, D]" : (isHC5 ? "[B, T, 5, D]" : (isTH3 ? "[B, T, 3, D]" : "[B, T, D]")));
+    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_PASS + 22 }, "Residual H / x"));
     passSvg.appendChild(el("text", { class: "mx-rsub", x: 10, y: Y_PASS + 37 }, streamSub));
-    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_STATE + 21 }, "Loop State S"));
-    passSvg.appendChild(el("text", { class: "mx-rsub", x: 10, y: Y_STATE + 36 }, "2 × [dk, D] delta"));
+    passSvg.appendChild(el("text", { class: "mx-rhdr", x: 10, y: Y_STATE + 21 }, "Memory S"));
+    passSvg.appendChild(el("text", { class: "mx-rsub", x: 10, y: Y_STATE + 36 }, "[B, T, dk, D]"));
 
     passSvg.appendChild(el("rect", {
       x: 158, y: Y_STATE - 8, width: 870, height: SH + 16, rx: 10,
@@ -2386,7 +2386,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 
     for (let i = 0; i < 3; i++) {
       const lag = 3 - i;
-      const title = isPHC ? `H_{p−${lag}} : [K, D]` : `h_{p−${lag}} : [D]`;
+      const title = isPHC ? `H_{p−${lag}}:[B,T,K,D]` : `h_{p−${lag}}:[B,T,D]`;
       const sub = isPHC
         ? (i === 2 ? "stream 0 += x0" : "K streams uncrushed")
         : (isDH4 ? "seq + direct HC4 arc" : (isHC5 ? "2D 5×D → crushes [D]" : (isTH3 ? "1D 3×D → row-wrap!" : "1-wire sequential carry")));
@@ -2399,7 +2399,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
     drawCard(nodeG, CX[3], Y_PASS, CW, CH, {
       fill: "var(--a-tgt-bg)", stroke: "var(--a-tgt)", sw: 2.7,
       title: "Pass p (2 Layers)",
-      sub: isPHC ? "keeps H:[K,D] live!" : (isDH4 ? "mixes M_4×4 @ H" : (isHC5 ? "mixes M_5×5 @ H" : (isTH3 ? "mixes M_3×3 @ H" : (isNB ? "u = o (drops v!)" : "u = (1−g)v + g·o")))),
+      sub: isPHC ? "keeps H:[B,T,K,D] live!" : (isDH4 ? "mixes M_4×4 @ H" : (isHC5 ? "mixes M_5×5 @ H" : (isTH3 ? "mixes M_3×3 @ H" : (isNB ? "u = o (drops v!)" : "u = (1−g)v + g·o")))),
       badge: "SELECTED", bCol: "var(--a-tgt)"
     });
 
@@ -2491,7 +2491,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
     svg.appendChild(el("line", { x1: 952, y1: 95, x2: 966, y2: 95, style: "stroke:var(--a-ink);stroke-width:2", "marker-end": "url(#abfInk)" }));
     svg.appendChild(el("rect", { x: 970, y: 64, width: 58, height: 62, rx: 8, style: `fill:${isMulti ? bg : "var(--a-pill)"};stroke:${isMulti ? col : "var(--a-line)"};stroke-width:${isMulti ? 2.1 : 1.7}` }));
     svg.appendChild(el("text", { x: 999, y: 93, "text-anchor": "middle", style: `font:700 9.8px monospace;fill:${isMulti ? col : "var(--a-ink)"}` }, isMulti ? "H'" : "x'"));
-    svg.appendChild(el("text", { x: 999, y: 111, "text-anchor": "middle", style: "font:500 9px monospace;fill:var(--a-muted)" }, isMulti ? `[${kLbl},D]` : "[D]"));
+    svg.appendChild(el("text", { x: 999, y: 111, "text-anchor": "middle", style: "font:500 7.8px monospace;fill:var(--a-muted)" }, isMulti ? `[B,T,${kLbl},D]` : "[B,T,D]"));
   }
 
   function setMode(nextMode) {
@@ -2517,7 +2517,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 })();
 </script>
 
-<p>Dropping the <code>(1 - g) * v + g * o</code> blend (<code>A4</code>) or wiring flattened <code>1D</code> sequence neighbors (<code>A7</code>) sharply degrades accuracy on <code>2D</code> boards, whereas the topology-free <code>4</code>-lane depth Hyper-Connection (<code>A6</code>) matches the <code>5</code>-lane <code>2D</code> spatial stencil (<code>A5</code>) at deep rollouts and leads at shallow loops (<a href="../../posts/core-cognition/index.html#appendix-ablations">Core Cognition Appendix C</a>)—confirming that multi-stream modulation belongs along loop depth while Self-Attention handles cross-token routing.</p>
+<p>Handcrafted depth stencils (<code>A6</code>) beat <code>1D</code> neighbor stencils (<code>A7</code>) and match <code>2D</code> spatial stencils (<code>A5</code>) without grid assumptions, yet they still crush streams back to a single vector at the end of every pass. Keeping learned Hyper-Connection streams uncrushed across passes (<code>A8</code> in <a href="../../posts/core-cognition/index.html#appendix-ablations">Core Cognition Appendix C</a>) removes that bottleneck and unlocks steep test-time scaling while Self-Attention handles cross-token routing.</p>
 
 
 
