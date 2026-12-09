@@ -9,7 +9,7 @@
 <meta name="dcterms.date" content="2026-12-09">
 <meta name="description" content="A literature-grounded plan for pruning Inkling-2-Mini’s layers and sparse experts, replacing its block-attention residuals and three-pass bank with unconstrained multi-lane H and per-layer gated-delta S, and validating a healthy compact looped base model.">
 
-<title>Drafts – Tinkerings</title>
+<title>From Inkling-2-Mini to a Compact H + S Looped Base Model – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -323,7 +323,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
 <!-- sidebar -->
   <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
-    
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#goal-building-a-compact-healthy-h-s-looped-base-model" id="toc-goal-building-a-compact-healthy-h-s-looped-base-model" class="nav-link active" data-scroll-target="#goal-building-a-compact-healthy-h-s-looped-base-model">1. Goal: Building a Compact, Healthy <code>H + S</code> Looped Base Model</a></li>
+  <li><a href="#literature-survey-layers-experts-and-replacing-residuals-with-h-s" id="toc-literature-survey-layers-experts-and-replacing-residuals-with-h-s" class="nav-link" data-scroll-target="#literature-survey-layers-experts-and-replacing-residuals-with-h-s">2. Literature Survey: Layers, Experts, and Replacing Residuals With <code>H + S</code></a>
+  <ul class="collapse">
+  <li><a href="#which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6" id="toc-which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6" class="nav-link" data-scroll-target="#which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6">2.1 Which Layers Can We Keep? (<code>1 + 1 + 1</code> vs.&nbsp;<code>1 + 2 + 1</code> vs.&nbsp;<code>2 + 6 + 2</code> vs.&nbsp;<code>6 + 12 + 6</code>)</a></li>
+  <li><a href="#pruning-the-128-sparse-experts-and-201k-vocabulary" id="toc-pruning-the-128-sparse-experts-and-201k-vocabulary" class="nav-link" data-scroll-target="#pruning-the-128-sparse-experts-and-201k-vocabulary">2.2 Pruning the <code>128</code> Sparse Experts and <code>201k</code> Vocabulary</a></li>
+  <li><a href="#exact-method-for-replacing-inklings-residual-connections-with-h-and-s" id="toc-exact-method-for-replacing-inklings-residual-connections-with-h-and-s" class="nav-link" data-scroll-target="#exact-method-for-replacing-inklings-residual-connections-with-h-and-s">2.3 Exact Method for Replacing Inkling’s Residual Connections With <code>H</code> and <code>S</code></a></li>
+  <li><a href="#cost-efficient-distillation-recovery-after-brain-surgery" id="toc-cost-efficient-distillation-recovery-after-brain-surgery" class="nav-link" data-scroll-target="#cost-efficient-distillation-recovery-after-brain-surgery">2.4 Cost-Efficient Distillation Recovery After Brain Surgery</a></li>
+  </ul></li>
+  <li><a href="#success-criteria-how-we-know-we-produced-a-good-looped-model" id="toc-success-criteria-how-we-know-we-produced-a-good-looped-model" class="nav-link" data-scroll-target="#success-criteria-how-we-know-we-produced-a-good-looped-model">3. Success Criteria: How We Know We Produced a Good Looped Model</a></li>
+  <li><a href="#simple-4-step-execution-plan-on-one-h100" id="toc-simple-4-step-execution-plan-on-one-h100" class="nav-link" data-scroll-target="#simple-4-step-execution-plan-on-one-h100">4. Simple 4-Step Execution Plan on One H100</a>
+  <ul class="collapse">
+  <li><a href="#step-1-layer-expert-calibration-shootout" id="toc-step-1-layer-expert-calibration-shootout" class="nav-link" data-scroll-target="#step-1-layer-expert-calibration-shootout">Step 1 — Layer &amp; Expert Calibration Shootout</a></li>
+  <li><a href="#step-2-replace-residual-connections-heal-coordinates" id="toc-step-2-replace-residual-connections-heal-coordinates" class="nav-link" data-scroll-target="#step-2-replace-residual-connections-heal-coordinates">Step 2 — Replace Residual Connections &amp; Heal Coordinates</a></li>
+  <li><a href="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment" id="toc-step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment" class="nav-link" data-scroll-target="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment">Step 3 — Mixed-Depth Full-Backprop Unrolling &amp; <code>1×</code> <code>KV Replay</code> Alignment</a></li>
+  <li><a href="#step-4-base-model-health-δs-diagnostic-audit" id="toc-step-4-base-model-health-δs-diagnostic-audit" class="nav-link" data-scroll-target="#step-4-base-model-health-δs-diagnostic-audit">Step 4 — Base-Model Health &amp; <code>ΔS</code> Diagnostic Audit</a></li>
+  </ul></li>
+  </ul>
+</nav>
 </nav>
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
@@ -335,7 +356,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Drafts</h1>
+<h1 class="title">From Inkling-2-Mini to a Compact H + S Looped Base Model</h1>
   <div class="quarto-categories">
     <div class="quarto-category">draft</div>
     <div class="quarto-category">reasoning</div>
@@ -708,7 +729,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 
 
-<p>Posts I am still working on. They can change or have mistakes.</p>
 </section>
 </section>
 
