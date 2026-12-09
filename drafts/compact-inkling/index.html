@@ -474,6 +474,135 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="exact-method-for-replacing-inklings-residual-connections-with-h-and-s" class="level3">
 <h3 class="anchored" data-anchor-id="exact-method-for-replacing-inklings-residual-connections-with-h-and-s">2.3 Exact Method for Replacing Inkling’s Residual Connections With <code>H</code> and <code>S</code></h3>
 <p>How do we actually rip out <code>Inkling-2-Mini</code>’s native residual wiring and replace it with our <code>H</code> and <code>S</code> from <code>Core Cognition</code>? Looking at <code>Inkling-2-Mini</code>’s forward pass makes the replacement remarkably clean:</p>
+<style>
+.ink-arch {
+  --ia-bg: #fcfcfb;
+  --ia-card: #ffffff;
+  --ia-panel: #f5f4ef;
+  --ia-ink: #1d1d1b;
+  --ia-muted: #5f5e5a;
+  --ia-line: #dcdad3;
+  --ia-blue: #0284c7;
+  --ia-blue-bg: #e0f2fe;
+  --ia-blue-bd: #7dd3fc;
+  --ia-teal: #0d9488;
+  --ia-teal-bg: #e6f7f5;
+  --ia-teal-bd: #5ec2b7;
+  --ia-green: #15803d;
+  --ia-green-bg: #e8f8ed;
+  --ia-green-bd: #6bc48c;
+  --ia-amber: #b45309;
+  --ia-amber-bg: #fef3c7;
+  --ia-amber-bd: #e5b45b;
+
+  margin: 1.3rem 0 1.6rem;
+  border: 1px solid var(--ia-line);
+  border-radius: 11px;
+  background: var(--ia-bg);
+  padding: 14px 16px 12px;
+  color: var(--ia-ink);
+}
+body.quarto-dark .ink-arch {
+  --ia-bg: #181816;
+  --ia-card: #242420;
+  --ia-panel: #1e1e1b;
+  --ia-ink: #eae8e3;
+  --ia-muted: #a09e96;
+  --ia-line: #34342f;
+  --ia-blue: #38bdf8;
+  --ia-blue-bg: rgba(56, 189, 248, 0.14);
+  --ia-blue-bd: rgba(56, 189, 248, 0.45);
+  --ia-teal: #2dd4bf;
+  --ia-teal-bg: rgba(45, 212, 191, 0.14);
+  --ia-teal-bd: rgba(45, 212, 191, 0.45);
+  --ia-green: #4ade80;
+  --ia-green-bg: rgba(74, 222, 128, 0.14);
+  --ia-green-bd: rgba(74, 222, 128, 0.45);
+  --ia-amber: #fbbf24;
+  --ia-amber-bg: rgba(251, 191, 36, 0.15);
+  --ia-amber-bd: rgba(251, 191, 36, 0.45);
+}
+.ink-arch svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.ink-arch-cap {
+  font-size: 0.82rem;
+  color: var(--ia-muted);
+  margin: 8px 2px 0;
+}
+</style>
+
+<div class="ink-arch">
+  <svg viewbox="0 0 920 358" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="iaArrBlue" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="5.5" markerheight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ia-blue)"></path>
+      </marker>
+      <marker id="iaArrTeal" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="5.5" markerheight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ia-teal)"></path>
+      </marker>
+      <marker id="iaArrAmber" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="5.5" markerheight="5.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--ia-amber)"></path>
+      </marker>
+    </defs>
+
+    <!-- LEFT: Native Inkling-2-Mini -->
+    <rect x="10" y="10" width="438" height="338" rx="10" fill="var(--ia-card)" stroke="var(--ia-blue-bd)" stroke-width="1.5"></rect>
+    <text x="24" y="34" font-size="13" font-weight="700" fill="var(--ia-blue)">A. Native Inkling-2-Mini (26.4B · Fixed 3 Passes)</text>
+    <text x="24" y="51" font-size="10.5" fill="var(--ia-muted)">201k Vocab · 128 Routed Experts/Layer · Block AttnRes + 2-Bucket Bank</text>
+
+    <!-- Prelude -->
+    <rect x="24" y="66" width="410" height="36" rx="6" fill="var(--ia-blue-bg)" stroke="var(--ia-blue-bd)"></rect>
+    <text x="229" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ia-ink)">Prelude: Layers 0–5 (5 Local SWA + 1 Global · 128 Experts)</text>
+
+    <!-- Looped Core -->
+    <rect x="24" y="114" width="410" height="132" rx="7" fill="var(--ia-panel)" stroke="var(--ia-blue)" stroke-width="1.4"></rect>
+    <text x="229" y="135" font-size="11.5" font-weight="700" text-anchor="middle" fill="var(--ia-blue)">Looped Core: Layers 6–17 (2 × [5 SWA + 1 Global], Locked 3×)</text>
+    <text x="229" y="153" font-size="10" text-anchor="middle" fill="var(--ia-muted)">Vertical stream: Block Attention Residuals over 6-layer sums</text>
+    <text x="229" y="169" font-size="10" text-anchor="middle" fill="var(--ia-muted)">Attention KV: Stores 3 separate KV copies per core layer (3× bloat)</text>
+
+    <rect x="40" y="182" width="378" height="50" rx="6" fill="var(--ia-amber-bg)" stroke="var(--ia-amber-bd)"></rect>
+    <text x="229" y="202" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ia-amber)">Pass Reset Bottleneck: Stream Resets to Prelude Each Pass</text>
+    <text x="229" y="219" font-size="9.8" text-anchor="middle" fill="var(--ia-ink)">Carries only 2 coarse sums (bank) via 48 rank-64 MessageControllers</text>
+
+    <!-- Coda -->
+    <rect x="24" y="258" width="410" height="36" rx="6" fill="var(--ia-blue-bg)" stroke="var(--ia-blue-bd)"></rect>
+    <text x="229" y="280" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ia-ink)">Coda: Layers 18–23 (5 Local SWA + 1 Global) → 201k LM Head</text>
+
+    <text x="24" y="317" font-size="10" fill="var(--ia-muted)">• 93.8% of text weights sit in 128 experts; all 24 Attention blocks = 0.65B</text>
+    <text x="24" y="333" font-size="10" fill="var(--ia-muted)">• ~50% activation norm spent on pass counter; cannot extrapolate to 8–16 passes</text>
+
+    <!-- RIGHT: Compact Inkling-HS -->
+    <rect x="472" y="10" width="438" height="338" rx="10" fill="var(--ia-card)" stroke="var(--ia-teal)" stroke-width="1.8"></rect>
+    <text x="486" y="34" font-size="13" font-weight="700" fill="var(--ia-teal)">B. Compact Inkling-HS (0.8B–2.5B · Elastic 1..16 Passes)</text>
+    <text x="486" y="51" font-size="10.5" fill="var(--ia-muted)">64k Vocab · 2+6+2 or 6+12+6 Layers · 8-Exp MoE or Dense · H + S + 1× KV</text>
+
+    <!-- Prelude -->
+    <rect x="486" y="66" width="410" height="36" rx="6" fill="var(--ia-teal-bg)" stroke="var(--ia-teal-bd)"></rect>
+    <text x="691" y="88" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ia-ink)">Prelude (1×) → Saves Anchor Lane H[:, 0] [4-Lane Highway H]</text>
+
+    <!-- Looped Core -->
+    <rect x="486" y="114" width="410" height="132" rx="7" fill="var(--ia-panel)" stroke="var(--ia-teal)" stroke-width="1.6"></rect>
+    <text x="691" y="135" font-size="11.5" font-weight="700" text-anchor="middle" fill="var(--ia-teal)">Elastic Looped Core ([5 SWA + 1 Global], 1..16 Passes / Stop on ΔS)</text>
+    <text x="691" y="153" font-size="10" text-anchor="middle" fill="var(--ia-ink)">Unconstrained 4-Lane H [4, 2304]: Lane 0 re-anchors; Lanes 1–3 persist</text>
+    <text x="691" y="169" font-size="10" text-anchor="middle" fill="var(--ia-ink)">1× Settled-KV Replay: Commits only final-pass (K, V) across turns (0.8 GiB @ 64K)</text>
+
+    <rect x="502" y="182" width="378" height="50" rx="6" fill="var(--ia-green-bg)" stroke="var(--ia-green-bd)"></rect>
+    <text x="691" y="202" font-size="10.5" font-weight="700" text-anchor="middle" fill="var(--ia-green)">Per-Layer Dual Gated-Delta S (S_attn, S_mlp) : [8, 256] per Active Token</text>
+    <text x="691" y="219" font-size="9.8" text-anchor="middle" fill="var(--ia-ink)">Erases bad guesses in depth · Freed after token settles (96 KB decode / 192 MB prefill)</text>
+
+    <!-- Coda -->
+    <rect x="486" y="258" width="410" height="36" rx="6" fill="var(--ia-teal-bg)" stroke="var(--ia-teal-bd)"></rect>
+    <text x="691" y="280" font-size="11" font-weight="700" text-anchor="middle" fill="var(--ia-ink)">Coda (1× on Settled H) → 64k Ancestor-Closed LM Head</text>
+
+    <text x="486" y="317" font-size="10" fill="var(--ia-green)" font-weight="600">• attn_res, bank &amp; 48 controllers deleted after unit-RMS cross-fade</text>
+    <text x="486" y="333" font-size="10" fill="var(--ia-muted)">• Full loop backprop + zero-router ΔS stopping (FlashLoop &amp; Depth Batching ready)</text>
+  </svg>
+  <div class="ink-arch-cap"><strong>Figure 1.</strong> Structural surgery from native <code>Inkling-2-Mini</code> (left) to compact <code>Inkling-HS</code> (right), replacing Block Attention Residuals and the three-pass <code>bank</code> with four-lane <code>H</code>, bottlenecked per-layer <code>Gated Delta S</code>, and single-slot <code>1×</code> Settled-KV.</div>
+</div>
+
 <ul>
 <li><strong>What <code>Inkling-2-Mini</code> currently does:</strong> Instead of a standard additive residual stream, <code>Inkling-2-Mini</code> uses <strong>Block Attention Residuals</strong> (<strong><a href="https://arxiv.org/abs/2603.15031">AttnRes</a></strong>) vertically within a pass—feeding each sublayer a softmax-weighted convex combination of <strong>unit-RMS normalized</strong> six-layer block sums. Across its three core passes, it resets its working residual stream back to the Prelude output at every pass boundary, saves only two coarse six-layer sums in a <code>bank</code>, and mixes them back through static <code>LoopQueries</code> and forty-eight low-rank <code>MessageController</code> gates—which <strong><a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">Goodfire Research</a></strong> showed wastes nearly half of activation norm on a pass counter and locks the model to three passes.</li>
 <li><strong>Why our four-lane <code>H</code> matches Inkling’s sublayer input scale automatically:</strong> Every pretrained Attention and FFN sublayer in <code>Inkling-2-Mini</code> expects a <strong>unit-RMS vector</strong> at its entrance. In <code>Core Cognition</code>, our unconstrained four-lane stream <code>H</code> <em>also</em> RMS-normalizes every lane before taking a learned four-to-one linear readout into the sublayer.</li>
@@ -481,7 +610,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <ol type="1">
 <li><strong>Initialize the four-lane highway <code>H</code> at unit-RMS parity and cross-fade away old residuals:</strong> After embedding normalization, copy the initial token vector across all four lanes. Initialize the lane readout to read Lane 0 (giving each sublayer a unit-RMS input immediately), initialize the four-by-four lane transition to the identity, and add small orthogonal perturbations to the write weights on Lanes 1–3 so the four lanes diversify as soon as gradients flow. On intact or half-depth cuts, we linearly cross-fade from the old Block Attention Residual output into the new <code>H</code> readout over the first thousand teacher-distillation steps, then <strong>delete <code>block_attn_res</code>, <code>output_query</code>, <code>loop_queries</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> modules permanently</strong>.</li>
 <li><strong>Re-anchor Lane 0 at pass boundaries; persist Lanes 1–3 across passes:</strong> Consistent with <strong><a href="https://arxiv.org/abs/2612.03907">Recurloop</a></strong> and <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong>, at the start of every Looped Core pass after the first, reset Lane 0 to the Prelude anchor so input grounding never drifts, while carrying scratch Lanes 1–3 continuously across arbitrarily many passes.</li>
-<li><strong>Attach per-layer dual <code>Gated Delta S</code> and single-slot <code>KV Replay</code>:</strong> Inside every Looped Core layer, attach two persistent eight-row full-precision tables (<code>S_attn</code> and <code>S_mlp</code>), initialized to zero before Pass 1 and updated on every pass. Each sublayer’s output writes and delta-erases <code>S</code>, while the sublayer’s input queries <code>S</code> through a zero-initialized hyperbolic-tangent gate before writing back into <code>H</code>. For causal decoding, <strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong> caches only each token’s settled final-pass keys and values—one KV slot per physical layer rather than one per pass.</li>
+<li><strong>Attach bottlenecked per-layer dual <code>Gated Delta S</code> and single-slot <code>KV Replay</code> for multi-turn scale:</strong> Inside every Looped Core layer, attach two persistent eight-row full-precision tables (<code>S_attn</code> and <code>S_mlp</code>), projecting values down to a compact <code>[8, 256]</code> table per active token (matching <code>Core Cognition</code>’s table capacity without bloating across wide hidden dimensions). In multi-turn agentic use, <strong>episode history lives horizontally in the <code>1×</code> Settled-KV cache</strong> (<strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong>—under one gigabyte at sixty-four-thousand-token context), while <strong><code>(H, S)</code> acts strictly as a vertical depth scratchpad</strong> initialized at zero for the tokens currently looping and freed immediately once each token settles and commits its final-pass keys and values.</li>
 </ol></li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Clean Prelude -&gt; Looped Core (H + S) -&gt; Coda forward pass after deleting attn_res &amp; bank:</span></span>
@@ -493,8 +622,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> layer.forward_h_only(H, docs)</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    H_anchor <span class="op">=</span> H[:, <span class="dv">0</span>].clone()                                <span class="co"># save Prelude input anchor</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Persistent per-layer dual fp32 Gated-Delta tables across ALL loop passes:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    S_attn <span class="op">=</span> [torch.zeros(H.size(<span class="dv">0</span>), <span class="dv">8</span>, H.size(<span class="dv">2</span>), dtype<span class="op">=</span>torch.float32, device<span class="op">=</span>H.device) <span class="cf">for</span> _ <span class="kw">in</span> core_layers]</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Persistent per-layer dual fp32 Gated-Delta tables [T_cur, 8, 256] across loop passes:</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    S_attn <span class="op">=</span> [torch.zeros(H.size(<span class="dv">0</span>), <span class="dv">8</span>, <span class="dv">256</span>, dtype<span class="op">=</span>torch.float32, device<span class="op">=</span>H.device) <span class="cf">for</span> _ <span class="kw">in</span> core_layers]</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    S_mlp  <span class="op">=</span> [torch.zeros_like(S_attn[<span class="dv">0</span>]) <span class="cf">for</span> _ <span class="kw">in</span> core_layers]</span>
 <span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(n_passes):                                 <span class="co"># Elastic 1..16+ passes (or stop on ΔS)</span></span>
