@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-09">
+<meta name="description" content="A literature review and single-GPU engineering plan for stripping sparse factual experts from Inkling-2-Mini, grafting H + S loop memory with single-slot KV replay, and restoring multi-step reasoning via cascaded distillation.">
+
+<title>Drafts – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-37be2b5a2833ca42b1ae6047de114e9d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-0cf00e2a839398d88ea46b52fb76de00.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-37be2b5a2833ca42b1ae6047de114e9d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Drafts</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">reasoning</div>
+    <div class="quarto-category">compression</div>
+    <div class="quarto-category">looped-transformers</div>
+    <div class="quarto-category">distillation</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    A literature review and single-GPU engineering plan for stripping sparse factual experts from Inkling-2-Mini, grafting H + S loop memory with single-slot KV replay, and restoring multi-step reasoning via cascaded distillation.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 9, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="problem-and-starting-point" class="level2">
+<h2 class="anchored" data-anchor-id="problem-and-starting-point">1. Problem and Starting Point</h2>
+<p>Graduating <strong><a href="../../posts/core-cognition/index.html">Core Cognition and Looped Transformers</a></strong> from compact grid puzzles to open-ended language, math, and interactive discovery (<strong><a href="../efficient-reasoning/index.html">Efficient Reasoning Proposal</a></strong>) usually forces an expensive choice. Pretraining a recurrent language model from scratch—as in <strong><a href="https://arxiv.org/abs/2502.05171">Huginn-3.5B</a></strong> or <strong><a href="https://arxiv.org/abs/2510.25741">Ouro</a></strong>—takes trillions of tokens before compositional deduction emerges. Taking an ordinary dense model and tying its layers together after pretraining is nearly as painful: untied layers rotate their feature spaces across depth, and dense feed-forward blocks entangle static world trivia with reasoning circuits, so forcing post-hoc weight sharing breaks internal representations and demands tens of billions of distillation tokens just to recover basic fluency.</p>
+<p><strong><a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling-2-Mini</a></strong> changes that starting point completely. Its released architecture gives us two structural advantages right out of the box:</p>
+<p>First, <strong>recurrence is already pretrained into the backbone</strong>. Its physical stack is split into an entry Prelude, a weight-shared middle Core that natively executes three recurrent passes per token, and an exit Coda. Every sublayer already incorporates norm-bounding safeguards—query-key L2 norm clipping, RMS-normalized attention values, soft-capped SwiGLU activations, and depth-wise <strong><a href="https://arxiv.org/abs/2603.15031">Attention Residuals</a></strong>—built specifically to keep repeated passes through shared weights numerically stable.</p>
+<p>Second, <strong>almost ninety-four percent of its text parameters sit inside sparse routed Mixture-of-Experts tables</strong> with zero shared experts, while the entire twenty-four-layer attention, short-convolution, normalization, router, and loop-controller backbone totals well under a billion parameters. World trivia and multilingual memorization are physically isolated inside one hundred twenty-eight routed experts per layer rather than baked into the attention circuits.</p>
+<p>At the same time, native <code>Inkling-2-Mini</code> has three constraints that hold back fast looped-reasoning experiments: its full expert tables still require heavy memory to load and train, its cross-pass carry resets the residual stream at every pass boundary into a coarse two-bucket lookup (<code>bank</code>) hard-locked to three passes (<strong><a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">Goodfire Research</a></strong>), and its attention cache stores three separate key-value copies per token across the looped core. This note reviews the 2024–2026 compression, looped-memory, and reasoning-distillation literature to harden every step of shrinking <code>Inkling-2-Mini</code> into a fast <strong>1.4B dense elastic-loop core</strong> and restoring its reasoning on a single H100 GPU for roughly thirty dollars.</p>
+<hr>
+</section>
+<section id="literature-review-hardening-each-architectural-cut" class="level2">
+<h2 class="anchored" data-anchor-id="literature-review-hardening-each-architectural-cut">2. Literature Review: Hardening Each Architectural Cut</h2>
+<section id="compressing-128-routed-experts-without-blurring-reasoning" class="level3">
+<h3 class="anchored" data-anchor-id="compressing-128-routed-experts-without-blurring-reasoning">2.1 Compressing 128 Routed Experts Without Blurring Reasoning</h3>
+<p>The first engineering question is how to compress one hundred twenty-eight routed experts per layer by roughly an order of magnitude without ruining math and code deduction. Recent Mixture-of-Experts compression split into two competing approaches—<strong>expert weight merging</strong> versus <strong>functional pruning and dense consolidation</strong>—and generative benchmarks drew a sharp boundary between them.</p>
+<p>Clustering and subspace-merging methods such as <strong><a href="https://arxiv.org/abs/2410.08589">HC-SMoE</a></strong> and joint-SVD <strong><a href="https://arxiv.org/abs/2506.13266">Sub-MoE</a></strong> group functionally similar experts and average their weights into fewer prototypes. While weight averaging holds up on multiple-choice tasks where coarse token rankings suffice, <strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong> proved that merging consistently loses to pruning on generative math, coding, and tool use. Averaging distinct specialist matrices blurs fine-grained routing control and injects interference across multi-step generation. Just as importantly, <code>REAP</code> showed that raw routing frequency is the wrong pruning criterion: scoring each expert by <strong>router gate value multiplied by expert output norm</strong> preserves low-frequency, high-impact deduction specialists that frequency counting discards.</p>
+<p>Two late-2026 methods sharpen <code>REAP</code> for an architecture like <code>Inkling-2-Mini</code>. Because <code>Inkling-2-Mini</code> uses <strong>zero shared experts</strong> and activates eight experts per token across three core passes, experts cooperate as ensembles—high-frequency syntactic experts fire alongside domain specialists, and different experts specialize in early-pass parsing versus late-pass verification. <strong><a href="https://arxiv.org/abs/2609.18916">HOPE</a></strong> and <strong><a href="https://arxiv.org/abs/2610.27123">OptEP</a></strong> show that selecting expert subsets to minimize whole-layer output reconstruction error preserves these cooperative interactions far better than independent single-expert ranking, while <strong><a href="https://arxiv.org/abs/2604.06214">REAM</a></strong> confirms that merging helps only when restricted to tightly correlated duplicate clusters around retained anchor experts.</p>
+<p>Finally, <strong><a href="https://arxiv.org/abs/2605.28207">Kim et al.&nbsp;(NeurIPS 2026 Oral)</a></strong> answered what happens when we eliminate sparse routing altogether for maximum single-GPU iteration speed: scoring experts for both routing contribution and functional diversity, then <strong>concatenating the top selected experts into one standard dense SwiGLU feed-forward block per layer</strong> followed by short logit distillation, outperformed dense-to-dense structured pruning by over six accuracy points across <code>Qwen3</code> and <code>DeepSeek</code> MoE models. That gives us two clean cuts to benchmark head-to-head on calibration data before spending training budget: keeping a tiny <strong>eight-expert sparse pool</strong> per layer for lowest initial divergence, or <strong>consolidating the top three complementary experts into one dense SwiGLU block</strong> per layer to eliminate router jitter and grouped-GEMM dispatch overhead during downstream looped-Transformer ablations.</p>
+<p>One implementation detail in <code>Inkling-2-Mini</code> requires explicit calibration under either cut. Its sigmoid router normalizes selected expert scores to sum to one and multiplies by a fixed constant (<code>route_scale</code>) before summing expert outputs. Reducing the number of active experts per token without rescaling that constant inflates per-expert amplitude and compounds norm drift across thirty-six recurrent core visits; fitting one scalar least-squares multiplier per layer on calibration activations removes that drift before training starts.</p>
+</section>
+<section id="preserving-hidden-width-periodic-depth-and-merge-closed-vocabulary" class="level3">
+<h3 class="anchored" data-anchor-id="preserving-hidden-width-periodic-depth-and-merge-closed-vocabulary">2.2 Preserving Hidden Width, Periodic Depth, and Merge-Closed Vocabulary</h3>
+<p>Once the expert tables shrink, two structural questions follow: should we also cut physical layers or hidden width, and how should we handle <code>Inkling-2-Mini</code>’s nearly one-billion-parameter vocabulary?</p>
+<p>NVIDIA’s <strong><a href="https://arxiv.org/abs/2408.11796">Minitron</a></strong> establishes a clear hierarchy between width and feed-forward compression. Slicing hidden residual width alters every attention head, normalization vector, and residual query at once, forcing expensive recovery training; keeping hidden width and attention projections untouched while compressing feed-forward capacity recovers downstream quality in roughly one percent of pretraining tokens. Depth pruning requires equal care in <code>Inkling-2-Mini</code> because its layers are organized into four identical <strong>six-layer Block Attention Residual periods</strong>—each pairing five local sliding-window layers with one global full-context attention layer. Dropping isolated layers breaks that global-attention cadence. Keeping all twenty-four attention layers untouched minimizes upfront recovery cost; if a sub-billion micro-model is desired later, cross-layer <strong><a href="https://arxiv.org/abs/2410.03765">Basis Sharing</a></strong> shows how to fold the two six-layer core periods into a single six-layer period cleanly.</p>
+<p>For the two-hundred-thousand-token embedding and unembedding tables, <strong><a href="https://arxiv.org/abs/2510.08102">Lossless Vocabulary Reduction</a></strong> and <strong><a href="https://arxiv.org/abs/2506.22694">VocabTrim</a></strong> highlight two traps to avoid. First, inserting a low-rank matrix bottleneck into the embeddings starves rare math symbols and code identifiers of representational rank. Second, slicing byte-pair tokens purely by corpus frequency can delete intermediate merge ancestors so the tokenizer shatters valid words, and <code>Inkling-2-Mini</code> places its special end-of-turn, chat, and tool delimiters at the very top of the token table. Extracting an <strong>ancestor-closed full-rank subset</strong> covering English, math, code, single-byte fallbacks, and all high-index control tokens removes over six hundred million unused multilingual parameters at zero training cost and zero unknown-token fallbacks.</p>
+</section>
+<section id="upgrading-the-loop-multi-lane-flow-delta-state-full-backprop-and-1-kv" class="level3">
+<h3 class="anchored" data-anchor-id="upgrading-the-loop-multi-lane-flow-delta-state-full-backprop-and-1-kv">2.3 Upgrading the Loop: Multi-Lane Flow, Delta State, Full Backprop, and <code>1×</code> KV</h3>
+<p>Shrinking the weights yields a compact checkpoint, but <code>Inkling-2-Mini</code>’s native cross-pass carry still limits looped-reasoning experiments. At the end of each pass, its forward loop discards layer-by-layer residual history, resets the stream back to the frozen Prelude output, and passes forward only two coarse six-layer sum vectors (<code>bank</code>) read by low-rank gates. Because those gates were trained solely at three passes—and because each pass generates distinct keys and values—the model cannot scale smoothly to deeper test-time passes without drifting out of distribution and multiplying KV-cache memory.</p>
+<p>Four recent looped-Transformer results define the upgrade:</p>
+<ol type="1">
+<li><strong>Persistent multi-lane highways raise depth gained per pass.</strong> <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong> measured how much untied capacity each recurrent iteration buys across language-model scaling ladders: single-stream recurrence hits diminishing returns quickly because fresh input anchors and intermediate deductions overwrite each other, whereas persistent multi-lane <strong><a href="https://arxiv.org/abs/2409.19606">Hyper-Connections</a></strong> substantially raise effective depth per pass—consistent with <strong><a href="https://arxiv.org/abs/2612.03907">Recurloop</a></strong>, which separates clean input anchors from evolving loop lanes.</li>
+<li><strong>Erasable fast-weight state enables selective revision and router-free halting.</strong> Pairing four unconstrained persistent lanes (<code>H</code>) with per-token <code>fp32</code> <strong><a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a></strong> associative tables (<code>S_attn</code> and <code>S_mlp</code>) replaces Inkling’s one-step <code>bank</code> with an erasable multi-pass scratchpad. Projecting write keys from fresh sublayer outputs and read queries from pre-sublayer context streams separates writing from retrieval, while pass-over-pass relative table change provides a zero-parameter fixed-point halting readout (<strong><a href="https://arxiv.org/abs/2607.20519">Halting Diagnostics</a></strong>, <strong><a href="https://arxiv.org/abs/2607.14427">Fixed-Point Halting</a></strong>).</li>
+<li><strong>Full loop backpropagation beats truncated gradients at equal compute.</strong> <strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a></strong> ran six hundred controlled scaling experiments comparing one-step/truncated backprop against full backpropagation through all recurrent passes and proved that <strong>full unrolled gradients consistently win even at matched training FLOPs</strong>, while <strong><a href="https://arxiv.org/abs/2610.12582">ELR / Koi-4B</a></strong> showed that mixed-depth training batches with residual step gates remove the shallow-loop accuracy tax. To keep full backprop memory-safe when <code>S</code> is held in <code>fp32</code>, activation checkpointing must wrap each <strong>twelve-layer core pass as a unit</strong> rather than wrapping individual sublayers—cutting saved state memory tenfold so training fits comfortably on one 80 GB GPU.</li>
+<li><strong>Settled-KV caching breaks the multi-pass memory wall.</strong> <strong><a href="https://arxiv.org/abs/2507.10524">Mixture-of-Recursions</a></strong>, <strong><a href="https://arxiv.org/abs/2611.04137">LoopKV</a></strong>, and <strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong> solve both linear KV growth and the missing-key problem when easy earlier tokens exit after one or two passes while harder later tokens loop eight times. Each completed token commits <strong>only its final settled key-value pair</strong> into a single <code>1×</code> KV cache—three times smaller than native <code>Inkling-2-Mini</code>—and parallel sequence training matches variable-halt decoding by merging strictly past settled keys with the current token’s live self-key in log-sum-exp space before Inkling’s attention-sink gate.</li>
+</ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step-0 function-preserving graft around each core sublayer (layers 6..17):</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Internal H [T, 4, D] and fp32 S [T, 8, D] run live from step 0 so outer gates get immediate gradients,</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># while zero-initialized tanh(0) == 0 readout gates guarantee exact step-0 parity with the pruned model.</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> grafted_sublayer_step(stream_in, sublayer_fn, H, S_fp32, hc_mixer, delta_cell):</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    x_in, H_norm <span class="op">=</span> hc_mixer.read_with_zero_gate(stream_in, H)         <span class="co"># equals stream_in on step 0</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    v_out        <span class="op">=</span> sublayer_fn(x_in)                                  <span class="co"># untouched attn or consolidated FFN</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    u_out, S_new <span class="op">=</span> delta_cell.update_and_zero_gated_blend(v_out, x_in, S_fp32)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    H_new        <span class="op">=</span> hc_mixer.write_lanes(H, H_norm, x_in, u_out)       <span class="co"># 4 persistent lanes across passes</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> u_out, H_new, S_new</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="low-cost-post-surgery-reasoning-recovery" class="level3">
+<h3 class="anchored" data-anchor-id="low-cost-post-surgery-reasoning-recovery">2.4 Low-Cost Post-Surgery Reasoning Recovery</h3>
+<p>After expert consolidation or pruning, ordinary language perplexity heals quickly, whereas multi-step deduction, tool planning, and error recovery require targeted rehabilitation. Three recent lines of work show how to restore genuine reasoning on a single GPU without expensive synthetic-data or sandbox bills:</p>
+<p>First, the <strong><a href="https://llmreasoning.github.io/neurips2026/">NeurIPS 2026 Reasoning Distillation Tutorial</a></strong> identifies the <strong>capacity-gap and learnability paradox</strong>: training a newly compressed small student directly on raw text traces from a foreign giant model induces surface-style mimicry, where the student copies conversational hesitation phrases while hallucinating the underlying math or code steps. Because we have the <strong>same-family white-box <code>Inkling-2-Mini</code> teacher</strong> (sharing identical tokenization, residual coordinates, and logit soft-capping), we bridge the capacity gap cleanly by supervising the pruned student with cached top-token probability distributions from <code>Inkling-2-Mini</code>, followed by short on-policy student rollouts (<strong><a href="https://arxiv.org/abs/2306.13649">GKD</a></strong>, <strong><a href="https://arxiv.org/abs/2503.07067">DistiLLM-2</a></strong>) so the student receives dense teacher correction on states it actually visits.</p>
+<p>Second, <strong><a href="https://arxiv.org/abs/2512.13607">Nemotron-Cascade</a></strong> exposes why mixed-domain reasoning RL is normally so expensive—and how to cut its GPU hours sharply. Blending short instruction prompts, medium math derivations, and long code-repair traces inside one training batch forces GPU workers to idle behind the longest rollout and slowest code verifier on every step. <code>Nemotron-Cascade</code> replaces mixed batches with <strong>sequential, domain-wise stages</strong> at uniform sequence-length caps, proving two major cost multipliers: running a brief <strong>alignment and conciseness stage first</strong> curbs repetitive verbosity before math and code training begins (cutting downstream rollout tokens more than in half while <em>improving</em> math and coding accuracy, consistent with <strong><a href="https://arxiv.org/abs/2611.02278">Concise-9B</a></strong>), and unifying instant <code>/no_think</code> and deep <code>/think</code> control flags lets one checkpoint serve both fast answers and deep reasoning without forgetting earlier stages (<strong><a href="https://arxiv.org/abs/2611.32131">OPD Effort Tiers</a></strong>). NVIDIA also released the curated stage datasets publicly and replaced live Docker execution in software-engineering RL with <strong>execution-free patch similarity rewards</strong>.</p>
+<p>Third, <strong><a href="https://arxiv.org/abs/2611.08478">Scientist World</a></strong> (<strong><a href="https://ai-scientist.world/">ai-scientist.world</a></strong>, dataset <code>zlab-princeton/scientist-world-traces</code>) provides over two thousand autonomous research and code-experiment trajectories across hundreds of published papers converted into frozen executable evaluators. Because every trajectory (<code>innovate</code> and <code>improve</code>) is already scored by an independent frozen grader (<code>FNI</code>), contrasting positive-score breakthroughs against negative-score dead ends on the same paper task—alongside extracted traceback-to-fix debugging steps—enables <strong>offline group-relative policy optimization (Offline GRPO)</strong> to restore hypothesis generation and self-correction at <strong>zero live sandbox execution cost</strong>.</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Core literature hardening each compression, looped-memory, and reasoning-recovery decision.</caption>
+<thead>
+<tr class="header">
+<th>Stream</th>
+<th>Paper</th>
+<th style="text-align: right;">Year</th>
+<th>Key Contribution</th>
+<th>Link</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>MoE Cut</strong></td>
+<td><strong>HC-SMoE</strong></td>
+<td style="text-align: right;">2024</td>
+<td>Hierarchical output clustering for retraining-free expert merging</td>
+<td><a href="https://arxiv.org/abs/2410.08589">2410.08589</a></td>
+</tr>
+<tr class="even">
+<td><strong>MoE Cut</strong></td>
+<td><strong>REAP</strong></td>
+<td style="text-align: right;">2025</td>
+<td>Gate-times-norm pruning beats expert merging on math and code</td>
+<td><a href="https://arxiv.org/abs/2510.13999">2510.13999</a></td>
+</tr>
+<tr class="odd">
+<td><strong>MoE Cut</strong></td>
+<td><strong>Kim et al.</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Diversity-scored MoE-to-Dense FFN consolidation beats dense pruning</td>
+<td><a href="https://arxiv.org/abs/2605.28207">2605.28207</a></td>
+</tr>
+<tr class="even">
+<td><strong>MoE Cut</strong></td>
+<td><strong>HOPE &amp; OptEP</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Cooperative and reconstruction-optimized expert subset selection</td>
+<td><a href="https://arxiv.org/abs/2609.18916">2609.18916</a></td>
+</tr>
+<tr class="odd">
+<td><strong>Structure</strong></td>
+<td><strong>Minitron</strong></td>
+<td style="text-align: right;">2024</td>
+<td>Preserving hidden width cuts post-pruning recovery tokens ~100×</td>
+<td><a href="https://arxiv.org/abs/2408.11796">2408.11796</a></td>
+</tr>
+<tr class="even">
+<td><strong>Structure</strong></td>
+<td><strong>Basis Sharing</strong></td>
+<td style="text-align: right;">2025</td>
+<td>Cross-layer SVD basis banks for folding periodic blocks</td>
+<td><a href="https://arxiv.org/abs/2410.03765">2410.03765</a></td>
+</tr>
+<tr class="odd">
+<td><strong>Vocab</strong></td>
+<td><strong>Chijiwa et al.</strong></td>
+<td style="text-align: right;">2025</td>
+<td>Merge-closed vocabulary reduction without unknown-token loss</td>
+<td><a href="https://arxiv.org/abs/2510.08102">2510.08102</a></td>
+</tr>
+<tr class="even">
+<td><strong>Looping</strong></td>
+<td><strong>Iso-Depth Laws</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Multi-lane Hyper-Connections raise effective capacity per loop pass</td>
+<td><a href="https://arxiv.org/abs/2604.21106">2604.21106</a></td>
+</tr>
+<tr class="odd">
+<td><strong>Looping</strong></td>
+<td><strong>Truncate or Not?</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Full loop backpropagation beats truncated BPTT at equal FLOPs</td>
+<td><a href="https://arxiv.org/abs/2610.26030">2610.26030</a></td>
+</tr>
+<tr class="even">
+<td><strong>Looping</strong></td>
+<td><strong>KV Replay</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Caching one settled KV per physical layer removes loop KV bloat</td>
+<td><a href="https://arxiv.org/abs/2611.19446">2611.19446</a></td>
+</tr>
+<tr class="odd">
+<td><strong>Distill</strong></td>
+<td><strong>Nemotron-Cascade</strong></td>
+<td style="text-align: right;">2025</td>
+<td>Conciseness first + sequential uniform-length stages cut RL cost</td>
+<td><a href="https://arxiv.org/abs/2512.13607">2512.13607</a></td>
+</tr>
+<tr class="even">
+<td><strong>Distill</strong></td>
+<td><strong>NeurIPS ’26 Tutorial</strong></td>
+<td style="text-align: right;">2026</td>
+<td>White-box logits + on-policy correction prevent style copycatting</td>
+<td><a href="https://llmreasoning.github.io/neurips2026/">Site</a></td>
+</tr>
+<tr class="odd">
+<td><strong>Traces</strong></td>
+<td><strong>Scientist World</strong></td>
+<td style="text-align: right;">2026</td>
+<td>Grader-verified research traces for $0-sandbox Offline GRPO</td>
+<td><a href="https://arxiv.org/abs/2611.08478">2611.08478</a></td>
+</tr>
+</tbody>
+</table>
+<hr>
+</section>
+</section>
+<section id="sequential-execution-plan-on-a-single-h100" class="level2">
+<h2 class="anchored" data-anchor-id="sequential-execution-plan-on-a-single-h100">3. Sequential Execution Plan on a Single H100</h2>
+<p>Using pre-cached <code>Inkling-2-Mini</code> weights alongside public <code>Nemotron-Cascade</code> and <code>Scientist World</code> datasets eliminates data-generation and weight-conversion overhead. We execute the path from <code>Inkling-2-Mini</code> to a compact <strong>1.4B dense elastic-loop core</strong> (under <code>3 GB</code> in <code>bf16</code>) in five sequential, gated steps on a single H100 GPU.</p>
+<section id="step-1-pass-stratified-calibration-and-one-shot-surgery-1-20-min" class="level3">
+<h3 class="anchored" data-anchor-id="step-1-pass-stratified-calibration-and-one-shot-surgery-1-20-min">Step 1 — Pass-Stratified Calibration and One-Shot Surgery (<code>~$1</code>, ~20 min)</h3>
+<p>We stream a small balanced calibration batch covering math, code, tool calls, and general prose through <code>Inkling-2-Mini</code> while recording per-expert functional output norms separately across core passes one, two, and three. Using those real activation statistics, we export two candidate surgical cuts—the <strong>1.4B consolidated dense model</strong> (<strong><a href="https://arxiv.org/abs/2605.28207">Kim et al.</a></strong>) and a <strong>2.5B eight-expert sparse comparison</strong> (<strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>, <strong><a href="https://arxiv.org/abs/2609.18916">HOPE</a></strong>)—with least-squares <code>route_scale</code> recalibration, an ancestor-closed <code>64k</code> full-rank vocabulary (<strong><a href="https://arxiv.org/abs/2510.08102">Chijiwa et al.</a></strong>), and the zero-gated <code>H + S</code> modules attached. Before spending another dollar, we verify exact step-zero logit parity from the <code>H + S</code> graft and compare zero-shot teacher-student KL divergence across both cuts to pick the winner empirically.</p>
+</section>
+<section id="step-2-white-box-coordinate-healing-and-bank-h-s-handoff-7.50-3.2-hr" class="level3">
+<h3 class="anchored" data-anchor-id="step-2-white-box-coordinate-healing-and-bank-h-s-handoff-7.50-3.2-hr">Step 2 — White-Box Coordinate Healing and <code>bank → H + S</code> Handoff (<code>~$7.50</code>, ~3.2 hr)</h3>
+<p>Next, we run the 4-bit <code>Inkling-2-Mini</code> teacher once over a compact mix of <code>Nemotron-Cascade</code> SFT data and cleaned <code>Scientist World</code> sub-trajectories to cache top-64 token probabilities on disk. Because all twenty-four attention layers and retained full-rank token embeddings were untouched during expert surgery, we <strong>freeze the attention backbone for the first two-thirds of this step</strong> and train only the consolidated feed-forward weights and <code>H + S</code> loop gates at three passes while cosine-decaying Inkling’s legacy <code>MessageController</code> contribution from one to zero. Once the handoff finishes, we delete all forty-eight legacy controller modules permanently and briefly unfreeze the full network at a low learning rate so layers settle together.</p>
+</section>
+<section id="step-3-dual-mode-conciseness-and-loop-depth-calibration-2-50-min" class="level3">
+<h3 class="anchored" data-anchor-id="step-3-dual-mode-conciseness-and-loop-depth-calibration-2-50-min">Step 3 — Dual-Mode Conciseness and Loop-Depth Calibration (<code>~$2</code>, ~50 min)</h3>
+<p>Following <strong><a href="https://arxiv.org/abs/2512.13607">Nemotron-Cascade</a></strong>, we establish formatting and conciseness <em>before</em> running any reasoning rollouts. Using <code>Nemotron-Cascade</code> alignment prompts capped at one thousand tokens, we bind <code>/no_think</code> prompts to <strong>one core pass</strong> and <code>/think</code> prompts to <strong>four core passes</strong> with concise step-by-step plans, adding a self-distillation term that encourages shallow passes to track settled four-pass predictions. Curbing verbose rambling here cuts the token length of every subsequent stage by more than half.</p>
+</section>
+<section id="step-4-math-and-code-sequential-cascade-with-1-settled-kv-11.80-5-hr" class="level3">
+<h3 class="anchored" data-anchor-id="step-4-math-and-code-sequential-cascade-with-1-settled-kv-11.80-5-hr">Step 4 — Math and Code Sequential Cascade with <code>1×</code> Settled-KV (<code>~$11.80</code>, ~5 hr)</h3>
+<p>We then run two short, uniform-length reasoning stages with full unrolled loop backpropagation (<strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a></strong>) and pass-boundary activation checkpointing:</p>
+<ul>
+<li><strong>Math stage (<code>~2.5 hr</code>):</strong> Trains on <code>Nemotron-Cascade-RL-Math</code> and <code>DAPO-Math-17k</code> with zero-latency rule verifiers mixed with on-policy white-box teacher reverse-KL (<strong><a href="https://arxiv.org/abs/2306.13649">GKD</a></strong>, <strong><a href="https://llmreasoning.github.io/neurips2026/">NeurIPS 2026 Tutorial</a></strong>), ramping recurrent depth from three to six passes.</li>
+<li><strong>Code and SQL stage (<code>~2.5 hr</code>):</strong> Steps up to three-thousand-token sequences on <code>Nemotron-Cascade</code> code prompts and <code>Text-to-SQL</code>, ramping core depth from four to eight passes while running thirty percent of batches with the Online-LSE <strong>Settled-KV</strong> merge (<strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong>) so the model is calibrated for single-copy KV decoding.</li>
+</ul>
+</section>
+<section id="step-5-execution-free-swe-and-scientist-world-research-rehabilitation-4.50-1.9-hr" class="level3">
+<h3 class="anchored" data-anchor-id="step-5-execution-free-swe-and-scientist-world-research-rehabilitation-4.50-1.9-hr">Step 5 — Execution-Free SWE and <code>Scientist World</code> Research Rehabilitation (<code>~$4.50</code>, ~1.9 hr)</h3>
+<p>Finally, we restore open-ended experimental reasoning and error recovery without spinning up Docker sandboxes. We combine execution-free patch-similarity rewards on <code>Nemotron-Cascade-RL-SWE</code> with <strong>Offline GRPO</strong> over <strong><a href="https://arxiv.org/abs/2611.08478">Scientist World</a></strong> trajectories—contrasting positive-<code>FNI</code> method improvements against negative-<code>FNI</code> attempts on the same paper task alongside extracted traceback-to-fix debugging pairs—and calibrate the zero-parameter <code>ΔS</code> early-stopping threshold on held-out reasoning benchmarks.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Joint loss across Steps 4-5: combines same-family white-box sparse teacher KL</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># with execution-free / Scientist-World FNI group-relative advantage weighting.</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> cascade_reasoning_loss(student, tokens, resp_mask, deep_passes, top64_idx, top64_logp, group_adv<span class="op">=</span><span class="va">None</span>):</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    logits <span class="op">=</span> student(tokens, num_passes<span class="op">=</span>deep_passes, pass_checkpoint<span class="op">=</span><span class="va">True</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    s_top  <span class="op">=</span> F.log_softmax(logits, dim<span class="op">=-</span><span class="dv">1</span>).gather(<span class="op">-</span><span class="dv">1</span>, top64_idx)                  <span class="co"># [T, 64]</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    kl_kd  <span class="op">=</span> F.kl_div(s_top, top64_logp.exp(), reduction<span class="op">=</span><span class="st">"batchmean"</span>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> group_adv <span class="kw">is</span> <span class="va">None</span>:</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> kl_kd</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    tok_lp  <span class="op">=</span> F.log_softmax(logits[:<span class="op">-</span><span class="dv">1</span>], dim<span class="op">=-</span><span class="dv">1</span>).gather(<span class="op">-</span><span class="dv">1</span>, tokens[<span class="dv">1</span>:].unsqueeze(<span class="op">-</span><span class="dv">1</span>)).squeeze(<span class="op">-</span><span class="dv">1</span>)</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    pg_loss <span class="op">=</span> <span class="op">-</span>(group_adv[<span class="dv">1</span>:] <span class="op">*</span> tok_lp <span class="op">*</span> resp_mask[<span class="dv">1</span>:]).<span class="bu">sum</span>() <span class="op">/</span> resp_mask[<span class="dv">1</span>:].<span class="bu">sum</span>().clamp_min(<span class="fl">1.0</span>)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">0.5</span> <span class="op">*</span> kl_kd <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> pg_loss</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<table class="caption-top table">
+<caption><strong>Table 2.</strong> End-to-end single-H100 execution budget and verification gates.</caption>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Primary Mechanism</th>
+<th>Core Passes</th>
+<th style="text-align: right;">Seq Cap</th>
+<th style="text-align: right;">1×H100 Hours</th>
+<th style="text-align: right;">Est. Cost</th>
+<th>Verification Gate</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>1. Calibration &amp; Surgery</strong></td>
+<td><code>REAP</code> / <code>Kim et al.</code> cut + <code>64k</code> vocab + <code>H + S</code></td>
+<td>3</td>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">0.35 hr</td>
+<td style="text-align: right;"><code>$0.85</code></td>
+<td>Step-0 parity &amp; zero-shot KL pick</td>
+</tr>
+<tr class="even">
+<td><strong>2. White-Box Heal</strong></td>
+<td>Top-64 teacher cache + frozen-attn <code>H + S</code> handoff</td>
+<td>3</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">3.15 hr</td>
+<td style="text-align: right;"><code>$7.40</code></td>
+<td>Legacy <code>bank</code> deleted at parity</td>
+</tr>
+<tr class="odd">
+<td><strong>3. Dual-Mode Concise</strong></td>
+<td><code>Nemotron-Cascade</code> IF; <code>/no_think</code> vs <code>/think</code></td>
+<td>1 vs 4</td>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">0.85 hr</td>
+<td style="text-align: right;"><code>$2.00</code></td>
+<td>Compact lengths &amp; mode split</td>
+</tr>
+<tr class="even">
+<td><strong>4. Math &amp; Code Cascade</strong></td>
+<td>Full-BP <code>H + S</code> + teacher OPD + <code>1×</code> Settled-KV</td>
+<td>3 → 8</td>
+<td style="text-align: right;">3,072</td>
+<td style="text-align: right;">5.00 hr</td>
+<td style="text-align: right;"><code>$11.80</code></td>
+<td>Monotonic climb across 1–8 passes</td>
+</tr>
+<tr class="odd">
+<td><strong>5. Research &amp; SWE Rehab</strong></td>
+<td><code>Scientist World</code> <code>FNI</code> Offline GRPO + <code>ΔS</code> tune</td>
+<td>4 → 8</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">1.90 hr</td>
+<td style="text-align: right;"><code>$4.45</code></td>
+<td><code>+FNI</code> holdout &amp; <code>ΔS</code> FLOP cut</td>
+</tr>
+<tr class="even">
+<td><strong>Total Pipeline</strong></td>
+<td><strong>1.4B Dense Elastic-Loop Reasoning Core</strong></td>
+<td><strong>1..16</strong></td>
+<td style="text-align: right;"><strong>1k → 4k</strong></td>
+<td style="text-align: right;"><strong>11.25 hr</strong></td>
+<td style="text-align: right;"><strong><code>~$26.50</code></strong></td>
+<td><strong>Future loop ablations <code>~$5</code>/run</strong></td>
+</tr>
+</tbody>
+</table>
+
+
+<p>Posts I am still working on. They can change or have mistakes.</p>
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
