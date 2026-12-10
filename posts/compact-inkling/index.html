@@ -352,7 +352,7 @@ div.csl-indent {
   <ul class="collapse">
   <li><a href="#teacher-anatomy-and-surgical-cuts" id="toc-teacher-anatomy-and-surgical-cuts" class="nav-link" data-scroll-target="#teacher-anatomy-and-surgical-cuts">1. Teacher Anatomy and Surgical Cuts</a></li>
   <li><a href="#four-lane-highway-h-and-gated-delta-memory-s" id="toc-four-lane-highway-h-and-gated-delta-memory-s" class="nav-link" data-scroll-target="#four-lane-highway-h-and-gated-delta-memory-s">2. Four-Lane Highway <code>H</code> and Gated-Delta Memory <code>S</code></a></li>
-  <li><a href="#single-slot-1-settled-replay-and-online-distillation" id="toc-single-slot-1-settled-replay-and-online-distillation" class="nav-link" data-scroll-target="#single-slot-1-settled-replay-and-online-distillation">3. Single-Slot <code>1×</code> Settled Replay and Online Distillation</a></li>
+  <li><a href="#single-slot-1-cache-replay-and-online-distillation" id="toc-single-slot-1-cache-replay-and-online-distillation" class="nav-link" data-scroll-target="#single-slot-1-cache-replay-and-online-distillation">3. Single-Slot <code>1×</code> Cache Replay and Online Distillation</a></li>
   </ul></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
@@ -539,7 +539,8 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-<p>Profiling angular Block Influence <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[11]</a></span> and functional expert norms <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span> across all <code>24</code> layers (<a href="#appendix-details">Appendix B</a>) uncovers a sharp split inside the core: <strong><code>B2</code> reuses nearly the same top-8 experts on every pass, whereas <code>B3</code> rotates into completely disjoint expert subsets by Pass 3</strong> (<code>L17*</code> has zero overlap between Pass-1 and Pass-3 top-8 experts). In Prelude and Coda, angular influence peaks in <code>L01, L05*</code> and <code>L22, L23*</code>. We therefore test four depth cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> with <code>B2</code> vs.&nbsp;<code>B3</code>, and <code>6+12+6</code>) crossed with two calibrated FFN compressions—pass-max <strong><code>MoE-8</code> (<code>top-2</code>)</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span> with least-squares <code>route_scale</code> calibration versus diversity-merged <strong><code>Dense-3</code> SwiGLU</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[13]</a></span>—on top of a lossless <strong>ancestor-closed <code>64k</code> BPE slice</strong> <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[14]</a></span> and post-step hypersphere row-norm projection.</p>
+<p>Profiling all <code>24</code> teacher layers (<a href="#appendix-details">Appendix B</a>) uncovers a clear split inside the looped core: <strong>Bucket <code>B2</code> reuses nearly the same top-8 experts on every pass, whereas Bucket <code>B3</code> rotates into completely different experts on Pass 3</strong> (<code>L17*</code> shares zero top-8 experts between Pass 1 and Pass 3). Measuring how much each layer turns the hidden vector’s direction <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[11]</a></span> also shows that Prelude and Coda updates concentrate in <code>L01, L05*</code> and <code>L22, L23*</code>.</p>
+<p>Based on this profile, we test four layer cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> with <code>B2</code> vs.&nbsp;<code>B3</code>, and <code>6+12+6</code>) and two ways to shrink the <code>128</code> experts per layer: keeping the <strong><code>8</code> strongest routed experts (<code>MoE-8</code>, <code>top-2</code>)</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span> versus merging <code>3</code> diverse experts into one <strong>dense SwiGLU (<code>Dense-3</code>)</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[13]</a></span>. We also trim the <code>201k</code> BPE tokenizer to the top <code>64k</code> tokens while keeping all BPE merge parents so text still tokenizes losslessly <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[14]</a></span>, and rescale pretrained weight rows back to their initial length after every optimizer step.</p>
 </section>
 <section id="four-lane-highway-h-and-gated-delta-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="four-lane-highway-h-and-gated-delta-memory-s">2. Four-Lane Highway <code>H</code> and Gated-Delta Memory <code>S</code></h3>
@@ -1111,13 +1112,13 @@ body.quarto-dark .ink-df-wrap {
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    g      <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="single-slot-1-settled-replay-and-online-distillation" class="level3">
-<h3 class="anchored" data-anchor-id="single-slot-1-settled-replay-and-online-distillation">3. Single-Slot <code>1×</code> Settled Replay and Online Distillation</h3>
-<p>To keep inference cache memory constant regardless of how many passes each turn runs, already-settled tokens commit <strong>only their final-pass <code>(K, V)</code> and <code>3</code> causal <code>ShortConv</code> lags</strong> (<code>1× Settled-KV + 1× Settled-SConv</code>). During parallel sequence training, strictly past tokens expose detached settled states while the self-diagonal uses the active token’s live current-pass key and value, merged in exact log-sum-exp space before <code>Inkling</code>’s sink gate (<a href="#appendix-details">Appendix B</a>).</p>
-<p>We distill online on <code>H200</code> GPUs with the frozen <code>26.1B</code> teacher in memory across a balanced <code>4K/8K</code> mix of FineWeb-Edu, Math/Logic, Code/SQL, and Multi-Turn Tool dialogues (<a href="#appendix-setup">Appendix A</a>):</p>
+<section id="single-slot-1-cache-replay-and-online-distillation" class="level3">
+<h3 class="anchored" data-anchor-id="single-slot-1-cache-replay-and-online-distillation">3. Single-Slot <code>1×</code> Cache Replay and Online Distillation</h3>
+<p>To keep inference cache memory fixed regardless of how many passes each turn runs, settled tokens save <strong>only their final-pass <code>(K, V)</code> and <code>3</code> recent <code>ShortConv</code> inputs</strong> (<code>1× Settled-KV + 1× Settled-SConv</code>) <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span>. During parallel sequence training, past tokens expose those saved final-pass states while each token’s self-attention diagonal uses its live current-pass key and value (<a href="#appendix-details">Appendix B</a>).</p>
+<p>We train online on <code>H200</code> GPUs with the frozen <code>26.1B</code> teacher in memory across a balanced <code>4K/8K</code> mix of prose, math, code, and multi-turn tool dialogues (<a href="#appendix-setup">Appendix A</a>):</p>
 <ol type="1">
-<li><strong>Stage 2 (Coordinate &amp; Top-64 KL Healing).</strong> Aligns unit-RMS Prelude and Core exits via cosine loss alongside tiled top-64 plus tail forward KL <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[18]</a></span>.</li>
-<li><strong>Stage 3 (Elastic Full-BP, <code>LoOPSD</code>, &amp; <code>GKD</code>).</strong> Unrolls random <code>1..12</code> pass depths under full loop backpropagation <span class="citation" data-cites="xiong2026truncate ladhak2026elr"><a href="#ref-xiong2026truncate" role="doc-biblioref">[19]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>, blending the teacher with the student’s own <code>10</code>-pass rollout (<strong>LoOPSD</strong> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[21]</a></span>), <code>60%</code> settled-cache replay, and live on-policy student tail rollouts (<strong>GKD</strong> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[22]</a></span>).</li>
+<li><strong>Stage 2 (Stage &amp; Logit Alignment).</strong> Matches Prelude and Core output directions via cosine loss alongside top-64 teacher logit KL <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[18]</a></span>.</li>
+<li><strong>Stage 3 (Mixed-Pass Loops &amp; Self-Distillation).</strong> Samples <code>1..12</code> passes per step with full loop backpropagation <span class="citation" data-cites="xiong2026truncate ladhak2026elr"><a href="#ref-xiong2026truncate" role="doc-biblioref">[19]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>, blending teacher logits with the student’s own <code>10</code>-pass rollout (<strong>LoOPSD</strong> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[21]</a></span>), <code>60%</code> single-slot cache replay, and live student continuations (<strong>GKD</strong> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[22]</a></span>).</li>
 </ol>
 </section>
 </section>
@@ -2675,7 +2676,7 @@ body.quarto-dark .ci-pass-widget {
 </section>
 <section id="appendix-details" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-details">Appendix B: 24-Layer Teacher Profile and <code>1×</code> Settled Replay</h2>
-<p>Table 9 lists per-layer angular Block Influence and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across <code>Inkling-2-Mini</code>, followed by the natural-log LSE self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
+<p>Table 9 reports how much each teacher layer turns the hidden vector’s direction alongside Pass-1 versus Pass-3 top-eight expert overlap, followed by the log-sum-exp self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
 <table class="caption-top table">
 <caption><strong>Table 9.</strong> Grouped <code>24</code>-layer angular Block Influence and core expert specialization profile of <code>Inkling-2-Mini</code>.</caption>
 <thead>
@@ -2683,10 +2684,10 @@ body.quarto-dark .ci-pass-widget {
 <th>Layer</th>
 <th>Bucket</th>
 <th>Attention</th>
-<th style="text-align: right;">Pass 1 BI</th>
-<th style="text-align: right;">Pass 2 BI</th>
-<th style="text-align: right;">Pass 3 BI</th>
-<th style="text-align: right;">P1–P3 Jaccard</th>
+<th style="text-align: right;">Pass 1 Turn</th>
+<th style="text-align: right;">Pass 2 Turn</th>
+<th style="text-align: right;">Pass 3 Turn</th>
+<th style="text-align: right;">P1–P3 Overlap</th>
 <th style="text-align: right;">3p Unique</th>
 <th>Surgery</th>
 </tr>
