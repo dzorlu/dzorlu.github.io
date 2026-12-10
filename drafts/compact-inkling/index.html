@@ -343,7 +343,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#step-3-mixed-depth-full-backprop-unrolling-1-kv-sconv-replay-and-on-policy-kd" id="toc-step-3-mixed-depth-full-backprop-unrolling-1-kv-sconv-replay-and-on-policy-kd" class="nav-link" data-scroll-target="#step-3-mixed-depth-full-backprop-unrolling-1-kv-sconv-replay-and-on-policy-kd">Step 3 — Mixed-Depth Full-Backprop Unrolling, <code>1×</code> <code>KV + SConv Replay</code>, and On-Policy KD</a></li>
   <li><a href="#step-4-held-out-benchmark-δs-health-audit" id="toc-step-4-held-out-benchmark-δs-health-audit" class="nav-link" data-scroll-target="#step-4-held-out-benchmark-δs-health-audit">Step 4 — Held-Out Benchmark &amp; <code>ΔS</code> Health Audit</a></li>
   </ul></li>
-  <li><a href="#live-execution-log-changelog" id="toc-live-execution-log-changelog" class="nav-link" data-scroll-target="#live-execution-log-changelog">5. Live Execution Log &amp; Changelog</a></li>
+  <li><a href="#empirical-findings" id="toc-empirical-findings" class="nav-link" data-scroll-target="#empirical-findings">5. Empirical Findings</a>
+  <ul class="collapse">
+  <li><a href="#step-0-native-teacher-pass-lock-and-core-bucket-asymmetry" id="toc-step-0-native-teacher-pass-lock-and-core-bucket-asymmetry" class="nav-link" data-scroll-target="#step-0-native-teacher-pass-lock-and-core-bucket-asymmetry">5.1 Step 0: Native Teacher Pass Lock and Core Bucket Asymmetry</a></li>
+  </ul></li>
+  <li><a href="#live-execution-log-changelog" id="toc-live-execution-log-changelog" class="nav-link" data-scroll-target="#live-execution-log-changelog">6. Live Execution Log &amp; Changelog</a></li>
   </ul>
 </nav>
 </nav>
@@ -458,7 +462,7 @@ Bucket B4 — Coda (run 1x):       [ L18  L19  L20  L21  L22 | L23* ]
 </tr>
 <tr class="odd">
 <td><strong><code>2 + 6 + 2</code> One-Bucket Core</strong></td>
-<td><code>L4..L5*</code>, <code>B2</code> or <code>B3</code>, <code>L22..L23*</code></td>
+<td><code>L1, L5*</code>, <code>B2</code> or <code>B3</code>, <code>L22..L23*</code></td>
 <td style="text-align: right;"><code>0.80B</code></td>
 <td style="text-align: right;"><code>1.20B</code></td>
 <td>Keeps 1 full Core bucket; fast KD heal</td>
@@ -1334,13 +1338,213 @@ body.quarto-dark .ink-df-wrap {
 <hr>
 </section>
 </section>
+<section id="empirical-findings" class="level2">
+<h2 class="anchored" data-anchor-id="empirical-findings">5. Empirical Findings</h2>
+<section id="step-0-native-teacher-pass-lock-and-core-bucket-asymmetry" class="level3">
+<h3 class="anchored" data-anchor-id="step-0-native-teacher-pass-lock-and-core-bucket-asymmetry">5.1 Step 0: Native Teacher Pass Lock and Core Bucket Asymmetry</h3>
+<p>Profiling the dequantized <code>Inkling-2-Mini</code> teacher across all twenty-four layers and four core pass depths over our sliced vocabulary reveals why replacing the native <code>bank</code> is necessary and how the two core buckets divide labor.</p>
+<table class="caption-top table">
+<caption><strong>Table 6.</strong> Held-out teacher validation perplexity across core loop counts over the ancestor-closed vocabulary.</caption>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Core Passes</th>
+<th style="text-align: right;">Prose PPL</th>
+<th style="text-align: right;">Math PPL</th>
+<th style="text-align: right;">Code PPL</th>
+<th style="text-align: right;">Multi-Turn PPL</th>
+<th style="text-align: right;">Mean NLL</th>
+<th style="text-align: right;">Mean PPL</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;"><strong><code>1</code> Pass</strong></td>
+<td style="text-align: right;"><code>13.854</code></td>
+<td style="text-align: right;"><code>3.405</code></td>
+<td style="text-align: right;"><code>4.393</code></td>
+<td style="text-align: right;"><code>7.292</code></td>
+<td style="text-align: right;"><code>1.8301</code></td>
+<td style="text-align: right;"><code>6.235</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><strong><code>2</code> Passes</strong></td>
+<td style="text-align: right;"><code>10.913</code></td>
+<td style="text-align: right;"><code>2.798</code></td>
+<td style="text-align: right;"><code>4.538</code></td>
+<td style="text-align: right;"><code>6.370</code></td>
+<td style="text-align: right;"><code>1.6958</code></td>
+<td style="text-align: right;"><code>5.451</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><strong><code>3</code> Passes</strong></td>
+<td style="text-align: right;"><strong><code>7.317</code></strong></td>
+<td style="text-align: right;"><strong><code>2.370</code></strong></td>
+<td style="text-align: right;"><strong><code>4.034</code></strong></td>
+<td style="text-align: right;"><code>7.133</code></td>
+<td style="text-align: right;"><strong><code>1.5531</code></strong></td>
+<td style="text-align: right;"><strong><code>4.726</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><strong><code>4</code> Passes</strong></td>
+<td style="text-align: right;"><code>9.993</code></td>
+<td style="text-align: right;"><code>2.758</code></td>
+<td style="text-align: right;"><code>4.054</code></td>
+<td style="text-align: right;"><strong><code>6.209</code></strong></td>
+<td style="text-align: right;"><code>1.6355</code></td>
+<td style="text-align: right;"><code>5.132</code></td>
+</tr>
+</tbody>
+</table>
+<p>Native <code>Inkling-2-Mini</code> sharpens predictions through its pretrained three-pass horizon—especially on mathematical deduction and prose—and immediately regresses when unrolled to a fourth pass, confirming that its unnormalized one-pass <code>bank</code> is locked to its fixed pretraining loop count.</p>
+<table class="caption-top table">
+<caption><strong>Table 7.</strong> Per-pass angular Block Influence and top-eight expert routing overlap across <code>Inkling-2-Mini</code>’s twelve core layers.</caption>
+<thead>
+<tr class="header">
+<th>Core Layer</th>
+<th>Bucket</th>
+<th>Attention</th>
+<th style="text-align: right;">Pass 1 BI</th>
+<th style="text-align: right;">Pass 2 BI</th>
+<th style="text-align: right;">Pass 3 BI</th>
+<th style="text-align: right;">P1–P3 Jaccard</th>
+<th style="text-align: right;">3-Pass Unique</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong><code>L06</code></strong></td>
+<td><code>B2</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0008</code></td>
+<td style="text-align: right;"><code>0.0029</code></td>
+<td style="text-align: right;"><code>0.0045</code></td>
+<td style="text-align: right;"><code>0.143</code></td>
+<td style="text-align: right;"><code>17</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L07</code></strong></td>
+<td><code>B2</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0833</code></td>
+<td style="text-align: right;"><code>0.0413</code></td>
+<td style="text-align: right;"><code>0.0340</code></td>
+<td style="text-align: right;"><code>0.778</code></td>
+<td style="text-align: right;"><code>10</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>L08</code></strong></td>
+<td><code>B2</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0714</code></td>
+<td style="text-align: right;"><code>0.0375</code></td>
+<td style="text-align: right;"><code>0.0283</code></td>
+<td style="text-align: right;"><code>0.778</code></td>
+<td style="text-align: right;"><code>9</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L09</code></strong></td>
+<td><code>B2</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0813</code></td>
+<td style="text-align: right;"><code>0.0424</code></td>
+<td style="text-align: right;"><code>0.0324</code></td>
+<td style="text-align: right;"><code>0.600</code></td>
+<td style="text-align: right;"><code>10</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>L10</code></strong></td>
+<td><code>B2</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0805</code></td>
+<td style="text-align: right;"><code>0.0515</code></td>
+<td style="text-align: right;"><code>0.0433</code></td>
+<td style="text-align: right;"><code>0.455</code></td>
+<td style="text-align: right;"><code>11</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L11*</code></strong></td>
+<td><code>B2</code></td>
+<td>Full Global</td>
+<td style="text-align: right;"><code>0.1001</code></td>
+<td style="text-align: right;"><code>0.0800</code></td>
+<td style="text-align: right;"><code>0.0898</code></td>
+<td style="text-align: right;"><code>0.778</code></td>
+<td style="text-align: right;"><code>10</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>L12</code></strong></td>
+<td><code>B3</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0010</code></td>
+<td style="text-align: right;"><code>0.0012</code></td>
+<td style="text-align: right;"><code>0.0012</code></td>
+<td style="text-align: right;"><code>0.333</code></td>
+<td style="text-align: right;"><code>13</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L13</code></strong></td>
+<td><code>B3</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.1803</code></td>
+<td style="text-align: right;"><code>0.1401</code></td>
+<td style="text-align: right;"><code>0.1248</code></td>
+<td style="text-align: right;"><code>0.333</code></td>
+<td style="text-align: right;"><code>13</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>L14</code></strong></td>
+<td><code>B3</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.1292</code></td>
+<td style="text-align: right;"><code>0.1107</code></td>
+<td style="text-align: right;"><code>0.1129</code></td>
+<td style="text-align: right;"><code>0.067</code></td>
+<td style="text-align: right;"><code>17</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L15</code></strong></td>
+<td><code>B3</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.1052</code></td>
+<td style="text-align: right;"><code>0.0871</code></td>
+<td style="text-align: right;"><code>0.1030</code></td>
+<td style="text-align: right;"><code>0.333</code></td>
+<td style="text-align: right;"><code>13</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>L16</code></strong></td>
+<td><code>B3</code></td>
+<td>Local SWA</td>
+<td style="text-align: right;"><code>0.0938</code></td>
+<td style="text-align: right;"><code>0.0809</code></td>
+<td style="text-align: right;"><code>0.1632</code></td>
+<td style="text-align: right;"><code>0.067</code></td>
+<td style="text-align: right;"><code>17</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>L17*</code></strong></td>
+<td><code>B3</code></td>
+<td>Full Global</td>
+<td style="text-align: right;"><code>0.1200</code></td>
+<td style="text-align: right;"><code>0.0858</code></td>
+<td style="text-align: right;"><strong><code>0.4019</code></strong></td>
+<td style="text-align: right;"><strong><code>0.000</code></strong></td>
+<td style="text-align: right;"><strong><code>22</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>The two core buckets specialize differently across passes: Bucket <code>B2</code> reuses nearly the same top specialists on every pass—making it highly compressible under a small expert budget—whereas Bucket <code>B3</code> rotates into completely disjoint expert subsets by the final pass and concentrates the model’s single largest angular update in <code>L17*</code>. Across the outer stages, angular influence peaks in <code>L1</code> and <code>L5*</code> inside the Prelude and <code>L22</code> and <code>L23*</code> inside the Coda, selecting those exact anchor pairs for our <code>2 + 6 + 2</code> ablation arms.</p>
+<hr>
+</section>
+</section>
 <section id="live-execution-log-changelog" class="level2">
-<h2 class="anchored" data-anchor-id="live-execution-log-changelog">5. Live Execution Log &amp; Changelog</h2>
+<h2 class="anchored" data-anchor-id="live-execution-log-changelog">6. Live Execution Log &amp; Changelog</h2>
 <p>This section tracks every verified milestone, code invariant, and empirical result as the build progresses.</p>
 <ul>
 <li><strong>2026-12-09 (Critique &amp; Plan Hardening):</strong> Audited the surgical plan against <code>Inkling2Model</code> and <code>Inkling2Attention</code>. Added <code>1×</code> <code>Settled-SConv</code> lag caching alongside <code>1×</code> <code>Settled-KV</code>, continuous intra-document offsets for RoPE-free <code>RelLogitsProj</code>, decoupled <code>3× (Q, K, V)</code> <code>H</code>-readouts on Full-Attention layers (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>), shared <code>[8, 256]</code> <code>(S_attn, S_mlp)</code> tables across core layers, hypersphere <code>project_row_norms()</code> support for both MoE and consolidated dense FFNs, and full Modal <code>H200</code> cost accounting (noting that all downstream RL runs in <code>miles</code>).</li>
-<li><strong>2026-12-09 (Milestone 1 — <code>inkling-hs</code> Codebase &amp; Local Invariant Suite Passed):</strong> Confirmed <code>/models/Inkling-2-Mini-bf16</code> (<code>25</code> pure <code>bf16</code> text shards, <code>52.1 GB</code>) on the <code>inkling2-mini</code> Modal volume. Built the standalone surgical package (<code>inkling_hs/</code>) and passed all six local invariant tests: (1) static/dynamic <code>ShortConv</code> chunked &amp; <code>Settled-SConv</code> replay parity, (2) parallel <code>Settled-KV + Settled-SConv</code> vs.&nbsp;single-token decode parity across multi-document boundaries and SWA ring eviction, (3) 100% non-zero step-zero gradients, 16-pass norm stability, and bitwise <code>0.0</code> pass-checkpoint gradient parity, (4) <code>project_row_norms()</code> hypersphere safety sparing <code>H</code> and <code>S</code>, (5) ancestor-closed <code>64k</code> BPE vocabulary slicing + least-squares <code>REAP</code>/<code>Kim et al.</code> surgery + <code>miles</code>-compatible HF export, and (6) procedural <code>Countdown-4</code>, <code>ZebraLogic</code> CSP, and <code>RULER</code> generators/verifiers.</li>
-<li><strong>2026-12-09 (Milestone 2 — Step 0 Data Prep, <code>64k</code> Vocab Slice &amp; 24-Layer Teacher Profiling):</strong> <em>In progress on Modal (<code>inkling-hs-pipeline</code>).</em></li>
+<li><strong>2026-12-09 (Milestone 1 — <code>inkling-hs</code> Codebase, <code>miles</code> Adapter &amp; 7 Invariant Tests Passed):</strong> Confirmed <code>/models/Inkling-2-Mini-bf16</code> (<code>25</code> pure <code>bf16</code> text shards, <code>52.1 GB</code>) on the <code>inkling2-mini</code> Modal volume. Built <code>inkling_hs/</code> (including <code>miles_adapter.py</code> matching <code>miles</code>’s TorchTitan <code>Decoder</code> contract and persisting per-layer least-squares <code>route_scale_buf</code> across safetensors export/reload) and passed all seven local invariant tests (<code>0.0</code> bitwise checkpoint reload parity, <code>1.7e-4</code> parallel <code>Settled-KV + Settled-SConv</code> vs.&nbsp;single-token decode parity, <code>0.0</code> pass-checkpoint gradient parity, <code>16</code>-pass norm stability, and <code>project_row_norms()</code> safety).</li>
+<li><strong>2026-12-10 (Milestone 2 — Step 0 Data Prep, <code>64k</code> BPE Slice &amp; 24-Layer Teacher Profile Completed):</strong> Built the <code>143.2M</code>-token four-domain packed training set (<code>15</code> shards interleaving <code>4K</code> and <code>8K</code> spans), <code>4.0M</code>-token calibration set, held-out <code>MATH-500</code> / <code>Countdown-4</code> / <code>ZebraLogic</code> / <code>4K–64K RULER</code> evaluation suites, and <code>64,000</code>-token ancestor-closed BPE tokenizer (<code>3.0</code> CPU minutes). Profiled the <code>26.1B</code> <code>bf16</code> teacher on <code>H200</code> (<code>48.56 GiB</code> VRAM) across <code>1.5M</code> tokens and <code>1..4</code> passes, confirming the four-pass native <code>bank</code> degradation (<strong>Table 6</strong>) and uncovering the Bucket <code>B2</code> pass-reuse vs.&nbsp;Bucket <code>B3</code> pass-rotation split (<strong>Table 7</strong>). Selected peak-influence outer anchors <code>L1, L5*</code> and <code>L22, L23*</code> for <code>2 + 6 + 2</code>.</li>
+<li><strong>2026-12-10 (Milestone 3 — Step 1 Parallel 9-Arm Surgical Shootout):</strong> <em>Running in parallel across 9 Modal <code>H200</code> containers (<code>1+1+1</code> dense, <code>1+2+1</code> dense/MoE, <code>2+6+2_B2</code> dense/MoE, <code>2+6+2_B3</code> dense/MoE, <code>6+12+6</code> dense/MoE).</em></li>
 </ul>
 
 
