@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-10">
-<meta name="description" content="Shrinking a 26B pretrained looped MoE into a 1.2B elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.">
+<meta name="description" content="Shrinking a pretrained looped MoE into a compact, elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.">
 
 <title>Surgery on Inkling-2-Mini – Tinkerings</title>
 <style>
@@ -350,15 +350,15 @@ div.csl-indent {
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
   <li><a href="#architecture-and-surgical-changes" id="toc-architecture-and-surgical-changes" class="nav-link" data-scroll-target="#architecture-and-surgical-changes">Architecture and Surgical Changes</a>
   <ul class="collapse">
-  <li><a href="#the-10-layer-backbone-we-kept" id="toc-the-10-layer-backbone-we-kept" class="nav-link" data-scroll-target="#the-10-layer-backbone-we-kept">1. The <code>10</code>-Layer Backbone We Kept</a></li>
+  <li><a href="#how-inkling-2-mini-loopsand-which-layers-we-keep" id="toc-how-inkling-2-mini-loopsand-which-layers-we-keep" class="nav-link" data-scroll-target="#how-inkling-2-mini-loopsand-which-layers-we-keep">1. How <code>Inkling-2-Mini</code> Loops—and Which Layers We Keep</a></li>
   <li><a href="#four-lane-highway-h-and-gated-delta-memory-s" id="toc-four-lane-highway-h-and-gated-delta-memory-s" class="nav-link" data-scroll-target="#four-lane-highway-h-and-gated-delta-memory-s">2. Four-Lane Highway <code>H</code> and Gated-Delta Memory <code>S</code></a></li>
   <li><a href="#keeping-a-single-1-kv-cache" id="toc-keeping-a-single-1-kv-cache" class="nav-link" data-scroll-target="#keeping-a-single-1-kv-cache">3. Keeping a Single <code>1×</code> KV Cache</a></li>
-  <li><a href="#online-distillation-healing-surgery-and-making-loops-elastic" id="toc-online-distillation-healing-surgery-and-making-loops-elastic" class="nav-link" data-scroll-target="#online-distillation-healing-surgery-and-making-loops-elastic">4. Online Distillation: Healing Surgery and Making Loops Elastic</a></li>
+  <li><a href="#three-stage-online-distillation" id="toc-three-stage-online-distillation" class="nav-link" data-scroll-target="#three-stage-online-distillation">4. Three-Stage Online Distillation</a></li>
   </ul></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
-  <li><a href="#nine-arm-surgical-shootout" id="toc-nine-arm-surgical-shootout" class="nav-link" data-scroll-target="#nine-arm-surgical-shootout">1. Nine-Arm Surgical Shootout</a></li>
-  <li><a href="#pass-extrapolation-and-δs-convergence" id="toc-pass-extrapolation-and-δs-convergence" class="nav-link" data-scroll-target="#pass-extrapolation-and-δs-convergence">2. <code>1 → 16</code> Pass Extrapolation and <code>ΔS</code> Convergence</a></li>
+  <li><a href="#stage-1-nine-arm-surgical-shootout" id="toc-stage-1-nine-arm-surgical-shootout" class="nav-link" data-scroll-target="#stage-1-nine-arm-surgical-shootout">1. Stage 1: Nine-Arm Surgical Shootout</a></li>
+  <li><a href="#stages-2-3-1-16-pass-extrapolation-and-δs-convergence" id="toc-stages-2-3-1-16-pass-extrapolation-and-δs-convergence" class="nav-link" data-scroll-target="#stages-2-3-1-16-pass-extrapolation-and-δs-convergence">2. Stages 2 &amp; 3: <code>1 → 16</code> Pass Extrapolation and <code>ΔS</code> Convergence</a></li>
   <li><a href="#single-slot-1-cache-parity-and-generative-reasoning" id="toc-single-slot-1-cache-parity-and-generative-reasoning" class="nav-link" data-scroll-target="#single-slot-1-cache-parity-and-generative-reasoning">3. Single-Slot <code>1×</code> Cache Parity and Generative Reasoning</a></li>
   </ul></li>
   <li><a href="#selected-base-model-for-downstream-post-training" id="toc-selected-base-model-for-downstream-post-training" class="nav-link" data-scroll-target="#selected-base-model-for-downstream-post-training">Selected Base Model for Downstream Post-Training</a></li>
@@ -390,7 +390,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Shrinking a 26B pretrained looped MoE into a 1.2B elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.
+    Shrinking a pretrained looped MoE into a compact, elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.
   </div>
 </div>
 
@@ -415,20 +415,20 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Summary</span></p>
-<p><strong>Inkling-2-Mini</strong> is pretrained as a looped Mixture-of-Experts language model (<code>Prelude + 3× Core + Coda</code>), yet <code>94%</code> of its <code>26.1B</code> weights sit in sparse routed experts and its pass-reset shelf locks inference to <code>3</code> passes—degrading immediately on Pass 4. We compress <code>Inkling-2-Mini</code> by <code>21×</code> into <strong>Compact Inkling-HS</strong> (<code>1.22B</code> stored / <code>0.74B</code> active, <code>2.27 GiB</code>), an elastic <code>10</code>-layer base model built for single-GPU reasoning and reinforcement learning. Profiling all <code>24</code> teacher layers reveals that the first <code>6</code>-layer core bucket reuses the same experts on every pass, while the second <code>6</code>-layer bucket (<code>B3</code>) rotates across disjoint specialists on deeper passes. Keeping <code>B3</code> with <code>8</code> calibrated experts alongside outer anchor layers, replacing the reset shelf and <code>1</code>-pass <code>bank</code> with a <code>4</code>-lane residual highway (<code>H</code>) and shared per-layer gated-delta memory (<code>S</code>), and collapsing KV and <code>ShortConv</code> states into a single settled cache slot unlocks smooth <code>1 → 16</code> pass scaling, zero-parameter <code>ΔS</code> halting, and teacher-level code fidelity.</p>
+<p><strong>Inkling-2-Mini</strong> is pretrained as a looped Mixture-of-Experts language model, yet nearly all of its weights sit in sparse routed experts and its pass-reset residual shelf locks inference to its pretrained three-pass horizon—degrading immediately on a fourth pass. This post compresses <code>Inkling-2-Mini</code> by more than twenty-fold into <strong>Compact Inkling-HS</strong>, an elastic ten-layer looped base model built for single-GPU reasoning and reinforcement learning. Profiling the pretrained teacher reveals a sharp division inside its two six-layer core blocks: the first core block reuses nearly the same top experts on every pass, while the second core block rotates across disjoint specialists on deeper passes. Retaining that pass-specialized core block with eight calibrated routed experts alongside outer anchor layers, replacing the reset shelf and one-pass message bank with an unconstrained four-lane residual highway (<code>H</code>) and per-layer gated-delta memory (<code>S</code>), and folding attention and causal convolutions into a single settled cache slot per layer unlocks smooth multi-pass scaling out to sixteen passes, zero-parameter <code>ΔS</code> early stopping, and teacher-level code modeling.</p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>A <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away billions of parameters spent memorizing static facts, leaving a small network that trades model size for iterative test-time thinking <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span>. In <strong>Core Cognition and Looped Transformers</strong> <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, three mechanisms made extra passes stay productive on grid reasoning puzzles: carrying an unconstrained <strong>four-lane residual highway (<code>H</code>)</strong> across passes keeps input clues separate from scratch work, <strong>per-layer gated-delta memory (<code>S</code>)</strong> lets tokens erase wrong intermediate guesses, and pass-over-pass memory change (<strong><code>ΔS</code></strong>) halts settled inputs before overthinking sets in.</p>
-<p>Scaling those ideas to a real language model from scratch takes trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>, while forcing an untied dense checkpoint to loop post-hoc fights layer coordinate drift <span class="citation" data-cites="park2026loopus"><a href="#ref-park2026loopus" role="doc-biblioref">[6]</a></span>. <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> gives us a head start: its middle core already loops <code>3</code> times during pretraining, and almost all of its parameter bulk sits in <code>128</code> sparse experts per layer. Still, three bottlenecks block it from acting as a compact, elastic reasoning core:</p>
+<p>A <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away billions of parameters spent memorizing static facts, leaving a compact network that trades static weight count for iterative test-time thinking <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span>. In <strong>Core Cognition and Looped Transformers</strong> <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, three mechanisms kept extra loop passes productive on grid reasoning benchmarks: carrying an unconstrained <strong>four-lane residual highway (<code>H</code>)</strong> across pass boundaries separates input clues from evolving scratch work, <strong>per-layer gated-delta memory (<code>S</code>)</strong> lets each token selectively erase wrong intermediate guesses, and pass-over-pass table change (<strong><code>ΔS</code></strong>) halts settled inputs before overthinking sets in.</p>
+<p>Pretraining a looped language model from scratch requires trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>, whereas forcing an untied dense model to loop post-hoc fights layer-to-layer coordinate drift <span class="citation" data-cites="park2026loopus"><a href="#ref-park2026loopus" role="doc-biblioref">[6]</a></span>. <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> offers a cleaner starting point: its middle core already loops three times during pretraining, and almost all of its parameter footprint resides inside sparse routed experts. Still, three structural bottlenecks prevent native <code>Inkling-2-Mini</code> from serving as a compact, elastic reasoning core:</p>
 <ol type="1">
-<li><strong>Three-pass lock.</strong> At every pass boundary, <code>Inkling-2-Mini</code> resets its working residual shelf back to the Prelude and passes forward only an unnormalized <code>1</code>-pass message <code>bank</code> <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[8]</a></span>, causing immediate perplexity loss on Pass 4.</li>
-<li><strong>Multi-pass cache growth.</strong> Unrolling deeper test-time loops naively multiplies core KV memory with pass count <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span> and desynchronizes <code>4</code>-tap <code>ShortConv</code> states when different conversation turns run different pass depths.</li>
-<li><strong>Expert and vocabulary footprint.</strong> Storing <code>128</code> experts per layer and a <code>201k</code> vocabulary takes <code>48.6 GiB</code> in <code>bf16</code>, preventing fast single-GPU RL rollouts.</li>
+<li><strong>Three-pass horizon lock.</strong> At the end of every pass, <code>Inkling-2-Mini</code> resets its working residual shelf back to the Prelude and forwards only an unnormalized one-pass message bank <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[8]</a></span>, causing immediate loss and accuracy degradation on Pass 4.</li>
+<li><strong>Multi-pass cache growth.</strong> Unrolling deeper test-time loops naively multiplies core key-value cache memory with pass count <span class="citation" data-cites="geiping2025huginn licakova2026kvreplay"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span> and desynchronizes four-tap causal <code>ShortConv</code> buffers whenever consecutive turns settle at different pass depths.</li>
+<li><strong>Sparse expert and vocabulary bulk.</strong> Storing over a hundred experts per layer alongside a large padded vocabulary demands multi-GPU memory just to host half-precision weights, preventing fast single-GPU RL rollouts.</li>
 </ol>
-<p>Table 1 compares the unpruned teacher, an intact <code>24</code>-layer surgical probe, and our <code>10</code>-layer <strong>Compact Inkling-HS</strong> student over the shared <code>64k</code> vocabulary:</p>
+<p>Table 1 contrasts the unpruned teacher, an intact-depth probe that keeps all twenty-four teacher layers while applying the same expert pruning and <code>H + S</code> recurrence, and our ten-layer <strong>Compact Inkling-HS</strong> student over a shared <code>64k</code> vocabulary:</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Footprint, loop horizon, cache cost, and held-out language modeling across teacher, intact probe, and <code>10</code>-layer student.</caption>
+<caption><strong>Table 1.</strong> Footprint, loop horizon, cache cost, and held-out language modeling across teacher, intact-depth probe, and ten-layer student.</caption>
 <thead>
 <tr class="header">
 <th>Model</th>
@@ -485,19 +485,19 @@ div.csl-indent {
 </section>
 <section id="architecture-and-surgical-changes" class="level2">
 <h2 class="anchored" data-anchor-id="architecture-and-surgical-changes">Architecture and Surgical Changes</h2>
-<p>Transforming <code>Inkling-2-Mini</code> into <strong>Compact Inkling-HS</strong> comes down to four surgical changes:</p>
+<p>Turning <code>Inkling-2-Mini</code> into <strong>Compact Inkling-HS</strong> combines four surgical changes:</p>
 <ol type="1">
-<li><strong>Keep <code>10</code> of <code>24</code> layers (<code>2 + 6 + 2</code>), <code>8</code> of <code>128</code> routed experts (<code>top-2</code>), and a <code>64k</code> BPE vocabulary.</strong></li>
-<li><strong>Replace the pass-reset bucket shelf and <code>1</code>-pass <code>bank</code> with a <code>4</code>-lane residual highway (<code>H</code>).</strong></li>
+<li><strong>Keep ten of twenty-four layers (<code>2 + 6 + 2</code>), eight of <code>128</code> routed experts (<code>top-2</code>), and a lossless <code>64k</code> BPE slice.</strong></li>
+<li><strong>Replace the pass-reset bucket shelf and one-pass message bank with a four-lane residual highway (<code>H</code>).</strong></li>
 <li><strong>Add shared per-layer gated-delta loop memory (<code>S</code>) for selective erasure and <code>ΔS</code> early stopping.</strong></li>
-<li><strong>Keep a single <code>1×</code> KV and <code>ShortConv</code> cache per physical layer via two-pass replay training.</strong></li>
+<li><strong>Keep a single <code>1×</code> key-value and <code>ShortConv</code> cache per physical layer via two-sweep replay training.</strong></li>
 </ol>
-<section id="the-10-layer-backbone-we-kept" class="level3">
-<h3 class="anchored" data-anchor-id="the-10-layer-backbone-we-kept">1. The <code>10</code>-Layer Backbone We Kept</h3>
-<p>Pretrained <code>Inkling-2-Mini</code> groups its <code>24</code> layers into four <code>6</code>-layer blocks. Inside every <code>6</code>-layer block, the first five layers only look back <code>1,024</code> tokens (local sliding-window attention), while <strong>only the last layer of each block</strong> (<code>L05*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>) runs <strong>full causal attention</strong> across the entire <code>64K</code> context <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[10]</a></span>. Dropping those full-attention layers would blind the model past <code>1,024</code> tokens.</p>
-<p>Unrolling the unpruned teacher on held-out validation text confirms why its native loop cannot scale at test time (Table 2): perplexity improves through Pass 3, then degrades on Pass 4 once its unnormalized <code>1</code>-pass <code>bank</code> steps past its pretraining horizon.</p>
+<section id="how-inkling-2-mini-loopsand-which-layers-we-keep" class="level3">
+<h3 class="anchored" data-anchor-id="how-inkling-2-mini-loopsand-which-layers-we-keep">1. How <code>Inkling-2-Mini</code> Loops—and Which Layers We Keep</h3>
+<p>Pretrained <code>Inkling-2-Mini</code> groups its twenty-four layers into four six-layer buckets: Prelude <code>B1</code> (<code>L00..L05*</code>), Core <code>B2</code> (<code>L06..L11*</code>) and <code>B3</code> (<code>L12..L17*</code>) executed three times together, and Coda <code>B4</code> (<code>L18..L23*</code>). Inside every bucket, the first five layers restrict attention to a local <code>1,024</code>-token sliding window, while <strong>only the last layer of each bucket</strong> (<code>L05*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>) runs <strong>full causal attention</strong> across the entire context. Dropping those full-attention layers blinds the model beyond <code>1,024</code> tokens.</p>
+<p>Vertically, instead of passing one running residual vector from layer to layer, native <code>Inkling-2-Mini</code> seals each six-layer sum into a shelf of normalized buckets and lets every layer read a softmax-weighted mixture across that shelf (<strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[10]</a></span>). At the end of Pass 1 and Pass 2, however, it <strong>discards</strong> the working core buckets <code>[B2, B3]</code> back to the Prelude shelf and forwards <code>[B2, B3]</code> only as a separate one-pass side <code>bank</code>, gated into each core layer by low-rank <code>MessageController</code> adapters <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[8]</a></span>. Because that unnormalized side <code>bank</code> was only trained across three iterations, unrolling the native teacher to a fourth pass causes immediate perplexity regression (Table 2):</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Held-out validation perplexity of native <code>Inkling-2-Mini</code> from one to four core passes.</caption>
+<caption><strong>Table 2.</strong> Held-out validation perplexity of native <code>Inkling-2-Mini</code> across one to four core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Core Passes</th>
@@ -548,12 +548,16 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-<p>Profiling all <code>24</code> teacher layers (<a href="#appendix-details">Appendix B</a>) uncovers a clear split between the two <code>6</code>-layer core blocks: <strong>Bucket <code>B2</code> (<code>L06..L11*</code>) reuses nearly the same top-8 experts on every pass, whereas Bucket <code>B3</code> (<code>L12..L17*</code>) rotates into completely different experts on Pass 3</strong> (<code>L17*</code> shares zero top-8 experts between Pass 1 and Pass 3). Measuring how much each layer turns the hidden vector’s direction <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[11]</a></span> also shows that Prelude and Coda updates concentrate in <code>L01, L05*</code> and <code>L22, L23*</code>.</p>
-<p>In our <code>2 + 6 + 2</code> student, we keep those <strong><code>10</code> physical layers</strong>—preserving one full-attention layer (<code>*</code>) at the end of every stage:</p>
+<p>Profiling all twenty-four teacher layers (<a href="#appendix-details">Appendix B</a>) uncovers why the second core bucket is far more valuable than the first: <strong>Bucket <code>B2</code> (<code>L06..L11*</code>) reuses nearly the same top experts on every pass, whereas Bucket <code>B3</code> (<code>L12..L17*</code>) rotates into completely disjoint experts by Pass 3</strong> (<code>L17*</code> shares zero top-eight experts between Pass 1 and Pass 3). Measuring how strongly each layer rotates the hidden vector’s direction <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[11]</a></span> likewise shows that Prelude and Coda work concentrates in <code>L01, L05*</code> and <code>L22, L23*</code>. Our <code>2 + 6 + 2</code> cut retains those ten physical layers, keeping one full-attention layer (<code>*</code>) at the end of every stage:</p>
 <pre class="text"><code>Prelude (run 1x):       [ L01 (local 1K)  ──►  L05* (full 64K) ]
 Looped Core (run Px):   [ L12, L13, L14, L15, L16 (local 1K)  ──►  L17* (full 64K) ]
 Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></pre>
-<p>We compare four depth cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> with <code>B2</code> vs.&nbsp;<code>B3</code>, and <code>6+12+6</code>) and two ways to shrink the <code>128</code> experts per layer: keeping the <strong><code>8</code> strongest routed experts (<code>MoE-8</code>, <code>top-2</code>)</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span> versus merging <code>3</code> diverse experts into one <strong>dense SwiGLU (<code>Dense-3</code>)</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[13]</a></span>. We also trim the <code>201k</code> BPE tokenizer to the top <code>64k</code> tokens (keeping all BPE merge parents so text still tokenizes losslessly <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[14]</a></span>) and rescale pretrained weight rows back to their step-zero length after every <code>optimizer.step()</code>.</p>
+<p>To compress each surviving layer’s <code>128</code> routed experts without blurring specialized circuits through naive weight averaging, we test two calibrated FFN surgeries alongside four depth cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> with <code>B2</code> vs.&nbsp;<code>B3</code>, and <code>6+12+6</code>):</p>
+<ul>
+<li><strong>Pass-max functional-norm <code>MoE-8</code> (<code>top-2</code>).</strong> Following <strong>REAP</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span>, we rank experts on each pass by average routed output norm and take the <strong>maximum across Passes 1–3</strong> so Pass-3 reasoning specialists are never pruned, rescaling <code>route_scale</code> once by least-squares so narrowing <code>top-8</code> to <code>top-2</code> preserves FFN output magnitude.</li>
+<li><strong>Diversity-consolidated <code>Dense-3</code> SwiGLU.</strong> Following <strong>Kim et al.</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[13]</a></span>, we select three high-output experts with low pairwise output overlap, fit positive regression scales against the full <code>128</code>-expert layer output, and concatenate their three SwiGLU projections into one router-free dense FFN (activating three expert widths per token rather than two).</li>
+</ul>
+<p>Finally, we slice the tokenizer to the top <code>64k</code> BPE tokens while retaining every recursive BPE merge parent so tokenization stays lossless <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[14]</a></span>, and call <code>project_row_norms()</code> after every optimizer step so pretrained weight rows keep their step-zero lengths while <code>H</code> and <code>S</code> adapt freely.</p>
 </section>
 <section id="four-lane-highway-h-and-gated-delta-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="four-lane-highway-h-and-gated-delta-memory-s">2. Four-Lane Highway <code>H</code> and Gated-Delta Memory <code>S</code></h3>
@@ -1095,10 +1099,10 @@ body.quarto-dark .ink-df-wrap {
 
 </div>
 
-<p>We delete <code>block_attn_res</code>, the pass-boundary shelf reset, <code>bank</code>, and all <code>48</code> <code>MessageController</code> gates, replacing them with two lightweight <code>fp32</code> loop-state mechanisms:</p>
+<p>We remove the bucket shelf, pass-boundary shelf reset, <code>bank</code>, and all <code>MessageController</code> adapters, replacing them with two lightweight full-precision loop-state modules:</p>
 <ul>
-<li><strong>Four-lane residual highway <code>H</code>.</strong> <code>H</code> adapts <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a></span>—which widened a Transformer’s single residual vector into multiple parallel learned lanes across vertical layers—onto the horizontal loop axis <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>. Keeping the <code>4×4</code> lane mixer unconstrained rather than doubly stochastic <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[16]</a></span> lets lanes subtract stale features, while re-anchoring <code>Lane 0</code> to the clean Prelude exit on every pass <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[17]</a></span> keeps prompt features separate from <code>Lanes 1–3</code>’s scratch work. Matching pretrained <code>Inkling-2-Mini</code>’s input norms, the <strong><code>7</code> local layers</strong> read <strong>one</strong> lane mix for <code>Q, K, V</code>, whereas the <strong><code>3</code> full-attention layers (<code>L05*</code>, <code>L17*</code>, <code>L23*</code>)</strong> read <strong>three separate</strong> mixes for <code>Q</code>, <code>K</code>, and <code>V</code>.</li>
-<li><strong>Per-token gated-delta memory <code>S</code>.</strong> <code>S</code> adapts <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[18]</a></span>—an erasable fast-weight matrix with row decay and delta-rule error updates originally built for the token sequence axis—onto the recurrent loop axis as private per-token <code>fp32</code> tables <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>. Because Softmax attention already routes across tokens, each token updates two compact loop-axis tables (<code>S_attn</code> and <code>S_mlp</code>) inside every core sublayer to erase wrong intermediate guesses, while pass-over-pass table change <code>ΔS</code> provides a zero-parameter fixed-point stopping signal <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>:</li>
+<li><strong>Four-lane residual highway <code>H</code>.</strong> <code>H</code> adapts <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a></span>—which widened a Transformer’s single residual vector into parallel learned lanes across vertical layers—onto the horizontal loop axis <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>. Keeping the dynamic lane-mixing matrix unconstrained rather than doubly stochastic <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[16]</a></span> lets lanes subtract stale features, while re-anchoring <code>Lane 0</code> to the clean Prelude exit on every pass <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[17]</a></span> keeps prompt features separate from <code>Lanes 1–3</code>’s scratch work. Matching pretrained <code>Inkling-2-Mini</code>’s input norms, the <strong>seven local layers</strong> read <strong>one</strong> lane mixture for queries, keys, and values, whereas the <strong>three full-attention layers (<code>L05*</code>, <code>L17*</code>, <code>L23*</code>)</strong> read <strong>three separate</strong> lane mixtures.</li>
+<li><strong>Per-token gated-delta memory <code>S</code>.</strong> <code>S</code> adapts <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[18]</a></span>—an erasable fast-weight matrix with row decay and delta-rule error updates originally built for the token sequence axis—onto the recurrent loop axis as private per-token full-precision tables <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>. Because Softmax attention already handles token-to-token routing, each token updates two compact loop-axis tables (<code>S_attn</code> and <code>S_mlp</code>) inside every core sublayer to erase wrong intermediate guesses, while pass-over-pass table change <code>ΔS</code> gives a zero-parameter fixed-point stopping signal <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>:</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> hc4_step(H, sublayer_fn, mixer):</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 on local layers/FFN, R=3 on full-attn L05*, L17*, L23*)</span></span>
@@ -1127,8 +1131,8 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="keeping-a-single-1-kv-cache" class="level3">
 <h3 class="anchored" data-anchor-id="keeping-a-single-1-kv-cache">3. Keeping a Single <code>1×</code> KV Cache</h3>
-<p>In a naive looped Transformer running <code>6</code> passes, decoding requires <code>6</code> separate KV caches per core layer—and adaptive halting breaks whenever an earlier word stops after <code>3</code> loops while a later word runs <code>8</code> loops <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Compact Inkling-HS</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a word finishes its final loop, we save <strong>only its final-loop <code>(K, V)</code></strong> and discard intermediate loops <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>.</p>
-<p>With a single <code>1×</code> KV cache, already-decoded tokens expose their <strong>final-pass</strong> <code>(K, V)</code> on every loop of the next token, whereas standard parallel training exposes <strong>same-pass</strong> <code>(K, V)</code> across the sequence. Following <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span>—and extending it to the <code>3</code>-token lookback of <code>Inkling</code>’s <code>4</code>-tap <code>ShortConv</code> layers (<a href="#appendix-details">Appendix B</a>)—we align parallel training with <code>1×</code> decoding in two sweeps:</p>
+<p>In a naive looped Transformer, autoregressive decoding requires a separate KV cache for every pass—and adaptive early stopping breaks whenever an earlier token halts after fewer passes than a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Compact Inkling-HS</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a token finishes its final loop, we commit <strong>only its final-pass keys and values</strong> and discard intermediate passes <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>.</p>
+<p>Under single-cache decoding, already-generated tokens expose their <strong>final-pass</strong> keys and values on every loop of the next token, whereas standard parallel training exposes <strong>same-pass</strong> keys and values across the sequence. Following <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span>—and extending it to the three-token lookback buffer of <code>Inkling</code>’s four-tap <code>ShortConv</code> layers (<a href="#appendix-details">Appendix B</a>)—we align parallel training with single-cache decoding in two sweeps:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Sweep A (no grad): run sequence to final pass P to record settled KV &amp; ShortConv inputs</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    K_final, V_final, X_final <span class="op">=</span> collect_final_pass_states(tokens, num_passes<span class="op">=</span>P)</span>
@@ -1143,27 +1147,28 @@ body.quarto-dark .ink-df-wrap {
 <span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>        H, S_attn, S_mlp <span class="op">=</span> layer(H, S_attn, S_mlp, settled<span class="op">=</span>(K_final, V_final, X_final))</span>
 <span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>logits <span class="op">=</span> run_coda_and_head(H)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="online-distillation-healing-surgery-and-making-loops-elastic" class="level3">
-<h3 class="anchored" data-anchor-id="online-distillation-healing-surgery-and-making-loops-elastic">4. Online Distillation: Healing Surgery and Making Loops Elastic</h3>
-<p>After pruning <code>14</code> layers and <code>120</code> experts per surviving layer, we hold the frozen <code>26.1B</code> teacher in <code>H200</code> memory alongside the unrolled student and distill online across a balanced <code>4K/8K</code> mix of prose, math, code, and multi-turn tool dialogues (<a href="#appendix-setup">Appendix A</a>) in two phases (following the short <code>Stage 1</code> surgical shootout in Section 3.1):</p>
+<section id="three-stage-online-distillation" class="level3">
+<h3 class="anchored" data-anchor-id="three-stage-online-distillation">4. Three-Stage Online Distillation</h3>
+<p>To heal surgical layer removal without writing terabytes of teacher activations to disk, we hold the frozen <code>bf16</code> teacher in GPU memory alongside the unrolled student across a balanced corpus of prose, math, code, and multi-turn tool dialogues (<a href="#appendix-setup">Appendix A</a> lists exact token budgets, replay shares, and learning rates):</p>
 <ul>
-<li><strong>Stage 2 — Intermediate stage and top-64 logit healing.</strong> Dropping <code>L00, L02..L04</code> in the Prelude and all of Core Bucket <code>B2</code> (<code>L06..L11*</code>) creates an immediate coordinate gap at step zero: <code>L12</code> was pretrained to consume <code>B0 + B1 + B2</code>, and now receives <code>L05*</code> directly. Supervising cosine alignment at both the <strong>Prelude exit</strong> and the <strong>settled Core exit</strong> gives the <code>4</code>-lane highway <code>H</code> direct local targets to bridge <code>Prelude → B3 → Coda</code>. At the output head, minimizing forward KL over the teacher’s <strong>top-64 token probabilities</strong> plus one bucket for the remaining tail (<strong>Minitron</strong> <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[21]</a></span>) captures nearly all teacher probability mass without materializing full <code>[T, 64000]</code> <code>fp32</code> teacher distributions in VRAM.</li>
-<li><strong>Stage 3 — Elastic pass depths (<code>ELR</code>), loop self-distillation (<code>LoOPSD</code>), and on-policy rollouts (<code>GKD</code>).</strong> Training only at a fixed <code>6</code>-pass depth leaves shallow passes (<code>1–3</code>) too noisy for early <code>ΔS</code> halting and lets deep passes (<code>8–16</code>) drift. Stage 3 combines three mechanisms (with <code>60%</code> of batches running <code>1×</code> single-cache replay):
+<li><strong>Stage 1 — Parallel surgical probe shootout.</strong> Trains all nine depth-and-FFN candidates for an identical short token budget against the online teacher to select the Pareto-optimal base architecture before committing multi-GPU compute.</li>
+<li><strong>Stage 2 — Intermediate stage and top-k logit alignment.</strong> Pruning intermediate Prelude layers and the entire first core block creates a sharp coordinate jump at step zero because <code>L12</code> now receives <code>L05*</code>’s output directly. Supervising cosine direction alignment at both the <strong>Prelude exit</strong> and the <strong>settled Core exit</strong> gives the four-lane highway <code>H</code> local targets to bridge <code>Prelude → B3 → Coda</code> quickly, while forward KL over the teacher’s <strong>top-64 token probabilities</strong> plus one aggregated tail bucket (<strong>Minitron</strong> <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[21]</a></span>) captures teacher uncertainty without allocating full-vocabulary teacher probability tensors.</li>
+<li><strong>Stage 3 — Elastic pass depths (<code>ELR</code>), loop self-distillation (<code>LoOPSD</code>), and on-policy rollouts (<code>GKD</code>).</strong> Training at only one fixed pass count leaves shallow passes too noisy for early <code>ΔS</code> halting and lets deeper passes drift. Stage 3 combines three loop-alignment mechanisms alongside single-cache replay:
 <ol type="1">
-<li><strong>Random <code>1..12</code> pass counts with full loop backpropagation</strong> (<strong>ELR</strong> <span class="citation" data-cites="ladhak2026elr xiong2026truncate"><a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a>, <a href="#ref-xiong2026truncate" role="doc-biblioref">[22]</a></span>), forcing every pass depth to produce Coda-ready states.</li>
-<li><strong>Loop self-distillation (<code>LoOPSD</code> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[23]</a></span>):</strong> on shallow rollouts (<code>1–6</code> passes), targets blend the <code>26.1B</code> teacher equally with the <strong>student’s own detached <code>10</code>-pass prediction</strong>, pulling multi-pass deductions into earlier passes and keeping deeper passes monotonic toward one fixed point.</li>
-<li><strong>On-policy continuations (<code>GKD</code> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[24]</a></span>):</strong> because teacher-forced text never exposes the student to its own imperfect prefixes, every fifth step rolls out the final <code>48</code> tokens of a document live under the student’s <code>1×</code> KV cache and scores those student-visited states with the online teacher:</li>
+<li><strong>Mixed-depth full loop backpropagation</strong> (<strong>ELR</strong> <span class="citation" data-cites="ladhak2026elr xiong2026truncate"><a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a>, <a href="#ref-xiong2026truncate" role="doc-biblioref">[22]</a></span>): randomly sampling pass counts per step while backpropagating through every recurrent loop forces every depth to produce Coda-ready states.</li>
+<li><strong>Loop self-distillation (<code>LoOPSD</code> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[23]</a></span>):</strong> on shallow rollouts, targets blend the <code>26.1B</code> teacher equally with the <strong>student’s own detached deep rollout</strong>, pulling multi-pass deductions into earlier passes and keeping deeper passes monotonic toward one fixed point.</li>
+<li><strong>On-policy student continuations (<code>GKD</code> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[24]</a></span>):</strong> because teacher-forced text never exposes the student to its own imperfect prefixes, periodic steps roll out document tails live under the student’s <code>1×</code> KV cache and score those student-visited states with the online teacher:</li>
 </ol></li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Stage 3 online distillation step on packed sequence (tokens, positions)</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> step <span class="op">%</span> <span class="dv">5</span> <span class="op">==</span> <span class="dv">0</span>:                                                 <span class="co"># On-policy GKD tail rollout</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    tokens <span class="op">=</span> refresh_tail_with_live_1x_student(student, tokens, positions, max_new<span class="op">=</span><span class="dv">48</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> do_gkd:                                                        <span class="co"># On-policy GKD tail rollout</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    tokens <span class="op">=</span> refresh_tail_with_live_1x_student(student, tokens, positions)</span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    t_pre, t_core, top_idx, t_probs <span class="op">=</span> teacher_stages_and_top64(teacher, tokens)</span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> p_cur <span class="op">&lt;=</span> <span class="dv">6</span> <span class="kw">and</span> do_loopsd:                                  <span class="co"># LoOPSD 10-pass self-target</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>        s_10p_probs  <span class="op">=</span> student_probs_at_top64(student, tokens, num_passes<span class="op">=</span><span class="dv">10</span>, top_idx<span class="op">=</span>top_idx)</span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>        target_probs <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> t_probs <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> s_10p_probs</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> do_loopsd:                                                 <span class="co"># LoOPSD deep self-target</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>        s_deep_probs <span class="op">=</span> student_probs_at_top64(student, tokens, num_passes<span class="op">=</span><span class="dv">10</span>, top_idx<span class="op">=</span>top_idx)</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>        target_probs <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> t_probs <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> s_deep_probs</span>
 <span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:</span>
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        target_probs <span class="op">=</span> t_probs</span>
 <span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a></span>
@@ -1175,9 +1180,9 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<section id="nine-arm-surgical-shootout" class="level3">
-<h3 class="anchored" data-anchor-id="nine-arm-surgical-shootout">1. Nine-Arm Surgical Shootout</h3>
-<p>Before scaling multi-GPU training, we ran nine surgical cuts in parallel for equal tokens against the online teacher. Explore <strong>9-Arm Size vs Fidelity</strong>, <strong>24-Layer Teacher Anatomy</strong>, and <strong>1..12 Pass Probe Curves</strong> below:</p>
+<section id="stage-1-nine-arm-surgical-shootout" class="level3">
+<h3 class="anchored" data-anchor-id="stage-1-nine-arm-surgical-shootout">1. Stage 1: Nine-Arm Surgical Shootout</h3>
+<p>Table 3 and the interactive chart below compare all nine Stage 1 surgical candidates after equal-token online healing (<code>Replay Gap</code> measures the validation KL difference between single-slot <code>1×</code> cache replay and full multi-pass KV):</p>
 <style>
 .ci-abl-widget {
   --r-bg: #fcfcfb;
@@ -1756,7 +1761,7 @@ body.quarto-dark .ci-abl-widget {
 </script>
 
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Nine-arm surgical comparison at matched recurrent compute depth.</caption>
+<caption><strong>Table 3.</strong> Stage 1 nine-arm surgical comparison at matched recurrent compute depth.</caption>
 <thead>
 <tr class="header">
 <th>Surgical Cut</th>
@@ -1882,16 +1887,16 @@ body.quarto-dark .ci-abl-widget {
 </tr>
 </tbody>
 </table>
-<p>Three takeaways select <strong><code>2 + 6 + 2 (B3) MoE-8</code></strong> as <strong>Compact Inkling-HS</strong>:</p>
+<p>Three structural findings stand out:</p>
 <ul>
-<li><strong>Bucket <code>B3</code> beats <code>B2</code> in both FFN modes.</strong> <code>B2</code> starts lower at step zero because it natively follows Prelude <code>B1</code>, but <code>B3</code> overtakes it quickly once <code>H</code> bridges <code>B1 → B3</code>, preserving <code>L13..L17*</code>’s deep synthesis weights.</li>
-<li><strong><code>MoE-8</code> (<code>top-2</code>) beats <code>Dense-3</code> at lower active FLOPs.</strong> Keeping <code>8</code> routed specialists preserves <code>B3</code>’s pass-by-pass expert rotation at smaller active size (<code>0.74B</code> vs.&nbsp;<code>0.82B</code>).</li>
-<li><strong>Local sliding-window layers matter.</strong> Restoring just one local layer (<code>L16</code>) in <code>1 + 2 + 1</code> removes most of the global-only <code>1 + 1 + 1</code> loss cliff.</li>
+<li><strong>Core Bucket <code>B3</code> overtakes <code>B2</code> in both FFN modes.</strong> <code>B2</code> starts with lower step-zero loss because it natively sits right after Prelude <code>B1</code>, yet <code>B3</code> surpasses it rapidly once <code>H</code> learns the <code>B1 → B3</code> bridge, retaining <code>L13..L17*</code>’s deep synthesis weights.</li>
+<li><strong>Routed <code>MoE-8</code> (<code>top-2</code>) Pareto-dominates <code>Dense-3</code> at lower active compute.</strong> Keeping eight routed specialists preserves <code>B3</code>’s pass-by-pass expert rotation while activating only two expert widths per token rather than three.</li>
+<li><strong>Local sliding-window layers are essential for fluency.</strong> Restoring a single local layer (<code>L16</code>) in <code>1 + 2 + 1</code> eliminates most of the global-only <code>1 + 1 + 1</code> loss cliff, while <code>1×</code> settled replay adds negligible KL drift across every cut.</li>
 </ul>
 </section>
-<section id="pass-extrapolation-and-δs-convergence" class="level3">
-<h3 class="anchored" data-anchor-id="pass-extrapolation-and-δs-convergence">2. <code>1 → 16</code> Pass Extrapolation and <code>ΔS</code> Convergence</h3>
-<p>Training <code>2 + 6 + 2 (B3) MoE-8</code> through <code>8× H200</code> Stage 2 healing and Stage 3 elastic <code>LoOPSD</code> + <code>GKD</code> yields smooth multi-pass scaling well past its <code>12</code>-pass training horizon:</p>
+<section id="stages-2-3-1-16-pass-extrapolation-and-δs-convergence" class="level3">
+<h3 class="anchored" data-anchor-id="stages-2-3-1-16-pass-extrapolation-and-δs-convergence">2. Stages 2 &amp; 3: <code>1 → 16</code> Pass Extrapolation and <code>ΔS</code> Convergence</h3>
+<p>Scaling <strong><code>2 + 6 + 2 (B3) MoE-8</code></strong> through distributed Stage 2 healing and Stage 3 elastic loop alignment yields smooth test-time extrapolation well beyond its twelve-pass training ceiling:</p>
 <style>
 .ci-pass-widget {
   --r-bg: #fcfcfb;
@@ -2423,7 +2428,7 @@ body.quarto-dark .ci-pass-widget {
 </script>
 
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Held-out domain loss, teacher KL, and <code>ΔS</code> contraction of <code>Compact Inkling-HS</code> across one to sixteen passes.</caption>
+<caption><strong>Table 4.</strong> Held-out domain loss, teacher KL, and <code>ΔS</code> fixed-point convergence across one to sixteen core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Core Passes</th>
@@ -2519,11 +2524,11 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<p><code>Compact Inkling-HS</code> matches the <code>26.1B</code> teacher on code NLL, beats the teacher’s shallow passes on math, and holds a flat attractor out to <code>16</code> passes as <code>ΔS</code> damps by <code>16.9×</code> <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>.</p>
+<p>Whereas native <code>Inkling-2-Mini</code> regresses sharply on Pass 4 (Table 2), <code>Compact Inkling-HS</code> matches the unpruned teacher’s code loss, beats the teacher’s shallow passes on math, surpasses the twenty-four-layer Stage 1 probe, and holds a flat contractive fixed point out to sixteen passes <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>.</p>
 </section>
 <section id="single-slot-1-cache-parity-and-generative-reasoning" class="level3">
 <h3 class="anchored" data-anchor-id="single-slot-1-cache-parity-and-generative-reasoning">3. Single-Slot <code>1×</code> Cache Parity and Generative Reasoning</h3>
-<p>Collapsing six core passes into a single <code>1× Settled-KV + 1× Settled-SConv</code> cache slot preserves greedy token decisions across <code>8K</code> multi-turn tool dialogues, math, and code while cutting core cache memory <code>6×</code> (Table 5):</p>
+<p>Table 5 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, math, and code:</p>
 <table class="caption-top table">
 <caption><strong>Table 5.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
 <thead>
@@ -2563,10 +2568,11 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
+<p>Single-slot replay keeps greedy token decisions aligned with full multi-pass caches across multi-turn conversations while reducing core KV storage to a single layer slot.</p>
 <!-- STEP4_RESULTS_ANCHOR -->
-<p>Table 6 tracks generative reasoning across procedural <strong>ZebraLogic</strong> constraint grids, <strong>Countdown-4</strong>, and <strong>MATH-500</strong> under pure <code>0</code>-CoT latent looping (emitting <code>\boxed{...}</code> directly so all multi-hop deduction runs inside recurrent passes) alongside short-cap verbal CoT:</p>
+<p>Table 6 evaluates generative reasoning across procedural <strong>ZebraLogic</strong> constraint grids, <strong>Countdown-4</strong> arithmetic search, and <strong>MATH-500</strong> under pure <code>0</code>-CoT latent looping (prefilling up to <code>\boxed{</code> so all multi-hop deduction happens inside the recurrent core passes before emitting the answer) alongside short-cap verbal chain-of-thought:</p>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Generative latent-loop and verbal-CoT reasoning across pass depths.</caption>
+<caption><strong>Table 6.</strong> Held-out generative latent-loop and verbal-CoT reasoning across pass depths.</caption>
 <thead>
 <tr class="header">
 <th>Model</th>
@@ -2660,15 +2666,16 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
+<p>Two behaviors stand out in Table 6. First, on finite constraint propagation (<strong>ZebraLogic</strong>), native <code>Inkling-2-Mini</code> peaks at Pass 3 and collapses right back to its single-pass accuracy on Pass 4, whereas <code>Compact Inkling-HS</code> climbs steadily across passes all the way to sixteen loops—surpassing both the teacher’s fourth-pass latent score and its three-pass verbal-CoT baseline without emitting a single chain-of-thought token. Second, on open-ended arithmetic tree search (<strong>Countdown-4</strong>) and multi-step competition algebra (<strong>MATH-500</strong>), neither model solves problems reliably under zero-token latent looping alone, confirming that latent passes complement rather than replace explicit verbal scratch tokens during downstream reinforcement learning.</p>
 </section>
 </section>
 <section id="selected-base-model-for-downstream-post-training" class="level2">
 <h2 class="anchored" data-anchor-id="selected-base-model-for-downstream-post-training">Selected Base Model for Downstream Post-Training</h2>
-<p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong>—referred to throughout as <strong>Compact Inkling-HS</strong>—as our base checkpoint for downstream reasoning and reinforcement learning:</p>
+<p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong> (<strong>Compact Inkling-HS</strong>) as our base model for downstream reasoning and multi-turn reinforcement learning:</p>
 <ul>
-<li><strong>Exact specification.</strong> Ten physical layers (<code>Prelude L01, L05*</code> + <code>Looped Core L12..L17*</code> + <code>Coda L22, L23*</code>), <code>8</code> routed SwiGLU experts dispatched <code>top-2</code> per layer, the <code>64k</code> merge-closed BPE vocabulary, persistent <code>4</code>-lane <code>H</code> + dual per-layer <code>S</code> tables, and a single <code>1×</code> settled KV and <code>ShortConv</code> cache per layer (<code>6</code> default core passes, elastic across <code>1..16</code> passes with <code>ΔS</code> early stopping).</li>
-<li><strong>Why not smaller (<code>1 + 2 + 1</code>) or dense (<code>Dense-3</code>).</strong> Dropping below one complete <code>[5 Local + 1 Full*]</code> core block causes a steep quality cliff across prose and math (Table 3), while merging experts into <code>Dense-3</code> erases <code>B3</code>’s pass-by-pass specialist rotation and costs <em>more</em> active parameters per token than <code>top-2</code> <code>MoE-8</code>.</li>
-<li><strong>Why not intact <code>24</code>-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Keeping all <code>24</code> layers doubles weight footprint and active compute, yet after full Stage 2 and Stage 3 online distillation, <code>10</code>-layer <code>Compact Inkling-HS</code> surpasses the <code>24</code>-layer probe’s loss while keeping weights at <code>2.27 GiB</code> so long multi-turn RL rollouts fit effortlessly on a single GPU.</li>
+<li><strong>Selected architecture.</strong> Ten physical layers (<code>Prelude L01, L05*</code> + <code>Looped Core L12..L17*</code> + <code>Coda L22, L23*</code>), eight <code>top-2</code> routed SwiGLU experts per layer, the lossless <code>64k</code> BPE vocabulary, unconstrained four-lane <code>H</code> plus per-layer dual <code>S</code> memory, and a single <code>1×</code> settled KV and <code>ShortConv</code> cache per physical layer (default six core passes, elastic from one to sixteen passes with <code>ΔS</code> stopping).</li>
+<li><strong>Why not smaller (<code>1 + 2 + 1</code>) or consolidated dense (<code>Dense-3</code>).</strong> Dropping below one full <code>[5 Local + 1 Full*]</code> core bucket triggers a steep loss cliff across prose and math (Table 3), while consolidating experts into <code>Dense-3</code> destroys <code>B3</code>’s pass-specific expert rotation at higher active compute per token than <code>top-2</code> <code>MoE-8</code>.</li>
+<li><strong>Why not intact twenty-four-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Retaining all twenty-four layers doubles static weight memory and active FLOPs, yet after Stage 2 and Stage 3 online distillation, ten-layer <code>Compact Inkling-HS</code> beats the twenty-four-layer probe’s held-out loss while keeping its memory footprint small enough for fast single-GPU multi-turn rollouts.</li>
 </ul>
 </section>
 <section id="appendix-setup" class="level2">
@@ -2702,7 +2709,7 @@ body.quarto-dark .ci-pass-widget {
 <tr class="even">
 <td><code>1×</code> Replay Share</td>
 <td><code>30%</code> batches</td>
-<td><code>60%</code> batches + <code>20%</code> on-policy <code>GKD</code></td>
+<td><code>60%</code> batches + <code>20%</code> <code>48</code>-tok <code>GKD</code></td>
 </tr>
 <tr class="odd">
 <td>Learning Rates</td>
@@ -2751,27 +2758,27 @@ body.quarto-dark .ci-pass-widget {
 <tr class="even">
 <td><code>4.</code> Reasoning, Agentic, &amp; <code>64K</code> Audit</td>
 <td><code>1× H200</code></td>
-<td style="text-align: right;"><code>~0.35 hr</code></td>
-<td style="text-align: right;"><code>0.35</code></td>
+<td style="text-align: right;"><code>~0.65 hr</code></td>
+<td style="text-align: right;"><code>0.65</code></td>
 <td style="text-align: right;"><code>&lt; 14.0 GiB</code></td>
-<td style="text-align: right;"><code>$1.60</code></td>
+<td style="text-align: right;"><code>$2.95</code></td>
 </tr>
 <tr class="odd">
 <td><strong>Total Pipeline</strong></td>
 <td><strong>Modal <code>H200</code></strong></td>
-<td style="text-align: right;"><strong><code>~7.05 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>47.79</code></strong></td>
+<td style="text-align: right;"><strong><code>~7.35 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>48.09</code></strong></td>
 <td style="text-align: right;"><strong><code>97.61 GiB</code></strong></td>
-<td style="text-align: right;"><strong><code>$217.15</code></strong></td>
+<td style="text-align: right;"><strong><code>$218.50</code></strong></td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="appendix-details" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-details">Appendix B: 24-Layer Teacher Profile and <code>1×</code> Settled Replay</h2>
-<p>Table 9 reports how much each teacher layer turns the hidden vector’s direction alongside Pass-1 versus Pass-3 top-eight expert overlap, followed by the log-sum-exp self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
+<p>Table 9 reports how much each teacher layer rotates the hidden vector’s direction alongside Pass-1 versus Pass-3 top-eight expert overlap, followed by the log-sum-exp self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
 <table class="caption-top table">
-<caption><strong>Table 9.</strong> Grouped <code>24</code>-layer angular Block Influence and core expert specialization profile of <code>Inkling-2-Mini</code>.</caption>
+<caption><strong>Table 9.</strong> Directional turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Layer</th>
