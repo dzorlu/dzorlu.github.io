@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-09">
-<meta name="description" content="A literature-grounded plan for pruning Inkling-2-Mini’s layers and sparse experts, replacing its block-attention residuals and three-pass bank with unconstrained multi-lane H and per-layer gated-delta S, and validating a healthy compact looped base model.">
+<meta name="description" content="A literature-grounded plan for ablating Inkling-2-Mini’s layer buckets and sparse experts, replacing its bucket-shelf residuals and three-pass bank with unconstrained multi-lane H and per-layer gated-delta S, and validating a compact looped base model.">
 
 <title>From Inkling-2-Mini to a Compact H + S Looped Base Model – Tinkerings</title>
 <style>
@@ -328,19 +328,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#goal-building-a-compact-healthy-h-s-looped-base-model" id="toc-goal-building-a-compact-healthy-h-s-looped-base-model" class="nav-link active" data-scroll-target="#goal-building-a-compact-healthy-h-s-looped-base-model">1. Goal: Building a Compact, Healthy <code>H + S</code> Looped Base Model</a></li>
-  <li><a href="#literature-survey-layers-experts-and-replacing-residuals-with-h-s" id="toc-literature-survey-layers-experts-and-replacing-residuals-with-h-s" class="nav-link" data-scroll-target="#literature-survey-layers-experts-and-replacing-residuals-with-h-s">2. Literature Survey: Layers, Experts, and Replacing Residuals With <code>H + S</code></a>
+  <li><a href="#literature-survey-surgical-design-layers-experts-and-h-s" id="toc-literature-survey-surgical-design-layers-experts-and-h-s" class="nav-link" data-scroll-target="#literature-survey-surgical-design-layers-experts-and-h-s">2. Literature Survey &amp; Surgical Design: Layers, Experts, and <code>H + S</code></a>
   <ul class="collapse">
-  <li><a href="#which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6" id="toc-which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6" class="nav-link" data-scroll-target="#which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6">2.1 Which Layers Can We Keep? (<code>1 + 1 + 1</code> vs.&nbsp;<code>1 + 2 + 1</code> vs.&nbsp;<code>2 + 6 + 2</code> vs.&nbsp;<code>6 + 12 + 6</code>)</a></li>
+  <li><a href="#understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep" id="toc-understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep" class="nav-link" data-scroll-target="#understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep">2.1 Understanding <code>Inkling-2-Mini</code>’s Four Layer Buckets—and Which Layers to Keep</a></li>
   <li><a href="#pruning-the-128-sparse-experts-and-201k-vocabulary" id="toc-pruning-the-128-sparse-experts-and-201k-vocabulary" class="nav-link" data-scroll-target="#pruning-the-128-sparse-experts-and-201k-vocabulary">2.2 Pruning the <code>128</code> Sparse Experts and <code>201k</code> Vocabulary</a></li>
-  <li><a href="#exact-method-for-replacing-inklings-residual-connections-with-h-and-s" id="toc-exact-method-for-replacing-inklings-residual-connections-with-h-and-s" class="nav-link" data-scroll-target="#exact-method-for-replacing-inklings-residual-connections-with-h-and-s">2.3 Exact Method for Replacing Inkling’s Residual Connections With <code>H</code> and <code>S</code></a></li>
-  <li><a href="#cost-efficient-distillation-recovery-after-brain-surgery" id="toc-cost-efficient-distillation-recovery-after-brain-surgery" class="nav-link" data-scroll-target="#cost-efficient-distillation-recovery-after-brain-surgery">2.4 Cost-Efficient Distillation Recovery After Brain Surgery</a></li>
+  <li><a href="#replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay" id="toc-replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay" class="nav-link" data-scroll-target="#replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay">2.3 Replacing Inkling’s Bucket Shelf &amp; <code>bank</code> With <code>H</code>, <code>S</code>, and <code>1×</code> <code>KV Replay</code></a></li>
+  <li><a href="#robust-post-surgery-distillation-recovery" id="toc-robust-post-surgery-distillation-recovery" class="nav-link" data-scroll-target="#robust-post-surgery-distillation-recovery">2.4 Robust Post-Surgery Distillation Recovery</a></li>
   </ul></li>
   <li><a href="#success-criteria-how-we-know-we-produced-a-good-looped-model" id="toc-success-criteria-how-we-know-we-produced-a-good-looped-model" class="nav-link" data-scroll-target="#success-criteria-how-we-know-we-produced-a-good-looped-model">3. Success Criteria: How We Know We Produced a Good Looped Model</a></li>
-  <li><a href="#simple-4-step-execution-plan-on-one-h100" id="toc-simple-4-step-execution-plan-on-one-h100" class="nav-link" data-scroll-target="#simple-4-step-execution-plan-on-one-h100">4. Simple 4-Step Execution Plan on One H100</a>
+  <li><a href="#step-execution-plan-on-one-h100" id="toc-step-execution-plan-on-one-h100" class="nav-link" data-scroll-target="#step-execution-plan-on-one-h100">4. 4-Step Execution Plan on One H100</a>
   <ul class="collapse">
-  <li><a href="#step-1-layer-expert-calibration-shootout" id="toc-step-1-layer-expert-calibration-shootout" class="nav-link" data-scroll-target="#step-1-layer-expert-calibration-shootout">Step 1 — Layer &amp; Expert Calibration Shootout</a></li>
-  <li><a href="#step-2-replace-residual-connections-heal-coordinates" id="toc-step-2-replace-residual-connections-heal-coordinates" class="nav-link" data-scroll-target="#step-2-replace-residual-connections-heal-coordinates">Step 2 — Replace Residual Connections &amp; Heal Coordinates</a></li>
-  <li><a href="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment" id="toc-step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment" class="nav-link" data-scroll-target="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment">Step 3 — Mixed-Depth Full-Backprop Unrolling &amp; <code>1×</code> <code>KV Replay</code> Alignment</a></li>
+  <li><a href="#step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" id="toc-step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" class="nav-link" data-scroll-target="#step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126">Step 1 — 4-Cut Layer &amp; FFN Ablation (<code>1+1+1</code> vs.&nbsp;<code>1+2+1</code> vs.&nbsp;<code>2+6+2</code> vs.&nbsp;<code>6+12+6</code>)</a></li>
+  <li><a href="#step-2-full-coordinate-h-s-healing-on-the-winning-cut" id="toc-step-2-full-coordinate-h-s-healing-on-the-winning-cut" class="nav-link" data-scroll-target="#step-2-full-coordinate-h-s-healing-on-the-winning-cut">Step 2 — Full Coordinate &amp; <code>H + S</code> Healing on the Winning Cut</a></li>
+  <li><a href="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" id="toc-step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" class="nav-link" data-scroll-target="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd">Step 3 — Mixed-Depth Full-Backprop Unrolling, <code>1×</code> <code>KV Replay</code>, and On-Policy KD</a></li>
   <li><a href="#step-4-base-model-health-δs-diagnostic-audit" id="toc-step-4-base-model-health-δs-diagnostic-audit" class="nav-link" data-scroll-target="#step-4-base-model-health-δs-diagnostic-audit">Step 4 — Base-Model Health &amp; <code>ΔS</code> Diagnostic Audit</a></li>
   </ul></li>
   </ul>
@@ -367,7 +367,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    A literature-grounded plan for pruning Inkling-2-Mini’s layers and sparse experts, replacing its block-attention residuals and three-pass bank with unconstrained multi-lane H and per-layer gated-delta S, and validating a healthy compact looped base model.
+    A literature-grounded plan for ablating Inkling-2-Mini’s layer buckets and sparse experts, replacing its bucket-shelf residuals and three-pass bank with unconstrained multi-lane H and per-layer gated-delta S, and validating a compact looped base model.
   </div>
 </div>
 
@@ -398,82 +398,96 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>Per-layer dual gated-delta loop memory (<code>S</code>).</strong> Giving each token separate eight-row <strong><a href="https://arxiv.org/abs/2412.06464">Gated DeltaNet</a></strong> tables for Attention and MLP—updated inside <em>every</em> layer under full backpropagation—lets the network erase falsified guesses early and drives late-pass solution corruption (<code>Lost @160</code>) down to zero.</li>
 <li><strong>Zero-parameter <code>ΔS</code> stopping.</strong> Because <code>S</code> settles to a fixed point once its decay drain matches its write inflow, stopping when pass-over-pass table change <code>ΔS</code> drops below a threshold matches an external rule verifier with zero learned halting gates—directly enabling the token-freezing (<strong><a href="https://arxiv.org/abs/2609.29812">FlashLoop</a></strong>) and batch-compaction (<strong><a href="https://arxiv.org/abs/2608.09444">Continuous Depth Batching</a></strong>) schedules in <strong><a href="../efficient-reasoning/index.html">Efficient Reasoning</a></strong>.</li>
 </ol>
-<p>Our goal here is straightforward: bring <code>H</code>, <code>S</code>, and <code>ΔS</code> out of seven-million-parameter grid models and into a <strong>compact pretrained looped language model</strong> that we know is genuinely healthy—so it can serve as our single-GPU base model for further reasoning and adaptive-compute experiments.</p>
-<p>Starting from <strong><a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling-2-Mini</a></strong> avoids pretraining from scratch (<strong><a href="https://arxiv.org/abs/2502.05171">Huginn-3.5B</a></strong>, <strong><a href="https://arxiv.org/abs/2510.25741">Ouro</a></strong>) and avoids forcing untied dense weights to loop after the fact (<strong><a href="https://arxiv.org/abs/2605.11011">LoopUS</a></strong>). <code>Inkling-2-Mini</code> is <em>already</em> pretrained as a <code>Prelude + Looped Core + Coda</code> model whose middle core loops three times, while <strong>nearly ninety-four percent of its weights sit inside one hundred twenty-eight sparse routed experts per layer</strong>. That lets us shrink the model dramatically, replace Inkling’s residual connections and rigid three-pass <code>bank</code> with <code>H</code> and <code>S</code>, and heal the compact core via white-box teacher distillation for roughly fifteen dollars on one H100.</p>
+<p>Our goal here is straightforward: bring <code>H</code>, <code>S</code>, and <code>ΔS</code> out of seven-million-parameter grid models and into a <strong>compact pretrained looped language model</strong> that we know is genuinely healthy—so it can serve as our single-GPU base model for multi-turn reasoning and adaptive-compute experiments.</p>
+<p>Starting from <strong><a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling-2-Mini</a></strong> avoids pretraining from scratch (<strong><a href="https://arxiv.org/abs/2502.05171">Huginn-3.5B</a></strong>, <strong><a href="https://arxiv.org/abs/2510.25741">Ouro</a></strong>) and avoids forcing untied dense weights to loop after pretraining (<strong><a href="https://arxiv.org/abs/2605.11011">LoopUS</a></strong>). <code>Inkling-2-Mini</code> is <em>already</em> pretrained as a <code>Prelude + Looped Core + Coda</code> model whose middle core loops three times, while <strong>nearly ninety-four percent of its weights sit inside one hundred twenty-eight sparse routed experts per layer</strong>. That lets us prune static expert bulk, test clean layer-bucket cuts, replace Inkling’s bucket-shelf residuals and rigid three-pass <code>bank</code> with <code>H</code> and <code>S</code>, and heal the model via white-box teacher distillation for roughly fifteen dollars on one H100.</p>
 <hr>
 </section>
-<section id="literature-survey-layers-experts-and-replacing-residuals-with-h-s" class="level2">
-<h2 class="anchored" data-anchor-id="literature-survey-layers-experts-and-replacing-residuals-with-h-s">2. Literature Survey: Layers, Experts, and Replacing Residuals With <code>H + S</code></h2>
-<section id="which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6" class="level3">
-<h3 class="anchored" data-anchor-id="which-layers-can-we-keep-1-1-1-vs.-1-2-1-vs.-2-6-2-vs.-6-12-6">2.1 Which Layers Can We Keep? (<code>1 + 1 + 1</code> vs.&nbsp;<code>1 + 2 + 1</code> vs.&nbsp;<code>2 + 6 + 2</code> vs.&nbsp;<code>6 + 12 + 6</code>)</h3>
-<p>Before cutting any layers, we need to look at how <code>Inkling-2-Mini</code>’s twenty-four physical layers are actually organized—and where its parameters live. Every six-layer group in <code>Inkling-2-Mini</code> repeats a <strong>hybrid attention pattern of five Local Sliding-Window layers followed by one Full Global Attention layer</strong>:</p>
-<ul>
-<li><strong>Prelude (<code>layers 0..5</code>, run once):</strong> five local sliding-window layers (<code>0..4</code>) plus one global full-attention layer (<code>5</code>).</li>
-<li><strong>Looped Core (<code>layers 6..17</code>, looped three times):</strong> <em>two</em> six-layer periods—<code>6..10</code> local plus <code>11</code> global, followed by <code>12..16</code> local plus <code>17</code> global.</li>
-<li><strong>Coda (<code>layers 18..23</code>, run once):</strong> five local sliding-window layers (<code>18..22</code>) plus one global full-attention layer (<code>23</code>).</li>
-</ul>
-<p>Crucially, <strong>all twenty-four Attention blocks combined account for less than three percent of <code>Inkling-2-Mini</code>’s weights</strong> (roughly twenty-seven million parameters per layer); ninety-four percent of the model sits in the sparse MoE experts.</p>
-<p>So <strong>can we strip depth all the way down to <code>Prelude(1) + Looped(1) + Coda(1)</code></strong>—just three physical layers total? Both <code>Inkling-2-Mini</code>’s hybrid attention design and the 2024–2026 depth-pruning and looped-scaling literature point to two hard constraints:</p>
+<section id="literature-survey-surgical-design-layers-experts-and-h-s" class="level2">
+<h2 class="anchored" data-anchor-id="literature-survey-surgical-design-layers-experts-and-h-s">2. Literature Survey &amp; Surgical Design: Layers, Experts, and <code>H + S</code></h2>
+<section id="understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep" class="level3">
+<h3 class="anchored" data-anchor-id="understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep">2.1 Understanding <code>Inkling-2-Mini</code>’s Four Layer Buckets—and Which Layers to Keep</h3>
+<p>To see which physical layers of <code>Inkling-2-Mini</code> we can safely cut, it helps to separate <strong>two completely independent axes</strong> inside its twenty-four layers (<code>L0..L23</code>), which are grouped into <strong>four six-layer sum buckets (<code>B1..B4</code>)</strong> after the token embedding bucket <code>B0</code>:</p>
+<pre class="text"><code>Bucket B1 — Prelude (run 1x):    [ L0   L1   L2   L3   L4  | L5*  ]
+Bucket B2 — Core 1/2 (loop 3x):  [ L6   L7   L8   L9   L10 | L11* ]
+Bucket B3 — Core 2/2 (loop 3x):  [ L12  L13  L14  L15  L16 | L17* ]
+Bucket B4 — Coda (run 1x):       [ L18  L19  L20  L21  L22 | L23* ]
+                                                             ▲
+                         L0..L4, L6..L10, L12..L16, L18..L22 = 1,024-token Sliding Window
+                         ONLY L5*, L11*, L17*, L23*          = Full Causal Attention (64K+)</code></pre>
 <ol type="1">
-<li><strong>A one-layer looped core loses either global context or local sliding-window induction.</strong> In <code>Inkling-2-Mini</code>, only layers <code>5</code>, <code>11</code>, <code>17</code>, and <code>23</code> attend across the full sequence; the other twenty layers see only a local window with short depthwise convolutions. A <code>1 + 1 + 1</code> model forced to pick <code>[Layer 5, Layer 11, Layer 23]</code> drops local sliding-window layers completely, and a single Transformer layer per loop cannot compose two-hop attention-MLP-attention steps inside one pass. Even our scratch <code>Core Cognition</code> puzzle model used a <strong>two-layer</strong> looped block, and <strong><a href="https://arxiv.org/abs/2502.05171">Huginn-3.5B</a></strong> used <code>Prelude(2) + Looped(4) + Coda(2)</code>. Thus the smallest structurally complete hybrid slice is <strong><code>Prelude(1) + Looped(2) + Coda(1)</code></strong> (one local plus one global layer inside the looped core).</li>
-<li><strong>Depth pruning hits a sharp recovery cliff past fifty percent layer removal.</strong> Across <strong><a href="https://arxiv.org/abs/2403.03853">ShortGPT</a></strong> (Block Influence pruning), <strong><a href="https://arxiv.org/abs/2402.09025">SLEB</a></strong>, <strong><a href="https://arxiv.org/abs/2403.17887">Gromov et al.</a></strong>, <strong><a href="https://arxiv.org/abs/2402.11187">LaCo</a></strong> (layer collapse), and <strong><a href="https://arxiv.org/abs/2408.11796">Minitron</a></strong>, removing up to <strong>half</strong> of a pretrained LLM’s layers recovers over ninety percent of teacher quality with a small Knowledge Distillation budget. Removing over eighty percent of physical layers (<code>24</code> down to <code>3</code> or <code>4</code>) breaks inter-layer coordinate alignment and collapses multi-step generation unless re-pretrained on tens of billions of tokens—consistent with <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong> and <strong><a href="https://arxiv.org/abs/2410.20672">Relaxed Recursive Transformers</a></strong>, which show shared loops amplify the capacity of the recurrent block (<code>N_core</code>) by a sub-linear power law rather than replacing missing layers one-for-one.</li>
+<li><strong>Horizontal axis (how far back in the prompt Self-Attention can look):</strong> The first five layers of every bucket use <strong>Sliding-Window Attention</strong> capped to the most recent <code>1,024</code> tokens. <strong>Only the sixth climax layer at the end of each bucket (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>) runs Full Causal Attention</strong> across the entire conversation (along with dynamic per-token four-tap key-value convolutions and long-context log scaling). If a surgical cut drops <code>{L5*, L11*, L17*, L23*}</code>, the entire model becomes blind to any prompt token more than <code>1,024</code> tokens back.</li>
+<li><strong>Vertical axis (how each layer reads the bucket shelf via <code>block_attn_res</code>):</strong> Within a pass, <strong>every</strong> layer in a bucket reads the exact same shelf of completed six-layer buckets plus the currently open bucket (<code>[*blocks, partial]</code>). Before entering Self-Attention or the MoE FFN, <code>block_attn_res</code> (<strong><a href="https://arxiv.org/abs/2603.15031">Attention Residuals</a></strong>) RMS-normalizes each bucket to unit length, scores each bucket against a learned query vector, and takes a <code>softmax</code> <strong>weighted average</strong> across the buckets. There is one subtle difference inside the four Full-Attention layers (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>): whereas a Sliding-Window layer (<code>L12..L16</code>) computes <strong>one</strong> shelf average and shares it across <code>Q</code>, <code>K</code>, and <code>V</code>, a Full-Attention layer (<code>L17*</code>) computes <strong>three separate weighted averages</strong> of that same shelf (with three separate RMSNorms) so <code>Q</code>, <code>K</code>, and <code>V</code> can pull from different depths—for example, building <code>Q</code> from deep core deductions while pulling <code>K</code> from raw Prelude prompt features.</li>
 </ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Inside Inkling2Block._attention_inputs (model.py:136-170):</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Every layer reads the SAME bucket shelf [*blocks, partial] via block_attn_res (weighted average):</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> is_local:                                                    <span class="co"># L12..L16 (1,024-token sliding window)</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    avg <span class="op">=</span> block_attn_res(blocks, partial, attn_query)           <span class="co"># 1 weighted average -&gt; [T, 2304]</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    q_in <span class="op">=</span> k_in <span class="op">=</span> v_in <span class="op">=</span> attn_norm(avg)</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="cf">else</span>:                                                           <span class="co"># L5*, L11*, L17*, L23* (Full 64K+ attn)</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    avg_q <span class="op">=</span> block_attn_res(blocks, partial, attn_query[<span class="dv">0</span>])      <span class="co"># 3 separate weighted averages</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    avg_k <span class="op">=</span> block_attn_res(blocks, partial, attn_query[<span class="dv">1</span>])      <span class="co"># of the exact same shelf!</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    avg_v <span class="op">=</span> block_attn_res(blocks, partial, attn_query[<span class="dv">2</span>])</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    q_in, k_in, v_in <span class="op">=</span> q_norm(avg_q), k_norm(avg_k), v_norm(avg_v)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>With that anatomy clear, <strong>what should we keep?</strong> Look at the trade-off across the four clean surgical layer cuts, grounded in the 2024–2026 depth-pruning and looped-scaling literature (<strong><a href="https://arxiv.org/abs/2407.14679">Minitron</a></strong>, <strong><a href="https://arxiv.org/abs/2403.03853">ShortGPT</a></strong>, <strong><a href="https://arxiv.org/abs/2402.09025">SLEB</a></strong>, <strong><a href="https://arxiv.org/abs/2402.11187">LaCo</a></strong>, <strong><a href="https://arxiv.org/abs/2403.17887">Gromov et al.</a></strong>, <strong><a href="https://arxiv.org/abs/2502.05171">Huginn-3.5B</a></strong>, <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong>):</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Candidate <code>Prelude + Looped Core + Coda</code> layer cuts on <code>Inkling-2-Mini</code> with a <code>64k</code> vocabulary.</caption>
+<caption><strong>Table 1.</strong> Candidate <code>Prelude + Looped Core + Coda</code> layer surgeries on <code>Inkling-2-Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Layer Cut</th>
-<th>Kept Layers</th>
+<th>Surviving Physical Layers</th>
 <th style="text-align: right;">Dense</th>
 <th style="text-align: right;"><code>8</code>-Exp MoE</th>
-<th>Tradeoff</th>
+<th>Expected Tradeoff</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong><code>1 + 1 + 1</code> Minimal</strong></td>
-<td><code>5</code>, <code>11</code>, <code>23</code></td>
+<td><strong><code>1 + 1 + 1</code> Global-Only</strong></td>
+<td><code>L5*</code>, <code>L17*</code>, <code>L23*</code></td>
 <td style="text-align: right;"><code>0.45B</code></td>
 <td style="text-align: right;"><code>0.57B</code></td>
-<td>Drops local SWA; depth cliff</td>
+<td>Drops all SWA layers; <code>88%</code> depth cut</td>
 </tr>
 <tr class="even">
-<td><strong><code>1 + 2 + 1</code> Hybrid</strong></td>
-<td><code>5</code>, <code>10..11</code>, <code>23</code></td>
+<td><strong><code>1 + 2 + 1</code> Micro-Hybrid</strong></td>
+<td><code>L5*</code>, <code>L16..L17*</code>, <code>L23*</code></td>
 <td style="text-align: right;"><code>0.50B</code></td>
 <td style="text-align: right;"><code>0.66B</code></td>
-<td>SWA + Global; heavy KD</td>
+<td>Minimal <code>[SWA + Global*]</code> core pair</td>
 </tr>
 <tr class="odd">
-<td><strong><code>2 + 6 + 2</code> One-Period</strong></td>
-<td><code>4..5</code>, <code>6..11</code>, <code>22..23</code></td>
+<td><strong><code>2 + 6 + 2</code> One-Bucket Core</strong></td>
+<td><code>L4..L5*</code>, <code>B2</code> or <code>B3</code>, <code>L22..L23*</code></td>
 <td style="text-align: right;"><code>0.80B</code></td>
 <td style="text-align: right;"><code>1.20B</code></td>
-<td>Half depth; fast KD recovery</td>
+<td>Keeps 1 full Core bucket; fast KD heal</td>
 </tr>
 <tr class="even">
-<td><strong><code>6 + 12 + 6</code> Intact</strong></td>
-<td>All <code>24</code> layers</td>
+<td><strong><code>6 + 12 + 6</code> Intact Depth</strong></td>
+<td>All <code>24</code> layers (<code>B1..B4</code>)</td>
 <td style="text-align: right;"><code>1.52B</code></td>
 <td style="text-align: right;"><code>2.47B</code></td>
-<td>Zero depth shock; highest ceiling</td>
+<td>Zero depth shock; highest accuracy ceiling</td>
 </tr>
 </tbody>
 </table>
-<p>Notice why <strong><code>Prelude(2) + Looped(6) + Coda(2)</code></strong> and <strong><code>Prelude(6) + Looped(12) + Coda(6)</code></strong> are the two sweet spots to test head-to-head against <code>1 + 2 + 1</code> in calibration: <code>Inkling-2-Mini</code>’s twelve-layer core is already two back-to-back six-layer <code>[5 Local + 1 Global]</code> periods (<code>6..11</code> and <code>12..17</code>). Collapsing those two core periods into <strong>one six-layer Looped Core</strong> looped twice as often—flanked by a two-layer <code>[Local + Global]</code> Prelude and two-layer <code>[Local + Global]</code> Coda—cuts physical layers in half while staying safely inside the <code>Minitron</code> / <code>LaCo</code> fast-distillation regime.</p>
+<ul>
+<li><strong>Why <code>2 + 6 + 2</code> (<code>0.8B–1.2B</code>) is our primary sweet-spot hypothesis:</strong> All twenty-four Attention blocks combined represent less than three percent of <code>Inkling-2-Mini</code>’s parameters, and its twelve-layer core is literally <strong>two twin six-layer <code>[5 Sliding-Window + 1 Full-Attention]</code> buckets (<code>B2</code> and <code>B3</code>)</strong> stacked back-to-back. Dropping one redundant Core bucket and looping the surviving six-layer Core bucket twice as often (<code>6×</code> instead of <code>3×</code>) cuts physical layers in half while preserving the exact <code>[5 Local + 1 Global*]</code> functional unit and staying safely inside the <code>~50%</code> depth-cut zone where <code>Minitron</code> and <code>LaCo</code> recover over ninety percent of teacher accuracy on a tiny distillation budget.</li>
+<li><strong>Why we ablate all four cuts empirically instead of guessing:</strong> Unlike standard <code>Llama</code> or <code>Qwen</code> stacks (where deleting twenty layers shatters unnormalized residual sums), <code>Inkling-2-Mini</code>’s <code>block_attn_res</code> pretrained <em>every</em> layer (<code>L0..L23</code>) to read unit-RMS normalized averages anchored to <code>B0</code>. Combined with direct same-width (<code>2304</code>) hidden-state alignment at the Prelude and Core exits, even <code>1 + 2 + 1</code> may survive far better than dense-LLM papers predict—so Step 1 tests all four cuts head-to-head on cached weights for two dollars before we commit.</li>
+</ul>
 </section>
 <section id="pruning-the-128-sparse-experts-and-201k-vocabulary" class="level3">
 <h3 class="anchored" data-anchor-id="pruning-the-128-sparse-experts-and-201k-vocabulary">2.2 Pruning the <code>128</code> Sparse Experts and <code>201k</code> Vocabulary</h3>
-<p>Because ninety-four percent of <code>Inkling-2-Mini</code> lives in the <code>128</code> routed SwiGLU experts per layer, expert compression delivers a ten-to-twenty-fold size reduction even before dropping a single layer. Naive expert weight averaging (<strong><a href="https://arxiv.org/abs/2410.08589">HC-SMoE</a></strong>, <strong><a href="https://arxiv.org/abs/2506.13266">Sub-MoE</a></strong>) blurs distinct specialists and hurts generative math and logic (<strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>). Instead, we compare two clean cuts during calibration:</p>
+<p>Because ninety-four percent of <code>Inkling-2-Mini</code> lives in the <code>128</code> routed SwiGLU experts per layer, expert compression delivers an order-of-magnitude size drop without touching hidden width <code>D = 2304</code> (<strong><a href="https://arxiv.org/abs/2408.11796">Minitron</a></strong>). Because naive expert weight averaging (<strong><a href="https://arxiv.org/abs/2410.08589">HC-SMoE</a></strong>, <strong><a href="https://arxiv.org/abs/2506.13266">Sub-MoE</a></strong>) blurs conditional specialists on math and code (<strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>), Step 1 compares two clean FFN cuts:</p>
 <ul>
-<li><strong>Compact <code>8</code>-Expert Looped MoE:</strong> Retains the top eight experts per layer scored by pass-max functional output norm (<strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>) and cooperative reconstruction (<strong><a href="https://arxiv.org/abs/2609.18916">HOPE</a></strong>, <strong><a href="https://arxiv.org/abs/2610.27123">OptEP</a></strong>), with least-squares <code>route_scale</code> recalibration. Keeping a small MoE inside a <strong>looped</strong> core lets the pretrained router select different specialists on early passes versus deep passes while spending fewer active FLOPs per loop than a wider dense FFN.</li>
-<li><strong>Consolidated Dense FFN (</strong><a href="https://arxiv.org/abs/2605.28207">Kim et al., NeurIPS 2026 Oral</a><strong>):</strong> Concatenates the top three diverse functional experts per layer into a single standard SwiGLU block—trading pass-dependent routing for simple contiguous matrix multiplies.</li>
+<li><strong>Compact <code>8</code>-Expert Looped MoE:</strong> Keeps the top eight experts per layer scored by pass-max functional output norm (<strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>, <strong><a href="https://arxiv.org/abs/2609.18916">HOPE</a></strong>) with least-squares <code>route_scale</code> recalibration, letting the pretrained router pick different specialists on early versus deep loop passes at low active FLOPs (<code>top-2</code>).</li>
+<li><strong>Consolidated Dense SwiGLU (</strong><a href="https://arxiv.org/abs/2605.28207">Kim et al., NeurIPS 2026 Oral</a><strong>):</strong> Concatenates the top three diverse functional experts per layer into one standard SwiGLU block for router-free single-GPU speed.</li>
 </ul>
-<p>On the embedding tables, we slice the two-hundred-thousand-token vocabulary down to an <strong>ancestor-closed full-rank subset</strong> (<strong><a href="https://arxiv.org/abs/2510.08102">Chijiwa et al.</a></strong>, <strong><a href="https://arxiv.org/abs/2506.22694">VocabTrim</a></strong>) preserving all BPE merge dependencies and <code>Inkling-2-Mini</code>’s high-index control tokens.</p>
+<p>For the vocabulary, we slice <code>201k</code> down to an <strong>ancestor-closed full-rank <code>64k</code> BPE subset</strong> (<strong><a href="https://arxiv.org/abs/2510.08102">Chijiwa et al.</a></strong>, <strong><a href="https://arxiv.org/abs/2506.22694">VocabTrim</a></strong>) preserving all byte fallbacks, merge ancestors, and high-index control tokens.</p>
 </section>
-<section id="exact-method-for-replacing-inklings-residual-connections-with-h-and-s" class="level3">
-<h3 class="anchored" data-anchor-id="exact-method-for-replacing-inklings-residual-connections-with-h-and-s">2.3 Exact Method for Replacing Inkling’s Residual Connections With <code>H</code> and <code>S</code></h3>
-<p>How do we actually rip out <code>Inkling-2-Mini</code>’s native residual wiring and replace it with our <code>H</code> and <code>S</code> from <code>Core Cognition</code>? Looking at <code>Inkling-2-Mini</code>’s forward pass makes the replacement remarkably clean:</p>
+<section id="replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay" class="level3">
+<h3 class="anchored" data-anchor-id="replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay">2.3 Replacing Inkling’s Bucket Shelf &amp; <code>bank</code> With <code>H</code>, <code>S</code>, and <code>1×</code> <code>KV Replay</code></h3>
+<p>Figure 1 and Figure 2 show the exact before-and-after wiring at both the whole-model level and inside a single core layer:</p>
 <style>
 .ink-df-wrap {
   --df-bg: #f6f7f9;
@@ -940,8 +954,8 @@ body.quarto-dark .ink-df-wrap {
 
       <!-- 1. H Read 4->1 for Attention -->
       <rect class="box-fp" x="522" y="90" width="276" height="44" rx="6"></rect>
-      <text class="bt" x="534" y="108">H_read_attn (4 → 1 Linear Mix)</text>
-      <text class="bd" x="534" y="123">x_a = H_pre_a @ rms_norm(H)  [unit-RMS!]</text>
+      <text class="bt" x="534" y="108">H_read_attn (4 → 1 Lane Mix; 3× on Global)</text>
+      <text class="bd" x="534" y="123">unit-RMS mix (separate q, k, v mixes on L5/11/17/23)</text>
       <path class="e e-fp" d="M640 134V156" marker-end="url(#d2-fp)"></path>
 
       <!-- Query tap q(x_a) into S_attn -->
@@ -1011,54 +1025,44 @@ body.quarto-dark .ink-df-wrap {
 
 </div>
 
-<ul>
-<li><strong>What <code>Inkling-2-Mini</code> currently does:</strong> Instead of a standard additive residual stream, <code>Inkling-2-Mini</code> uses <strong>Block Attention Residuals</strong> (<strong><a href="https://arxiv.org/abs/2603.15031">AttnRes</a></strong>) vertically within a pass—feeding each sublayer a softmax-weighted convex combination of <strong>unit-RMS normalized</strong> six-layer block sums. Across its three core passes, it resets its working residual stream back to the Prelude output at every pass boundary, saves only two coarse six-layer sums in a <code>bank</code>, and mixes them back through static <code>LoopQueries</code> and forty-eight low-rank <code>MessageController</code> gates—which <strong><a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">Goodfire Research</a></strong> showed wastes nearly half of activation norm on a pass counter and locks the model to three passes.</li>
-<li><strong>Why our four-lane <code>H</code> matches Inkling’s sublayer input scale automatically:</strong> Every pretrained Attention and FFN sublayer in <code>Inkling-2-Mini</code> expects a <strong>unit-RMS vector</strong> at its entrance. In <code>Core Cognition</code>, our unconstrained four-lane stream <code>H</code> <em>also</em> RMS-normalizes every lane before taking a learned four-to-one linear readout into the sublayer.</li>
-<li><strong>The 3-step replacement procedure:</strong>
 <ol type="1">
-<li><strong>Initialize the four-lane highway <code>H</code> at unit-RMS parity and cross-fade away old residuals:</strong> After embedding normalization, copy the initial token vector across all four lanes. Initialize the lane readout to read Lane 0 (giving each sublayer a unit-RMS input immediately), initialize the four-by-four lane transition to the identity, and add small orthogonal perturbations to the write weights on Lanes 1–3 so the four lanes diversify as soon as gradients flow. On intact or half-depth cuts, we linearly cross-fade from the old Block Attention Residual output into the new <code>H</code> readout over the first thousand teacher-distillation steps, then <strong>delete <code>block_attn_res</code>, <code>output_query</code>, <code>loop_queries</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> modules permanently</strong>.</li>
-<li><strong>Re-anchor Lane 0 at pass boundaries; persist Lanes 1–3 across passes:</strong> Consistent with <strong><a href="https://arxiv.org/abs/2612.03907">Recurloop</a></strong> and <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong>, at the start of every Looped Core pass after the first, reset Lane 0 to the Prelude anchor so input grounding never drifts, while carrying scratch Lanes 1–3 continuously across arbitrarily many passes.</li>
-<li><strong>Attach bottlenecked per-layer dual <code>Gated Delta S</code> and single-slot <code>KV Replay</code> for multi-turn scale:</strong> Inside every Looped Core layer, attach two persistent eight-row full-precision tables (<code>S_attn</code> and <code>S_mlp</code>), projecting values down to a compact <code>[8, 256]</code> table per active token (matching <code>Core Cognition</code>’s table capacity without bloating across wide hidden dimensions). In multi-turn agentic use, <strong>episode history lives horizontally in the <code>1×</code> Settled-KV cache</strong> (<strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong>—under one gigabyte at sixty-four-thousand-token context), while <strong><code>(H, S)</code> acts strictly as a vertical depth scratchpad</strong> initialized at zero for the tokens currently looping and freed immediately once each token settles and commits its final-pass keys and values.</li>
-</ol></li>
-</ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Clean Prelude -&gt; Looped Core (H + S) -&gt; Coda forward pass after deleting attn_res &amp; bank:</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> forward_compact_inkling_hs(tokens, docs, prelude, core_layers, coda, n_passes):</span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    x0 <span class="op">=</span> embed_norm(tok_embeddings(tokens))                   <span class="co"># [T, D]</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    H  <span class="op">=</span> x0.unsqueeze(<span class="dv">1</span>).expand(<span class="op">-</span><span class="dv">1</span>, <span class="dv">4</span>, <span class="op">-</span><span class="dv">1</span>).contiguous()       <span class="co"># [T, 4, D] 4-lane highway</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> layer <span class="kw">in</span> prelude:                                     <span class="co"># Prelude (run 1x, no S needed)</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> layer.forward_h_only(H, docs)</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    H_anchor <span class="op">=</span> H[:, <span class="dv">0</span>].clone()                                <span class="co"># save Prelude input anchor</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Persistent per-layer dual fp32 Gated-Delta tables [T_cur, 8, 256] across loop passes:</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    S_attn <span class="op">=</span> [torch.zeros(H.size(<span class="dv">0</span>), <span class="dv">8</span>, <span class="dv">256</span>, dtype<span class="op">=</span>torch.float32, device<span class="op">=</span>H.device) <span class="cf">for</span> _ <span class="kw">in</span> core_layers]</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    S_mlp  <span class="op">=</span> [torch.zeros_like(S_attn[<span class="dv">0</span>]) <span class="cf">for</span> _ <span class="kw">in</span> core_layers]</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(n_passes):                                 <span class="co"># Elastic 1..16+ passes (or stop on ΔS)</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> p <span class="op">&gt;</span> <span class="dv">0</span>:</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>            H <span class="op">=</span> torch.cat([H_anchor.unsqueeze(<span class="dv">1</span>), H[:, <span class="dv">1</span>:]], dim<span class="op">=</span><span class="dv">1</span>)  <span class="co"># re-anchor Lane 0, keep Lanes 1..3</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> i, layer <span class="kw">in</span> <span class="bu">enumerate</span>(core_layers):</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>            <span class="co"># Inside each core sublayer (Attn, then FFN):</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>            <span class="co">#   1. Hn = rms_norm(H); x_in = H_pre @ Hn        (unit-RMS input to pretrained sublayer)</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>            <span class="co">#   2. v_out = sublayer(x_in)</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>            <span class="co">#   3. u_out, S[i] = gated_delta_step(v_out, q_src=x_in, S[i])  (tanh(0)==0 readout at step 0)</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>            <span class="co">#   4. H = H_res @ H + H_post[:, None] * u_out    (unconstrained 4x4 mixer, NO Sinkhorn mHC)</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>            H, S_attn[i], S_mlp[i] <span class="op">=</span> layer.forward_hs(H, S_attn[i], S_mlp[i], docs)</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> layer <span class="kw">in</span> coda:                                        <span class="co"># Coda (run 1x over settled H)</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> layer.forward_h_only(H, docs)</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> lm_head(final_norm(coda_readout(rms_norm(H))))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<li><strong>Delete the bucket shelf (<code>block_attn_res</code>), pass reset, <code>bank</code>, and all <code>48</code> <code>MessageController</code> knobs—and wire in four-lane <code>H</code> with decoupled <code>Q/K/V</code> readouts:</strong> Every sublayer in <code>Inkling-2-Mini</code> expects a <strong>unit-RMS vector</strong> (<code>[T, 2304]</code>). Our four-lane unconstrained highway <code>H</code> (<code>[T, 4, 2304]</code>) RMS-normalizes each lane before projecting <code>4 → 1</code> into the sublayer—matching that unit-RMS contract from step zero. Crucially, on Full-Attention layers (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>), we give <code>H</code> <strong>three separate four-scalar lane-read vectors</strong> (<code>H_pre_q</code>, <code>H_pre_k</code>, <code>H_pre_v</code>) feeding <code>q_input_norm</code>, <code>k_input_norm</code>, and <code>v_input_norm</code>, preserving <code>Inkling</code>’s ability to pull <code>Q</code> from scratch lanes (<code>Lanes 1..3</code>) while pulling <code>K</code> or <code>V</code> from the Prelude anchor (<code>Lane 0</code>). At each pass boundary of the Looped Core, <code>Lane 0</code> re-anchors to the Prelude output (<strong><a href="https://arxiv.org/abs/2612.03907">Recurloop</a></strong>, <strong><a href="https://arxiv.org/abs/2604.21106">Iso-Depth Scaling Laws</a></strong>) while <code>Lanes 1..3</code> persist uncrushed across passes.</li>
+<li><strong>Attach bottlenecked <code>[8, 256]</code> per-sublayer <code>Gated Delta S</code> for multi-turn scale:</strong> Each Looped Core Attention and FFN sublayer owns an eight-row full-precision <code>Gated Delta</code> table (<code>S_attn</code> and <code>S_mlp</code>). Projecting table values from <code>2304</code> down to <code>256</code> matches <code>Core Cognition</code>’s <code>[8, 256]</code> table capacity without bloating memory at long context: <code>S</code> takes just <strong><code>96 KB</code> during single-token decode</strong>, <strong><code>192 MB</code> during <code>2K</code>-chunked prefill</strong>, and <strong><code>6.0 GB</code> across an entire unchunked <code>64K</code> training sequence</strong> (comfortably fitting on one H100 or H200).</li>
+<li><strong>Separate horizontal multi-turn history (<code>1×</code> Settled-KV) from vertical depth thinking (<code>H, S</code>):</strong> In multi-turn agentic conversations, past turns live <strong>horizontally</strong> in a single-slot <strong><code>1×</code> Settled-KV cache</strong> (<strong><a href="https://arxiv.org/abs/2611.19446">KV Replay</a></strong>—under one gigabyte at <code>64K</code> context because Sliding-Window layers only need a <code>1,024</code>-token ring buffer), while <code>(H, S)</code> lives <strong>strictly vertically</strong> across passes <code>1..P</code> for the tokens currently looping and is freed immediately once each token settles. Because tokens inside a parallel prefill chunk see in-chunk neighbors’ <em>same-pass</em> <code>(K, V)</code> whereas single-token decoding sees prior tokens’ <em>settled final-pass</em> <code>(K, V)</code>, mixing <code>KV Replay</code> settled-KV batches during training aligns prefill and decode cleanly.</li>
+</ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Inside ONE surgical Core Layer (replaces block_attn_res + bank + 48 controllers):</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># H: [T_cur, 4, 2304] (Lane 0 re-anchored to Prelude each pass; Lanes 1..3 persist)</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># S_attn, S_mlp: [T_cur, 8, 256] in fp32 (allocated at 0 per chunk/token, freed once settled)</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> forward_compact_core_layer(H, S_attn, S_mlp, layer, docs):</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    Hn <span class="op">=</span> rms_norm(H)                                            <span class="co"># [T_cur, 4, 2304], unit-RMS per lane</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> layer.is_local:                                          <span class="co"># Sliding-Window (1,024): 1 lane mix</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>        q_in <span class="op">=</span> k_in <span class="op">=</span> v_in <span class="op">=</span> layer.attn_norm(layer.h_pre_a <span class="op">@</span> Hn)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">else</span>:                                                       <span class="co"># Full Global (L11*/L17*): 3 lane mixes!</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>        q_in <span class="op">=</span> layer.q_input_norm(layer.h_pre_q <span class="op">@</span> Hn)</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>        k_in <span class="op">=</span> layer.k_input_norm(layer.h_pre_k <span class="op">@</span> Hn)</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        v_in <span class="op">=</span> layer.v_input_norm(layer.h_pre_v <span class="op">@</span> Hn)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>    v_a <span class="op">=</span> layer.attn_sconv(layer.attn(q_in, k_in, v_in, docs), docs.positions)</span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>    u_a, S_attn <span class="op">=</span> layer.delta_attn(v_out<span class="op">=</span>v_a, q_ctx<span class="op">=</span>q_in, S<span class="op">=</span>S_attn)  <span class="co"># [T_cur, 8, 256] erase &amp; read</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>    H <span class="op">=</span> layer.h_res_a <span class="op">@</span> H <span class="op">+</span> layer.h_post_a <span class="op">*</span> u_a                     <span class="co"># unconstrained 4x4 lane update</span></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>    Hn <span class="op">=</span> rms_norm(H)</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>    x_m <span class="op">=</span> layer.h_pre_m <span class="op">@</span> Hn</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>    v_m <span class="op">=</span> layer.mlp_sconv(layer.ffn(layer.mlp_norm(x_m)), docs.positions)</span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>    u_m, S_mlp <span class="op">=</span> layer.delta_mlp(v_out<span class="op">=</span>v_m, q_ctx<span class="op">=</span>x_m, S<span class="op">=</span>S_mlp)      <span class="co"># [T_cur, 8, 256] erase &amp; read</span></span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    H <span class="op">=</span> layer.h_res_m <span class="op">@</span> H <span class="op">+</span> layer.h_post_m <span class="op">*</span> u_m                     <span class="co"># unconstrained 4x4 lane update</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> H, S_attn, S_mlp</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="cost-efficient-distillation-recovery-after-brain-surgery" class="level3">
-<h3 class="anchored" data-anchor-id="cost-efficient-distillation-recovery-after-brain-surgery">2.4 Cost-Efficient Distillation Recovery After Brain Surgery</h3>
-<p>How do we heal the pruned layers, experts, and new <code>H + S</code> connections on a single GPU? Three results from the compression and looped-training literature keep recovery fast and cheap:</p>
+<section id="robust-post-surgery-distillation-recovery" class="level3">
+<h3 class="anchored" data-anchor-id="robust-post-surgery-distillation-recovery">2.4 Robust Post-Surgery Distillation Recovery</h3>
+<p>Three battle-tested distillation techniques heal the surgical model rapidly on a single GPU:</p>
 <ul>
-<li><strong>White-box top-K logit Knowledge Distillation (</strong><a href="https://arxiv.org/abs/2408.11796">Minitron</a><strong>):</strong> Matching the full <code>Inkling-2-Mini</code> teacher’s top token probabilities recovers pruned coordinates roughly ten times faster per token than plain next-token cross-entropy on raw text.</li>
-<li><strong>Full loop backpropagation across mixed pass counts (</strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a><strong>, </strong><a href="https://arxiv.org/abs/2610.12582">ELR / Koi-4B</a><strong>):</strong> Training with full unrolled gradients across randomly sampled pass depths—wrapping activation checkpointing around each core pass so full-precision <code>S</code> memory stays near four gigabytes—teaches <code>H</code> and <code>S</code> to produce valid predictions at shallow passes <em>and</em> monotonically sharper predictions at deeper passes.</li>
-<li><strong>Brief On-Policy Self-Distillation (</strong><a href="https://arxiv.org/abs/2306.13649">GKD</a><strong>, </strong><a href="https://arxiv.org/abs/2610.18162">LoOPSD</a><strong>, </strong><a href="https://arxiv.org/abs/2512.13607">Nemotron-Cascade</a><strong>):</strong> Once coordinates heal, letting the compact student generate short uniform-length reasoning rollouts while distilling against the teacher and the student’s own deep loop aligns multi-pass generation without off-policy drift.</li>
+<li><strong>Direct <code>D = 2304</code> Stage-Boundary Alignment + Top-64 Forward KL (</strong><a href="https://arxiv.org/abs/2407.14679">Minitron</a><strong>, </strong><a href="https://arxiv.org/abs/2402.11187">LaCo</a><strong>):</strong> Because student and teacher share exact width <code>2304</code>, we align the student’s <strong>Prelude exit</strong> and <strong>settled Core exit</strong> directly against the <code>26.4B</code> teacher’s Prelude and Pass-2 Core representations via cosine loss alongside top-64 final logit Forward KL—giving Prelude, Core, and Coda direct stage-by-stage coordinate targets.</li>
+<li><strong>Full Loop Backpropagation Across Mixed Pass Counts (</strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a><strong>, </strong><a href="https://arxiv.org/abs/2610.12582">ELR / Koi-4B</a><strong>):</strong> Sampling loop depth randomly across passes per batch under full unrolled gradients forces shallow passes to stay accurate and deeper passes to sharpen predictions monotonically.</li>
+<li><strong>On-Policy Distillation &amp; Self-Distillation (</strong><a href="https://arxiv.org/abs/2306.13649">GKD</a><strong>, </strong><a href="https://arxiv.org/abs/2402.03898">DistiLLM</a><strong>, </strong><a href="https://arxiv.org/abs/2610.18162">LoOPSD</a><strong>):</strong> Short student-generated reasoning rollouts scored by the <code>26.4B</code> teacher (and the student’s own eight-pass loop supervising shallower passes) eliminate exposure bias on multi-step generation.</li>
 </ul>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Literature survey hardening every structural decision from <code>Inkling-2-Mini</code> to compact <code>Inkling-HS</code>.</caption>
+<caption><strong>Table 2.</strong> Robust pruning, distillation, and looped-Transformer literature grounding the <code>Inkling-HS</code> build.</caption>
 <thead>
 <tr class="header">
 <th>Area</th>
@@ -1077,59 +1081,52 @@ body.quarto-dark .ink-df-wrap {
 <td><a href="../../posts/core-cognition/index.html">Post</a></td>
 </tr>
 <tr class="even">
-<td><strong>Depth Cut</strong></td>
-<td><strong>ShortGPT &amp; LaCo</strong></td>
+<td><strong>Pruning + KD</strong></td>
+<td><strong>Minitron</strong></td>
 <td style="text-align: right;">2024</td>
-<td>Block influence &amp; layer collapse up to <code>50%</code> depth</td>
-<td><a href="https://arxiv.org/abs/2403.03853">2403.03853</a></td>
+<td>Keep width <code>D</code>; activation pruning + teacher logit KD</td>
+<td><a href="https://arxiv.org/abs/2407.14679">2407.14679</a></td>
 </tr>
 <tr class="odd">
 <td><strong>Depth Cut</strong></td>
-<td><strong>Minitron</strong></td>
+<td><strong>ShortGPT, SLEB &amp; LaCo</strong></td>
 <td style="text-align: right;">2024</td>
-<td>Pruning + white-box teacher KD recovers <code>&gt;90%</code></td>
-<td><a href="https://arxiv.org/abs/2408.11796">2408.11796</a></td>
+<td>Keep anchors; middle blocks collapse cleanly up to <code>50%</code></td>
+<td><a href="https://arxiv.org/abs/2402.11187">2402.11187</a></td>
 </tr>
 <tr class="even">
 <td><strong>Loop Depth</strong></td>
 <td><strong>Huginn &amp; Iso-Depth Laws</strong></td>
 <td style="text-align: right;">2026</td>
-<td>Multi-layer core + <code>H</code> boosts loop capacity</td>
+<td>Anchored multi-lane <code>H</code> boosts effective depth per loop</td>
 <td><a href="https://arxiv.org/abs/2604.21106">2604.21106</a></td>
 </tr>
 <tr class="odd">
-<td><strong>Retrofitting</strong></td>
-<td><strong>Relaxed Rec. &amp; LoopUS</strong></td>
-<td style="text-align: right;">2026</td>
-<td>Selective gating &amp; mixed-depth loop supervision</td>
-<td><a href="https://arxiv.org/abs/2605.11011">2605.11011</a></td>
-</tr>
-<tr class="even">
 <td><strong>MoE Cut</strong></td>
-<td><strong>REAP, HOPE &amp; Kim et al.</strong></td>
+<td><strong>REAP &amp; Kim et al.</strong></td>
 <td style="text-align: right;">2026</td>
-<td>Pass-max MoE pruning vs dense consolidation</td>
+<td>Functional-norm <code>8</code>-exp MoE vs dense SwiGLU concat</td>
 <td><a href="https://arxiv.org/abs/2605.28207">2605.28207</a></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>Vocab Cut</strong></td>
 <td><strong>Chijiwa et al.</strong></td>
 <td style="text-align: right;">2025</td>
-<td>Ancestor-closed BPE slice preserves tokenization</td>
+<td>Merge-ancestor-closed full-rank BPE vocabulary slice</td>
 <td><a href="https://arxiv.org/abs/2510.08102">2510.08102</a></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>Loop Train</strong></td>
 <td><strong>Truncate or Not &amp; Koi-4B</strong></td>
 <td style="text-align: right;">2026</td>
 <td>Full loop backprop + mixed pass depths</td>
 <td><a href="https://arxiv.org/abs/2610.26030">2610.26030</a></td>
 </tr>
-<tr class="odd">
-<td><strong>Loop KV</strong></td>
-<td><strong>KV Replay &amp; LoOPSD</strong></td>
+<tr class="even">
+<td><strong>On-Policy KD</strong></td>
+<td><strong>GKD, KV Replay &amp; LoOPSD</strong></td>
 <td style="text-align: right;">2026</td>
-<td><code>1×</code> settled KV cache + self-distillation</td>
+<td>On-policy KL + <code>1×</code> settled KV + deep-to-shallow KD</td>
 <td><a href="https://arxiv.org/abs/2611.19446">2611.19446</a></td>
 </tr>
 </tbody>
@@ -1139,7 +1136,7 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="success-criteria-how-we-know-we-produced-a-good-looped-model" class="level2">
 <h2 class="anchored" data-anchor-id="success-criteria-how-we-know-we-produced-a-good-looped-model">3. Success Criteria: How We Know We Produced a Good Looped Model</h2>
-<p>Because this compact <code>Inkling-HS</code> checkpoint will be the <strong>base model for all of our downstream reasoning, adaptive-compute (<code>FlashLoop</code>, <code>Depth Batching</code>), and interactive rule-discovery experiments</strong>, our success criteria must verify one thing above all else: <strong>that the model survived surgery intact and behaves like a healthy, monotonic looped reasoner.</strong></p>
+<p>Because this compact <code>Inkling-HS</code> checkpoint will serve as the <strong>base model for all downstream reasoning, adaptive-compute (<code>FlashLoop</code>, <code>Depth Batching</code>), and multi-turn agentic experiments</strong>, our success criteria verify that the model survived surgery cleanly and scales monotonically with loop depth:</p>
 <table class="caption-top table">
 <caption><strong>Table 3.</strong> Four falsifiable criteria confirming <code>Inkling-HS</code> is a healthy looped base model ready for experimentation.</caption>
 <thead>
@@ -1170,46 +1167,46 @@ body.quarto-dark .ink-df-wrap {
 <td>Smooth <code>ΔS</code>; <code>&lt;1%</code> KV gap</td>
 </tr>
 <tr class="even">
-<td><strong>GPU Footprint</strong></td>
-<td>Model &amp; 8-pass train RAM</td>
+<td><strong>Multi-Turn <code>64K</code></strong></td>
+<td><code>bf16</code> weights &amp; <code>64K</code> RAM</td>
 <td><code>52 GB</code> full model</td>
-<td><code>&lt;5 GB</code> weights; <code>&lt;35 GB</code> RAM</td>
+<td><code>&lt;5 GB</code> weights; <code>&lt;9 GB</code> @ <code>64K</code> eval</td>
 </tr>
 </tbody>
 </table>
 <ol type="1">
-<li><strong>Strong language fluency and reasoning retention.</strong> After pruning and residual replacement, the compact model must generate clean, non-repetitive text and retain at least ninety percent of the <code>26.4B</code> teacher’s math, code, and logical deduction accuracy at three passes.</li>
-<li><strong>True multi-pass improvement with zero late-pass corruption.</strong> Using the exact diagnostic from <code>Core Cognition</code>, accuracy must climb smoothly as we dial test-time passes from <code>1</code> up to <code>16</code> (breaking past Inkling’s three-pass <code>bank</code> ceiling), while <strong><code>Lost @16</code></strong>—problems solved at pass two that degrade by pass sixteen—stays near zero.</li>
-<li><strong>Well-behaved <code>ΔS</code> fixed-point settling and single-slot <code>KV Replay</code>.</strong> Per-token table change <code>ΔS</code> must naturally decay rapidly on easy syntax tokens and stay active longer on hard deduction tokens (giving our downstream <code>FlashLoop</code> and <code>Continuous Depth Batching</code> experiments a clean stopping signal with zero router heads), while single-slot <code>KV Replay</code> matches full multi-pass KV accuracy.</li>
-<li><strong>Fast single-GPU footprint.</strong> Keeping stored weights under five gigabytes in <code>bf16</code> and full eight-pass unrolled training under thirty-five gigabytes of VRAM guarantees every downstream experiment runs quickly for a few dollars on one H100.</li>
+<li><strong>Strong language fluency and reasoning retention.</strong> Generates clean, non-repetitive text and retains at least ninety percent of the <code>26.4B</code> teacher’s math, code, and logical deduction accuracy.</li>
+<li><strong>True multi-pass improvement with zero late-pass corruption.</strong> Fixed-token accuracy climbs smoothly from <code>1</code> up to <code>16</code> passes (beating Inkling’s three-pass <code>bank</code> ceiling), while <strong><code>Lost @16</code></strong> stays near zero.</li>
+<li><strong>Well-behaved <code>ΔS</code> convergence and prefill/decode <code>1×</code> KV parity.</strong> Per-token <code>ΔS</code> settles rapidly on easy syntax tokens and iterates deeper on hard reasoning tokens, while single-slot <code>KV Replay</code> matches full multi-pass KV within one point across multi-turn conversations.</li>
+<li><strong>Compact <code>64K</code> single-GPU footprint.</strong> Fits under five gigabytes of weights and under nine gigabytes total during <code>64K</code>-context multi-turn rollouts on one H100 or H200.</li>
 </ol>
 <hr>
 </section>
-<section id="simple-4-step-execution-plan-on-one-h100" class="level2">
-<h2 class="anchored" data-anchor-id="simple-4-step-execution-plan-on-one-h100">4. Simple 4-Step Execution Plan on One H100</h2>
-<p>Using the dequantized <code>Inkling-2-Mini</code> weights already cached on our Modal volume, we can build, heal, and verify the compact <code>Inkling-HS</code> base model in four clean steps:</p>
-<section id="step-1-layer-expert-calibration-shootout" class="level3">
-<h3 class="anchored" data-anchor-id="step-1-layer-expert-calibration-shootout">Step 1 — Layer &amp; Expert Calibration Shootout</h3>
-<p>Run a balanced calibration set of math, code, logic, and general text prompts through <code>Inkling-2-Mini</code>, measuring <code>ShortGPT</code> Block Influence per layer and pass-max expert output norms (<code>REAP</code>) across all three passes. Assemble our candidate cuts—testing <strong><code>1 + 2 + 1</code></strong>, <strong><code>2 + 6 + 2</code></strong> (collapsing the two six-layer core periods into one <code>[5 Local + 1 Global]</code> core period), and <strong><code>6 + 12 + 6</code></strong> (intact attention depth) across both <code>8</code>-expert looped MoE and consolidated dense FFNs—run a fast five-hundred-step teacher-KL probe on each, and pick the smallest cut that heals cleanly without a reasoning cliff.</p>
+<section id="step-execution-plan-on-one-h100" class="level2">
+<h2 class="anchored" data-anchor-id="step-execution-plan-on-one-h100">4. 4-Step Execution Plan on One H100</h2>
+<p>Using the dequantized <code>Inkling-2-Mini-bf16</code> weights already cached on Modal, we build, ablate, heal, and audit the base model in four gated steps:</p>
+<section id="step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" class="level3">
+<h3 class="anchored" data-anchor-id="step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126">Step 1 — 4-Cut Layer &amp; FFN Ablation (<code>1+1+1</code> vs.&nbsp;<code>1+2+1</code> vs.&nbsp;<code>2+6+2</code> vs.&nbsp;<code>6+12+6</code>)</h3>
+<p>Profile per-layer Block Influence and pass-max expert output norms across Passes <code>0, 1, 2</code> on cached <code>Inkling-2-Mini</code>. Export all four layer cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> comparing <code>B2</code> vs <code>B3</code>, and <code>6+12+6</code>) across <code>8</code>-expert MoE and consolidated dense SwiGLU, run an identical two-thousand-step healing sweep using <strong>Prelude + Core hidden-state cosine alignment + top-64 teacher Forward KL</strong>, and plot recovery curves to select the smallest cut that preserves reasoning fidelity without a cliff.</p>
 </section>
-<section id="step-2-replace-residual-connections-heal-coordinates" class="level3">
-<h3 class="anchored" data-anchor-id="step-2-replace-residual-connections-heal-coordinates">Step 2 — Replace Residual Connections &amp; Heal Coordinates</h3>
-<p>Cache top-token probabilities from the <code>Inkling-2-Mini</code> teacher over a high-signal reasoning and language mix. Initialize four-lane <code>H</code> at unit-RMS parity and per-layer dual full-precision <code>Gated Delta S</code> with zero-initialized readout gates. Cross-fade from <code>block_attn_res</code> into <code>H</code> over the first thousand steps, <strong>delete <code>block_attn_res</code>, <code>loop_queries</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> gates</strong>, and finish white-box KL healing across the compact FFNs and <code>H + S</code> mixers.</p>
+<section id="step-2-full-coordinate-h-s-healing-on-the-winning-cut" class="level3">
+<h3 class="anchored" data-anchor-id="step-2-full-coordinate-h-s-healing-on-the-winning-cut">Step 2 — Full Coordinate &amp; <code>H + S</code> Healing on the Winning Cut</h3>
+<p>Train the winning compact cut against cached <code>26.4B</code> <code>Inkling-2-Mini</code> stage states (<code>Prelude exit</code>, <code>Pass-2 Core exit</code>) and top-64 token probabilities over a balanced math, code, logic, and prose mix—permanently replacing <code>block_attn_res</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> gates with four-lane <code>H</code> (decoupled <code>Q/K/V</code> readouts on Full-Attention layers) and bottlenecked <code>[8, 256]</code> <code>Gated Delta S</code>.</p>
 </section>
-<section id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment" class="level3">
-<h3 class="anchored" data-anchor-id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-alignment">Step 3 — Mixed-Depth Full-Backprop Unrolling &amp; <code>1×</code> <code>KV Replay</code> Alignment</h3>
-<p>Unfreeze all surviving layers at a low learning rate and train with <strong>full loop backpropagation</strong> (pass-boundary checkpointing) across randomly sampled pass counts, mixing in <strong>Settled-KV (<code>KV Replay</code>)</strong> batches and brief <strong>On-Policy Self-Distillation (<code>LoOPSD</code>)</strong> where the student’s deep loop supervises shallower passes on its own rollouts. This unlocks smooth depth extrapolation past three passes and locks in single-slot loop KV caching.</p>
+<section id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" class="level3">
+<h3 class="anchored" data-anchor-id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd">Step 3 — Mixed-Depth Full-Backprop Unrolling, <code>1×</code> <code>KV Replay</code>, and On-Policy KD</h3>
+<p>Train with <strong>full loop backpropagation</strong> across randomly sampled pass counts per batch, interleaving <strong>Settled-KV (<code>KV Replay</code>)</strong> batches to align parallel prefill with single-token decode alongside brief <strong>On-Policy Distillation (<code>GKD</code> + <code>LoOPSD</code>)</strong> where the teacher and the student’s deep loop supervise student rollouts.</p>
 </section>
 <section id="step-4-base-model-health-δs-diagnostic-audit" class="level3">
 <h3 class="anchored" data-anchor-id="step-4-base-model-health-δs-diagnostic-audit">Step 4 — Base-Model Health &amp; <code>ΔS</code> Diagnostic Audit</h3>
-<p>Freeze the checkpoint and audit all four <strong>Success Criteria</strong> head-to-head against full <code>Inkling-2-Mini</code> and native <code>1-Pass Bank</code>: validation perplexity, math/code/logic accuracy across increasing pass counts up to sixteen passes, <code>Lost @16</code> overthinking rate, <code>1×</code> <code>KV Replay</code> parity, and per-token <code>ΔS</code> convergence curves. Once all four bars clear, promote <code>Inkling-HS</code> as our frozen base checkpoint for downstream adaptive-compute and reasoning experiments.</p>
+<p>Freeze weights and run the full diagnostic sweep across <code>1..16</code> passes—reporting validation perplexity, math/code/logic retention, <code>1 → 16</code> accuracy curves, <code>Lost @16</code>, <code>1×</code> <code>KV Replay</code> multi-turn parity at <code>64K</code> context, and per-token <code>ΔS</code> settling histograms—locking the validated <code>Inkling-HS</code> base checkpoint for all downstream experiments.</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> End-to-end single-H100 plan to build, heal, and validate the compact <code>Inkling-HS</code> looped base model.</caption>
+<caption><strong>Table 4.</strong> End-to-end single-H100 plan to ablate layer depth, heal <code>H + S</code>, and validate the compact looped base model.</caption>
 <thead>
 <tr class="header">
 <th>Step</th>
 <th>Action</th>
-<th>Signal</th>
+<th>Supervision</th>
 <th style="text-align: right;">Passes</th>
 <th style="text-align: right;">Time</th>
 <th style="text-align: right;">Cost</th>
@@ -1218,36 +1215,36 @@ body.quarto-dark .ink-df-wrap {
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>1. Shootout</strong></td>
-<td><code>1+2+1</code> vs <code>2+6+2</code> vs <code>6+12+6</code></td>
-<td>Block Influence + 500-step KL</td>
-<td style="text-align: right;"><code>3</code></td>
-<td style="text-align: right;"><code>0.50 hr</code></td>
-<td style="text-align: right;"><code>$1.20</code></td>
-<td>Best layer &amp; FFN cut</td>
+<td><strong>1. Layer Ablation</strong></td>
+<td><code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code>, <code>6+12+6</code></td>
+<td>Stage cosine + Top-64 KL</td>
+<td style="text-align: right;"><code>3..12</code></td>
+<td style="text-align: right;"><code>1.00 hr</code></td>
+<td style="text-align: right;"><code>$2.40</code></td>
+<td>Plot depth cliff; pick cut</td>
 </tr>
 <tr class="even">
-<td><strong>2. Residual Heal</strong></td>
-<td>Replace <code>attn_res + bank</code> with <code>H + S</code></td>
-<td>Top-64 teacher KL</td>
-<td style="text-align: right;"><code>3</code></td>
+<td><strong>2. Coordinate Heal</strong></td>
+<td>Winning cut with <code>H + S</code> wired</td>
+<td>Stage cosine + Forward KL</td>
+<td style="text-align: right;"><code>3..6</code></td>
 <td style="text-align: right;"><code>3.00 hr</code></td>
 <td style="text-align: right;"><code>$7.05</code></td>
-<td>Base Model Fidelity</td>
+<td>Base Fidelity</td>
 </tr>
 <tr class="odd">
-<td><strong>3. Elastic Loops</strong></td>
+<td><strong>3. Elastic &amp; <code>1×</code> KV</strong></td>
 <td>Mixed-depth full-BP + <code>KV Replay</code></td>
-<td>Teacher KL + <code>LoOPSD</code></td>
+<td>On-Policy <code>GKD</code> + <code>LoOPSD</code></td>
 <td style="text-align: right;"><code>1..8</code></td>
 <td style="text-align: right;"><code>2.00 hr</code></td>
 <td style="text-align: right;"><code>$4.70</code></td>
-<td>Monotonic Loop Gain</td>
+<td>Monotonic Loops &amp; <code>1×</code> KV</td>
 </tr>
 <tr class="even">
 <td><strong>4. Health Audit</strong></td>
-<td>Pass curve, <code>Lost @16</code>, <code>ΔS</code> trace</td>
-<td>Frozen diagnostic sweep</td>
+<td><code>1..16</code> pass curve, <code>Lost @16</code>, <code>ΔS</code></td>
+<td>Frozen <code>64K</code> &amp; pass audit</td>
 <td style="text-align: right;"><code>1..16</code></td>
 <td style="text-align: right;"><code>0.50 hr</code></td>
 <td style="text-align: right;"><code>$1.20</code></td>
@@ -1256,10 +1253,10 @@ body.quarto-dark .ink-df-wrap {
 <tr class="odd">
 <td><strong>Total</strong></td>
 <td><strong>Compact <code>Inkling-HS</code> Base</strong></td>
-<td><strong>White-Box KD + Full-BP</strong></td>
+<td><strong>Stage + Logit + On-Policy KD</strong></td>
 <td style="text-align: right;"><strong><code>1..16</code></strong></td>
-<td style="text-align: right;"><strong><code>6.00 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>$14.15</code></strong></td>
+<td style="text-align: right;"><strong><code>6.50 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>$15.35</code></strong></td>
 <td><strong>Experiment-Ready Base</strong></td>
 </tr>
 </tbody>
