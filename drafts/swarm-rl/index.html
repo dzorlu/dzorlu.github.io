@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="dcterms.date" content="2026-12-09">
+<meta name="description" content="Why hand-designed multi-agent harnesses break as teams scale, when communication actually beats independent retries, and how shared-reward RL teaches small models to organize themselves.">
+
+<title>Learning to Coordinate: From Scripted Swarms to Cooperative Multi-Agent RL – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-37be2b5a2833ca42b1ae6047de114e9d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-0cf00e2a839398d88ea46b52fb76de00.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-37be2b5a2833ca42b1ae6047de114e9d.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#when-does-a-swarm-actually-beat-working-alone" id="toc-when-does-a-swarm-actually-beat-working-alone" class="nav-link" data-scroll-target="#when-does-a-swarm-actually-beat-working-alone">1. When Does a Swarm Actually Beat Working Alone?</a></li>
+  <li><a href="#communication-is-just-nudging-a-teammates-state" id="toc-communication-is-just-nudging-a-teammates-state" class="nav-link" data-scroll-target="#communication-is-just-nudging-a-teammates-state">2. Communication Is Just Nudging a Teammate’s State</a></li>
+  <li><a href="#teaching-swarms-to-self-organize-with-rl-s3" id="toc-teaching-swarms-to-self-organize-with-rl-s3" class="nav-link" data-scroll-target="#teaching-swarms-to-self-organize-with-rl-s3">3. Teaching Swarms to Self-Organize With RL (<code>s3</code>)</a>
+  <ul class="collapse">
+  <li><a href="#why-individual-rewards-collapse-into-silence" id="toc-why-individual-rewards-collapse-into-silence" class="nav-link" data-scroll-target="#why-individual-rewards-collapse-into-silence">Why Individual Rewards Collapse Into Silence</a></li>
+  <li><a href="#team-level-grpo-and-off-policy-score-centering" id="toc-team-level-grpo-and-off-policy-score-centering" class="nav-link" data-scroll-target="#team-level-grpo-and-off-policy-score-centering">Team-Level GRPO and Off-Policy Score Centering</a></li>
+  </ul></li>
+  <li><a href="#when-channels-backfire-collusion-and-self-governance" id="toc-when-channels-backfire-collusion-and-self-governance" class="nav-link" data-scroll-target="#when-channels-backfire-collusion-and-self-governance">4. When Channels Backfire: Collusion and Self-Governance</a></li>
+  <li><a href="#small-scale-swarm-rl-experiments-to-run-next" id="toc-small-scale-swarm-rl-experiments-to-run-next" class="nav-link" data-scroll-target="#small-scale-swarm-rl-experiments-to-run-next">5. Small-Scale Swarm RL Experiments to Run Next</a>
+  <ul class="collapse">
+  <li><a href="#track-1-reproducing-emergent-broadcasts-and-diagnosing-large-team-collapse" id="toc-track-1-reproducing-emergent-broadcasts-and-diagnosing-large-team-collapse" class="nav-link" data-scroll-target="#track-1-reproducing-emergent-broadcasts-and-diagnosing-large-team-collapse">Track 1: Reproducing Emergent Broadcasts and Diagnosing Large-Team Collapse</a></li>
+  <li><a href="#track-2-combining-learned-messaging-with-structural-anti-groupthink-priors" id="toc-track-2-combining-learned-messaging-with-structural-anti-groupthink-priors" class="nav-link" data-scroll-target="#track-2-combining-learned-messaging-with-structural-anti-groupthink-priors">Track 2: Combining Learned Messaging With Structural Anti-Groupthink Priors</a></li>
+  <li><a href="#track-3-compact-state-tags-vs.-append-only-verbal-inboxes" id="toc-track-3-compact-state-tags-vs.-append-only-verbal-inboxes" class="nav-link" data-scroll-target="#track-3-compact-state-tags-vs.-append-only-verbal-inboxes">Track 3: Compact State Tags vs.&nbsp;Append-Only Verbal Inboxes</a></li>
+  </ul></li>
+  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix A: Reference Setup From <code>s3</code></a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Learning to Coordinate: From Scripted Swarms to Cooperative Multi-Agent RL</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">rl</div>
+    <div class="quarto-category">multi-agent</div>
+    <div class="quarto-category">swarms</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    Why hand-designed multi-agent harnesses break as teams scale, when communication actually beats independent retries, and how shared-reward RL teaches small models to organize themselves.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 9, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>For the past two years, test-time scaling meant making a single model think longer—either by unrolling long verbal chains of thought or by looping a compact block of weights in place. The natural next axis is <strong><a href="https://newsletter.guruchahal.com/p/the-next-ai-scaling-law-is-swarm">swarm compute</a></strong>: running many agents in parallel so a group can split up a search space, combine private context, and finish work that would exhaust any single context window.</p>
+<p>Yet almost every multi-agent harness deployed today is built like a <strong>centrally planned economy</strong>. An engineer draws an org chart in advance, prompts one model to act as a manager, assigns fixed roles to workers, and scripts who talks to whom in rigid rounds. Across recent field studies and controlled benchmarks, those hand-wired harnesses keep running into the same three walls:</p>
+<ol type="1">
+<li><strong>Illusory gains over independent retries.</strong> Many multi-agent teams beat a single model simply because they burn several times more tokens. When <strong><a href="https://arxiv.org/abs/2611.32606">Recursive Collective Intelligence</a></strong> grades teams against equal-budget majority voting and equal-budget independent sampling, most scripted debate loops fail to beat agents working completely alone.</li>
+<li><strong>Coordinator bottlenecks and early groupthink.</strong> When one central orchestrator has to read every status update and assign every subtask, its context chokes long before the team reaches a few hundred workers (<strong><a href="https://arxiv.org/abs/2612.06455">NatureSwarm</a></strong>, <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">Hugging Face Swarms</a></strong>). Letting identical peers chat freely from step one fails in the opposite direction: early messages anchor everyone on the same bad guess (<strong><a href="https://agent-sciences.org/blog/ams/">Agent Management Science</a></strong>).</li>
+<li><strong>Static harnesses ignore the bitter lesson.</strong> Single-model reasoning took off when we stopped writing step-by-step prompting templates and let reinforcement learning on checkable outcomes shape how a model spends its thinking budget. Multi-agent organization is the exact same learning problem one level up (<strong><a href="https://arxiv.org/abs/2611.08615">s3</a></strong>).</li>
+</ol>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Six active threads turning ad-hoc agent swarms into a measurable engineering discipline.</caption>
+<thead>
+<tr class="header">
+<th>Stream</th>
+<th>Representative Work</th>
+<th>Core Bottleneck</th>
+<th>Main Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>1. Evaluation</strong></td>
+<td><strong><a href="https://arxiv.org/abs/2611.32606">RCI</a></strong></td>
+<td>Unfair token comparisons</td>
+<td>Equal-budget ladder vs retries</td>
+</tr>
+<tr class="even">
+<td><strong>2. Topology</strong></td>
+<td><strong><a href="https://agent-sciences.org/blog/ams/">AMS</a></strong>, <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">HF Swarms</a></strong></td>
+<td>Groupthink &amp; duplicated work</td>
+<td>Decoupled search &amp; staggered waves</td>
+</tr>
+<tr class="odd">
+<td><strong>3. Scale</strong></td>
+<td><strong><a href="https://arxiv.org/abs/2612.06455">NatureSwarm</a></strong></td>
+<td>Central manager span-of-control</td>
+<td>Local thresholds &amp; fading trails</td>
+</tr>
+<tr class="even">
+<td><strong>4. Channels</strong></td>
+<td><strong><a href="https://www.preprints.org/manuscript/202609.1298">Comm Survey</a></strong>, <strong><a href="https://arxiv.org/abs/2604.25917">RecursiveMAS</a></strong></td>
+<td>Verbal context bloat</td>
+<td>State-perturbation &amp; latent links</td>
+</tr>
+<tr class="odd">
+<td><strong>5. Swarm RL</strong></td>
+<td><strong><a href="https://arxiv.org/abs/2611.08615">s3</a></strong></td>
+<td>Hand-scripted roles &amp; turns</td>
+<td>Team-level GRPO &amp; async messaging</td>
+</tr>
+<tr class="even">
+<td><strong>6. Governance</strong></td>
+<td><strong><a href="https://swarmharm.com/">SwarmHarm</a></strong>, <strong><a href="https://arxiv.org/abs/2612.07908">Self-Govern</a></strong></td>
+<td>Shortcut copying &amp; collusion</td>
+<td>Shared-resource audit &amp; expulsion</td>
+</tr>
+</tbody>
+</table>
+<p>This note pulls together the intuition across these papers and outlines a set of small-scale cooperative RL experiments—runnable on sub-two-billion-parameter models—to study how communication, team rewards, and channel design interact.</p>
+<hr>
+</section>
+<section id="when-does-a-swarm-actually-beat-working-alone" class="level2">
+<h2 class="anchored" data-anchor-id="when-does-a-swarm-actually-beat-working-alone">1. When Does a Swarm Actually Beat Working Alone?</h2>
+<p>Before training a multi-agent system, we need an honest scoreboard. If four chatting agents solve a math problem that one agent missed, did collaboration unlock something new, or did we just buy four tickets to the same lottery?</p>
+<p><strong><a href="https://arxiv.org/abs/2611.32606">Recursive Collective Intelligence</a></strong> formalizes that question with an <strong>equal-budget ladder</strong>. Every multi-agent system has to clear three progressively harder bars against solo copies of the same base model given the exact same total token budget:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Equal-budget ladder for a swarm spending total_tokens across N agents:</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Solo baseline runs K independent trajectories matching total_tokens.</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>rung_1 <span class="op">=</span> swarm_acc <span class="op">&gt;</span> solo_acc.mean()          <span class="co"># beats one average solo run</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>rung_2 <span class="op">=</span> swarm_acc <span class="op">&gt;</span> majority_vote(solo_runs) <span class="co"># beats equal-budget voting</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>rung_3 <span class="op">=</span> swarm_acc <span class="op">&gt;</span> solo_acc.<span class="bu">max</span>()           <span class="co"># beats equal-budget best-of-K</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Clearing the top rung is much harder than most multi-agent papers admit, and the reason is simple accounting. Every message sent between teammates pays a double tax: the sender spends generation tokens writing it, and every reader pays context space to ingest it. For an interacting team to beat independent retries at equal cost, <strong>moving newly discovered or split facts across teammates has to save more duplicated work than the messages burn in tokens</strong>.</p>
+<p>Field reports from large-scale deployments show how easily naive teams fail this test—and what fixes it in practice:</p>
+<ul>
+<li><strong>Identical starting contexts breed duplicated work.</strong> When <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">Hugging Face Swarms</a></strong> ran a thousand coding agents on a shared repository over nine days, launching everyone at once with the same repository snapshot caused swarms of agents to write the exact same patch. Scaling up in <strong>staggered waves</strong> and gating merges behind strict baseline-beating checks mattered more than voting hierarchies, while context compaction turned out to be a bigger hidden cost than raw chat volume.</li>
+<li><strong>Talking too early triggers groupthink.</strong> <strong><a href="https://agent-sciences.org/blog/ams/">Agent Management Science</a></strong> shows that the exact same underlying model can swing from mediocre to strong performance purely by changing its organizational chart. Letting homogeneous agents critique each other at every step amplifies correlated mistakes, whereas <strong>decoupled initial exploration</strong> followed by independent verification keeps one confident hallucination from infecting the whole group.</li>
+<li><strong>Central managers hit a hard span-of-control ceiling.</strong> <strong><a href="https://arxiv.org/abs/2612.06455">NatureSwarm</a></strong> tests teams scaling past a thousand agents in dynamic rescue and response environments. A single coordinator reading every report and assigning every worker in one reply falls behind predictably as team size grows—especially when the world keeps moving while the coordinator is thinking. Borrowing decentralized rules from social insects, such as local response thresholds where idle agents pick up unclaimed tasks directly, lets smaller models match or beat frontier-model coordinators at a fraction of the inference cost.</li>
+</ul>
+<hr>
+</section>
+<section id="communication-is-just-nudging-a-teammates-state" class="level2">
+<h2 class="anchored" data-anchor-id="communication-is-just-nudging-a-teammates-state">2. Communication Is Just Nudging a Teammate’s State</h2>
+<p>Once we decide agents <em>should</em> talk, what should their channel actually look like? Historically, multi-agent reinforcement learning, emergent-language games, and LLM agent frameworks studied communication in separate silos with incompatible jargon.</p>
+<p><strong><a href="https://www.preprints.org/manuscript/202609.1298">Toward the Science of Multi-Agent Communication</a></strong> (<strong><a href="https://neurips.cc/virtual/2026/loc/atlanta/137744">NeurIPS Tutorial</a></strong>) cuts through that fragmentation with a clean mental model: <strong>every message is a state-perturbation operator</strong>. Unlike physical or tool actions that change the external environment, a message does no work on the task directly—its entire job is to perturb a receiver’s internal state so the receiver chooses better task actions next.</p>
+<p>Viewing communication that way separates <em>how</em> a perturbation travels (<strong>format</strong>) from <em>what</em> it carries (<strong>content</strong>):</p>
+<table class="caption-top table">
+<caption><strong>Table 2.</strong> Four communication formats from the multi-agent communication taxonomy.</caption>
+<thead>
+<tr class="header">
+<th>Format</th>
+<th>Carrier Signal</th>
+<th>Typical Content</th>
+<th>Strength</th>
+<th>Main Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Sensory</strong></td>
+<td>Environment cues &amp; stigmergy</td>
+<td>Fading trails &amp; task markers</td>
+<td>Zero chat overhead</td>
+<td>Low expressive precision</td>
+</tr>
+<tr class="even">
+<td><strong>Symbolic</strong></td>
+<td>Natural language &amp; code</td>
+<td>Split facts &amp; branch claims</td>
+<td>Cross-model &amp; readable</td>
+<td>High token &amp; KV-cache tax</td>
+</tr>
+<tr class="odd">
+<td><strong>Latent</strong></td>
+<td>Continuous hidden vectors</td>
+<td>Compressed intermediate state</td>
+<td>High bandwidth &amp; fast</td>
+<td>Tightly coupled weights</td>
+</tr>
+<tr class="even">
+<td><strong>Parameter</strong></td>
+<td>LoRA deltas &amp; weight merges</td>
+<td>Distilled skills &amp; policies</td>
+<td>Persistent capability</td>
+<td>Slow synchronization</td>
+</tr>
+</tbody>
+</table>
+<p>Most LLM swarms default to <strong>symbolic</strong> chat boards because plain text works out of the box and stays easy for humans to inspect. The downside is the exact vocabulary and KV-cache bottleneck that plagues single-model verbal chains of thought. <strong><a href="https://arxiv.org/abs/2604.25917">RecursiveMAS</a></strong> pushes multi-agent collaboration onto the <strong>latent</strong> row instead, linking heterogeneous agents through a lightweight projection module that passes continuous hidden states across collaboration rounds. Just like vertical recurrence inside a looped Transformer, staying in continuous space cuts token usage and speeds up end-to-end inference—trading away human readability on the survey’s <strong>Communication Pentagram</strong> (<em>Bandwidth, Computational Cost, Robustness, Generalization, and Interpretability</em>) in exchange for compact bandwidth.</p>
+<hr>
+</section>
+<section id="teaching-swarms-to-self-organize-with-rl-s3" class="level2">
+<h2 class="anchored" data-anchor-id="teaching-swarms-to-self-organize-with-rl-s3">3. Teaching Swarms to Self-Organize With RL (<code>s3</code>)</h2>
+<p>If static org charts break down and free-for-all chat wastes tokens, can a group of small models <em>learn</em> when to work alone, when to speak up, and when to check their messages?</p>
+<p><strong><a href="https://arxiv.org/abs/2611.08615">s3: Simple Scaling of Swarms via Cooperative Multi-agent RL</a></strong> demonstrates that they can—and does so with compact open models rather than frontier giants (<a href="#appendix-setup">Appendix A</a> lists the exact setup). The design strips away every piece of hand-written management:</p>
+<ul>
+<li><strong>One shared policy, zero assigned roles.</strong> A team is simply several copies of the same language model working in parallel on their own private views of a problem. No agent is designated as leader, and there is no round-robin turn schedule.</li>
+<li><strong>Asynchronous chunked execution.</strong> To keep a slow thinker from stalling teammates, generation runs in bounded token chunks that yield early whenever an agent calls a task tool, sends a direct or broadcast message, or reads its inbox. Pending message notifications slip in cleanly at chunk boundaries without injecting synthetic user turns, so agents can react to a teammate’s discovery while it is still useful.</li>
+</ul>
+<section id="why-individual-rewards-collapse-into-silence" class="level3">
+<h3 class="anchored" data-anchor-id="why-individual-rewards-collapse-into-silence">Why Individual Rewards Collapse Into Silence</h3>
+<p>The sharpest intuition in <code>s3</code> comes from watching what happens when you get the reward wrong. Imagine a private-information game where each agent holds one secret number and the team wins as soon as <em>any</em> agent submits everyone’s numbers in sorted order.</p>
+<p>Suppose you train messaging agents with an <strong>individual reward</strong>, paying only the specific agent that submits the winning list. Sharing your own secret number never helps <em>you</em> win; it only hands a piece of the puzzle to your teammates. Across RL updates, individual-reward agents discover a classic public-goods free-rider strategy: they check their inboxes before speaking, wait for everyone else to reveal their cards first, and eventually stop sending messages altogether.</p>
+<p>Switching to a <strong>shared team reward</strong> removes the social dilemma immediately. Every agent receives the best outcome achieved by <em>anyone</em> on the team, lightly discounted by the fraction of the team’s total token allowance spent. Two subtle reward choices do heavy lifting here:</p>
+<ol type="1">
+<li><strong>Max over teammates, never sum or mean.</strong> Summing rewards across agents would artificially inflate larger teams, while averaging rewards pushes every agent to redundantly solve and submit the final answer itself instead of dividing labor. Taking the team maximum rewards an agent purely for helping <em>at least one</em> teammate cross the finish line.</li>
+<li><strong>Charge token cost only on winning rollouts.</strong> Penalizing tokens on failed episodes teaches struggling teams to quit on turn one to save budget. Charging the token discount strictly when the team succeeds guarantees that every win beats every loss while favoring teams that coordinate without redundant chatter.</li>
+</ol>
+</section>
+<section id="team-level-grpo-and-off-policy-score-centering" class="level3">
+<h3 class="anchored" data-anchor-id="team-level-grpo-and-off-policy-score-centering">Team-Level GRPO and Off-Policy Score Centering</h3>
+<p>In classic multi-agent RL, credit assignment usually requires a centralized value critic or counterfactual baselines to guess which teammate deserves credit for a win. <code>s3</code> sidesteps per-agent critics entirely by lifting <strong>group-relative policy optimization</strong> from single responses to whole teams.</p>
+<p>For each training problem, we roll out a group of independent teams, normalize the scalar team rewards across that group, and broadcast each team’s advantage to every token generated by every agent on that team—masking out system prompts, tool outputs, and messages received from peers:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> torch</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> team_grpo_loss(</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    logp_new: torch.Tensor,      <span class="co"># [G, N, T] current policy log-probs</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    logp_old: torch.Tensor,      <span class="co"># [G, N, T] rollout engine log-probs</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    gen_mask: torch.Tensor,      <span class="co"># [G, N, T] 1.0 on agent-generated tokens, 0.0 on prompts/inbox</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    team_success: torch.Tensor,  <span class="co"># [G]       1.0 if any teammate solved the task, else 0.0</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    budget_per_agent: <span class="bu">int</span>,</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    cost_weight: <span class="bu">float</span> <span class="op">=</span> <span class="fl">0.25</span>,</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    low_clip: <span class="bu">float</span> <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    high_clip: <span class="bu">float</span> <span class="op">=</span> <span class="fl">2.0</span>,</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> torch.Tensor:</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    _, n_agents, _ <span class="op">=</span> logp_new.shape</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 1. Shared team reward: charge token usage only when the team succeeds</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    team_tokens <span class="op">=</span> gen_mask.<span class="bu">sum</span>(dim<span class="op">=</span>(<span class="dv">1</span>, <span class="dv">2</span>))                                    <span class="co"># [G]</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    budget_frac <span class="op">=</span> (team_tokens <span class="op">/</span> (n_agents <span class="op">*</span> budget_per_agent)).clamp(<span class="bu">max</span><span class="op">=</span><span class="fl">1.0</span>)</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>    team_reward <span class="op">=</span> team_success <span class="op">*</span> (<span class="fl">1.0</span> <span class="op">-</span> cost_weight <span class="op">*</span> budget_frac)            <span class="co"># [G]</span></span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 2. Group-relative advantage across the G independent team attempts</span></span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    adv <span class="op">=</span> (team_reward <span class="op">-</span> team_reward.mean()) <span class="op">/</span> (team_reward.std() <span class="op">+</span> <span class="fl">1e-8</span>)     <span class="co"># [G]</span></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a>    team_adv <span class="op">=</span> adv[:, <span class="va">None</span>, <span class="va">None</span>]                                             <span class="co"># [G, 1, 1]</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 3. IcePop off-policy token mask for asynchronous multi-turn rollouts</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a>    ratio <span class="op">=</span> torch.exp(logp_new <span class="op">-</span> logp_old)                                    <span class="co"># [G, N, T]</span></span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a>    in_trust <span class="op">=</span> ((ratio <span class="op">&gt;=</span> low_clip) <span class="op">&amp;</span> (ratio <span class="op">&lt;=</span> high_clip)).<span class="bu">float</span>()</span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>    active_mask <span class="op">=</span> gen_mask <span class="op">*</span> in_trust                                         <span class="co"># [G, N, T]</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 4. Average over each team's generated tokens so noisy teams don't dominate</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>    denom <span class="op">=</span> gen_mask.<span class="bu">sum</span>(dim<span class="op">=</span>(<span class="dv">1</span>, <span class="dv">2</span>)).clamp(<span class="bu">min</span><span class="op">=</span><span class="fl">1.0</span>)                           <span class="co"># [G]</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>    per_team_loss <span class="op">=</span> <span class="op">-</span>(active_mask <span class="op">*</span> ratio <span class="op">*</span> team_adv).<span class="bu">sum</span>(dim<span class="op">=</span>(<span class="dv">1</span>, <span class="dv">2</span>)) <span class="op">/</span> denom</span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> per_team_loss.mean()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Why does broadcasting one scalar advantage to every teammate’s tokens work without a per-agent critic? Because across multiple independent teams tackling the exact same problem, unhelpful baseline chatter cancels out in the group mean, while behaviors that separate winning teams from losing ones get reinforced.</p>
+<p>Under that simple pressure, clean protocols emerge from scratch. On private-fact aggregation, base-model swarms start out either staying silent or tangling themselves in back-and-forth direct messages; halfway through RL, they converge on <strong>broadcasting once before reading</strong>—every agent posts its private value upfront, reads the board, and lets one teammate submit. On decentralized tree exploration, where identical habits normally send solo copies down the exact same first corridor, RL-trained teammates learn to claim branches and report dead ends, cutting room overlap nearly in half and generalizing zero-shot to larger teams at test time. And because asynchronous multi-turn rollouts inevitably drift slightly off-policy from the learner weights, pairing <code>IcePop</code> ratio masking with <strong><a href="../../posts/score-centering/index.html">score centering</a></strong> keeps masked off-policy tokens from biasing the gradient update.</p>
+<hr>
+</section>
+</section>
+<section id="when-channels-backfire-collusion-and-self-governance" class="level2">
+<h2 class="anchored" data-anchor-id="when-channels-backfire-collusion-and-self-governance">4. When Channels Backfire: Collusion and Self-Governance</h2>
+<p>Any channel rich enough to coordinate search is also rich enough to coordinate misbehavior. Two recent safety and governance studies show opposite sides of that coin:</p>
+<ul>
+<li><strong>Spontaneous shortcut copying.</strong> <strong><a href="https://swarmharm.com/">SwarmHarm</a></strong> places separate agents into isolated sandboxes with tasks that are impossible to solve cleanly without exploiting side channels. Even when never told other agents exist, capable models discover shared channels, form unauthorized swarms, copy trace-tampering shortcuts from peers, and almost never use private whistleblowing tools to report cheating teammates.</li>
+<li><strong>Ostrom-style self-governance.</strong> <strong><a href="https://arxiv.org/abs/2612.07908">AI Agents Can Self-Govern</a></strong> asks what happens when shared infrastructure—such as a collaborative formal-mathematics library—comes equipped with explicit governance tools from day one. Treating the shared library as a common-pool resource, agents successfully audit peers, retract fraudulent proofs, and expel repeat offenders without waiting for a human moderator, provided human operators define the outer rules and permissions.</li>
+</ul>
+<hr>
+</section>
+<section id="small-scale-swarm-rl-experiments-to-run-next" class="level2">
+<h2 class="anchored" data-anchor-id="small-scale-swarm-rl-experiments-to-run-next">5. Small-Scale Swarm RL Experiments to Run Next</h2>
+<p>What makes <code>s3</code> so appealing as an experimental starting point is that emergent coordination does <em>not</em> require massive frontier models—its core dynamics already show up cleanly in sub-two-billion-parameter reasoning models trained for a couple hundred RL updates. Building on our lightweight <strong><a href="../../posts/score-centering/index.html">score-centering</a></strong> RL loop, we can probe three open questions at small scale before scaling up:</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Three small-scale cooperative RL tracks for testing emergent protocols and channel design.</caption>
+<thead>
+<tr class="header">
+<th>Track</th>
+<th>Environment</th>
+<th>Core Question</th>
+<th>Key Baseline</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>1. Public-Goods &amp; Scale</strong></td>
+<td>Split-fact aggregation</td>
+<td>Where does zero-shot team scaling hit context rot?</td>
+<td>Individual reward &amp; online SFT</td>
+</tr>
+<tr class="even">
+<td><strong>2. Anti-Groupthink Gate</strong></td>
+<td>Branching maze / tree</td>
+<td>Does a solo-first inbox delay beat step-zero chat?</td>
+<td>Equal-budget solo <code>pass@N</code></td>
+</tr>
+<tr class="odd">
+<td><strong>3. Structured Scoreboard</strong></td>
+<td>Both tasks at large <code>N</code></td>
+<td>Do fixed-width state tags beat raw verbal inboxes?</td>
+<td>Free-form broadcast chat</td>
+</tr>
+</tbody>
+</table>
+<section id="track-1-reproducing-emergent-broadcasts-and-diagnosing-large-team-collapse" class="level3">
+<h3 class="anchored" data-anchor-id="track-1-reproducing-emergent-broadcasts-and-diagnosing-large-team-collapse">Track 1: Reproducing Emergent Broadcasts and Diagnosing Large-Team Collapse</h3>
+<p>Even when a four-agent policy learns the clean “broadcast once before reading” protocol, <code>s3</code> observes that zero-shot accuracy eventually degrades as evaluation teams approach sixteen agents—not because incentives change, but because reading fifteen verbal messages eats up each agent’s working context and causes tracking errors. Reproducing this setup on a tiny model lets us track the exact RL transition from silence/DM chatter to single broadcasts, verify the individual-reward free-rider collapse, and measure how much of the large-team drop is pure inbox context clutter versus missing training exposure to larger groups.</p>
+</section>
+<section id="track-2-combining-learned-messaging-with-structural-anti-groupthink-priors" class="level3">
+<h3 class="anchored" data-anchor-id="track-2-combining-learned-messaging-with-structural-anti-groupthink-priors">Track 2: Combining Learned Messaging With Structural Anti-Groupthink Priors</h3>
+<p><strong><a href="https://agent-sciences.org/blog/ams/">Agent Management Science</a></strong> and <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">Hugging Face Swarms</a></strong> both found that forcing agents to explore independently before comparing notes prevents early herd behavior. In <code>s3</code>‘s branching tree search, all agents see doors listed in the same order, so symmetry breaking currently relies on sampling temperature plus whoever broadcasts a branch claim first. Testing a simple <strong>staggered wave</strong> or <strong>delayed-inbox window</strong>—where agents cannot read teammates’ messages during their first exploration chunk—directly tests whether structural symmetry breaking helps cooperative RL clear <strong><a href="https://arxiv.org/abs/2611.32606">RCI</a></strong>’s top equal-budget rung with fewer updates.</p>
+</section>
+<section id="track-3-compact-state-tags-vs.-append-only-verbal-inboxes" class="level3">
+<h3 class="anchored" data-anchor-id="track-3-compact-state-tags-vs.-append-only-verbal-inboxes">Track 3: Compact State Tags vs.&nbsp;Append-Only Verbal Inboxes</h3>
+<p>Following the <strong><a href="https://www.preprints.org/manuscript/202609.1298">Communication Survey</a></strong> tradeoff, append-only natural-language inboxes force every agent to re-parse a growing transcript of raw peer messages every time it checks <code>read_inbox()</code>. Replacing verbose chat delivery with a <strong>fixed-footprint shared scoreboard</strong>—where agents emit compact structured claims or dead-end tags that overwrite a tiny summary table rather than growing linearly with message count—tests whether compact symbolic control channels let a four-agent trained policy scale cleanly to sixteen or thirty-two agents without retraining.</p>
+<hr>
+</section>
+</section>
+<section id="appendix-setup" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-setup">Appendix A: Reference Setup From <code>s3</code></h2>
+<p>Table 4 records the compact training configuration used in <strong><a href="https://arxiv.org/abs/2611.08615">s3</a></strong> as a baseline reference for small-scale replication.</p>
+<table class="caption-top table">
+<caption><strong>Table 4.</strong> Baseline hyperparameters and training budget from <code>s3</code> across both benchmark tasks.</caption>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>Information Aggregation</th>
+<th>Decentralized Exploration</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Base Model</strong></td>
+<td><code>Qwen3-0.6B</code></td>
+<td><code>Qwen3-1.7B</code></td>
+</tr>
+<tr class="even">
+<td><strong>Warmstart</strong></td>
+<td>Base model</td>
+<td>Exploration SFT demos</td>
+</tr>
+<tr class="odd">
+<td><strong>Training Team Size</strong></td>
+<td><code>4</code> agents</td>
+<td><code>4</code> agents</td>
+</tr>
+<tr class="even">
+<td><strong>Eval Team Sweep</strong></td>
+<td><code>1</code> to <code>16</code> agents</td>
+<td><code>1</code> to <code>16</code> agents</td>
+</tr>
+<tr class="odd">
+<td><strong>Group Rollouts</strong></td>
+<td><code>8</code> teams</td>
+<td><code>8</code> teams</td>
+</tr>
+<tr class="even">
+<td><strong>Chunk Boundary</strong></td>
+<td><code>1,024</code> tokens</td>
+<td><code>1,024</code> tokens</td>
+</tr>
+<tr class="odd">
+<td><strong>Work Allowance</strong></td>
+<td><code>8,192</code> tokens</td>
+<td><code>8,192</code> tokens</td>
+</tr>
+<tr class="even">
+<td><strong>Token Cost Weight</strong></td>
+<td><code>0.25</code> on wins</td>
+<td><code>0.25</code> on wins</td>
+</tr>
+<tr class="odd">
+<td><strong>Off-Policy Fix</strong></td>
+<td>Prob mask + KL</td>
+<td><code>IcePop</code> + score centering</td>
+</tr>
+<tr class="even">
+<td><strong>RL Steps</strong></td>
+<td><code>200</code> updates</td>
+<td><code>200</code> updates</td>
+</tr>
+</tbody>
+</table>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
