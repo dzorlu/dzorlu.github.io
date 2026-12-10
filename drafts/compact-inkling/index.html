@@ -346,6 +346,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#empirical-findings" id="toc-empirical-findings" class="nav-link" data-scroll-target="#empirical-findings">5. Empirical Findings</a>
   <ul class="collapse">
   <li><a href="#step-0-native-teacher-pass-lock-and-core-bucket-asymmetry" id="toc-step-0-native-teacher-pass-lock-and-core-bucket-asymmetry" class="nav-link" data-scroll-target="#step-0-native-teacher-pass-lock-and-core-bucket-asymmetry">5.1 Step 0: Native Teacher Pass Lock and Core Bucket Asymmetry</a></li>
+  <li><a href="#step-1-nine-arm-layer-and-expert-surgical-shootout" id="toc-step-1-nine-arm-layer-and-expert-surgical-shootout" class="nav-link" data-scroll-target="#step-1-nine-arm-layer-and-expert-surgical-shootout">5.2 Step 1: Nine-Arm Layer and Expert Surgical Shootout</a></li>
   </ul></li>
   <li><a href="#live-execution-log-changelog" id="toc-live-execution-log-changelog" class="nav-link" data-scroll-target="#live-execution-log-changelog">6. Live Execution Log &amp; Changelog</a></li>
   </ul>
@@ -1534,6 +1535,217 @@ body.quarto-dark .ink-df-wrap {
 </tbody>
 </table>
 <p>The two core buckets specialize differently across passes: Bucket <code>B2</code> reuses nearly the same top specialists on every pass—making it highly compressible under a small expert budget—whereas Bucket <code>B3</code> rotates into completely disjoint expert subsets by the final pass and concentrates the model’s single largest angular update in <code>L17*</code>. Across the outer stages, angular influence peaks in <code>L1</code> and <code>L5*</code> inside the Prelude and <code>L22</code> and <code>L23*</code> inside the Coda, selecting those exact anchor pairs for our <code>2 + 6 + 2</code> ablation arms.</p>
+</section>
+<section id="step-1-nine-arm-layer-and-expert-surgical-shootout" class="level3">
+<h3 class="anchored" data-anchor-id="step-1-nine-arm-layer-and-expert-surgical-shootout">5.2 Step 1: Nine-Arm Layer and Expert Surgical Shootout</h3>
+<p>To select the winning base architecture without guesswork, we trained nine surgical cuts in parallel against the online <code>Inkling-2-Mini</code> teacher under identical balanced token streams, evaluating held-out forward KL, domain perplexity, single-slot replay drift, and multi-pass scaling.</p>
+<table class="caption-top table">
+<caption><strong>Table 8.</strong> Controlled nine-arm surgical comparison after equal-token online stage and logit healing.</caption>
+<thead>
+<tr class="header">
+<th>Surgical Cut</th>
+<th>FFN Mode</th>
+<th style="text-align: right;">Stored</th>
+<th style="text-align: right;">Active</th>
+<th style="text-align: right;">Step-0 KL</th>
+<th style="text-align: right;">Final KL</th>
+<th style="text-align: right;">Math NLL</th>
+<th style="text-align: right;">Mean PPL</th>
+<th style="text-align: right;">Replay Gap</th>
+<th style="text-align: right;">Peak VRAM</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong><code>1 + 1 + 1</code></strong></td>
+<td>Dense-3</td>
+<td style="text-align: right;"><code>0.45B</code></td>
+<td style="text-align: right;"><code>0.45B</code></td>
+<td style="text-align: right;"><code>10.482</code></td>
+<td style="text-align: right;"><code>1.410</code></td>
+<td style="text-align: right;"><code>1.736</code></td>
+<td style="text-align: right;"><code>15.032</code></td>
+<td style="text-align: right;"><code>+0.0009</code></td>
+<td style="text-align: right;"><code>65.2 GiB</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>1 + 2 + 1</code></strong></td>
+<td>Dense-3</td>
+<td style="text-align: right;"><code>0.50B</code></td>
+<td style="text-align: right;"><code>0.50B</code></td>
+<td style="text-align: right;"><code>9.848</code></td>
+<td style="text-align: right;"><code>1.199</code></td>
+<td style="text-align: right;"><code>1.567</code></td>
+<td style="text-align: right;"><code>12.190</code></td>
+<td style="text-align: right;"><code>+0.0036</code></td>
+<td style="text-align: right;"><code>67.8 GiB</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>1 + 2 + 1</code></strong></td>
+<td>MoE-8</td>
+<td style="text-align: right;"><code>0.66B</code></td>
+<td style="text-align: right;"><code>0.47B</code></td>
+<td style="text-align: right;"><code>9.477</code></td>
+<td style="text-align: right;"><code>1.163</code></td>
+<td style="text-align: right;"><code>1.500</code></td>
+<td style="text-align: right;"><code>11.689</code></td>
+<td style="text-align: right;"><code>+0.0065</code></td>
+<td style="text-align: right;"><code>69.2 GiB</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>2 + 6 + 2</code> <code>B2</code></strong></td>
+<td>Dense-3</td>
+<td style="text-align: right;"><code>0.82B</code></td>
+<td style="text-align: right;"><code>0.82B</code></td>
+<td style="text-align: right;"><code>7.961</code></td>
+<td style="text-align: right;"><code>1.058</code></td>
+<td style="text-align: right;"><code>1.353</code></td>
+<td style="text-align: right;"><code>10.620</code></td>
+<td style="text-align: right;"><code>-0.0007</code></td>
+<td style="text-align: right;"><code>78.6 GiB</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>2 + 6 + 2</code> <code>B2</code></strong></td>
+<td>MoE-8</td>
+<td style="text-align: right;"><code>1.22B</code></td>
+<td style="text-align: right;"><code>0.74B</code></td>
+<td style="text-align: right;"><code>8.059</code></td>
+<td style="text-align: right;"><code>0.979</code></td>
+<td style="text-align: right;"><code>1.285</code></td>
+<td style="text-align: right;"><code>9.814</code></td>
+<td style="text-align: right;"><code>-0.0008</code></td>
+<td style="text-align: right;"><code>81.7 GiB</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>2 + 6 + 2</code> <code>B3</code></strong></td>
+<td>Dense-3</td>
+<td style="text-align: right;"><code>0.82B</code></td>
+<td style="text-align: right;"><code>0.82B</code></td>
+<td style="text-align: right;"><code>8.777</code></td>
+<td style="text-align: right;"><code>0.954</code></td>
+<td style="text-align: right;"><code>1.315</code></td>
+<td style="text-align: right;"><code>9.579</code></td>
+<td style="text-align: right;"><code>+0.0006</code></td>
+<td style="text-align: right;"><code>78.6 GiB</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>2 + 6 + 2</code> <code>B3</code></strong></td>
+<td><strong>MoE-8</strong></td>
+<td style="text-align: right;"><strong><code>1.22B</code></strong></td>
+<td style="text-align: right;"><strong><code>0.74B</code></strong></td>
+<td style="text-align: right;"><code>8.484</code></td>
+<td style="text-align: right;"><strong><code>0.869</code></strong></td>
+<td style="text-align: right;"><strong><code>1.199</code></strong></td>
+<td style="text-align: right;"><strong><code>8.844</code></strong></td>
+<td style="text-align: right;"><strong><code>+0.0038</code></strong></td>
+<td style="text-align: right;"><code>81.7 GiB</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>6 + 12 + 6</code></strong></td>
+<td>Dense-3</td>
+<td style="text-align: right;"><code>1.55B</code></td>
+<td style="text-align: right;"><code>1.55B</code></td>
+<td style="text-align: right;"><code>7.788</code></td>
+<td style="text-align: right;"><code>0.744</code></td>
+<td style="text-align: right;"><code>1.103</code></td>
+<td style="text-align: right;"><code>7.854</code></td>
+<td style="text-align: right;"><code>-0.0012</code></td>
+<td style="text-align: right;"><code>90.3 GiB</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>6 + 12 + 6</code></strong></td>
+<td>MoE-8</td>
+<td style="text-align: right;"><code>2.50B</code></td>
+<td style="text-align: right;"><code>1.36B</code></td>
+<td style="text-align: right;"><code>7.602</code></td>
+<td style="text-align: right;"><code>0.634</code></td>
+<td style="text-align: right;"><code>1.005</code></td>
+<td style="text-align: right;"><code>7.149</code></td>
+<td style="text-align: right;"><code>0.0000</code></td>
+<td style="text-align: right;"><code>97.6 GiB</code></td>
+</tr>
+</tbody>
+</table>
+<p>Three structural lessons stand out clearly from the shootout:</p>
+<ol type="1">
+<li><strong>Bucket <code>B3</code> overtakes <code>B2</code> once <code>H</code> bridges the skipped intermediate shelf.</strong> Although <code>B2</code> starts closer to the teacher before training because it sits immediately after Prelude <code>B1</code>, <code>B3</code> rapidly overtakes it across every domain once the four-lane highway learns the <code>B1 → B3</code> coordinate handoff, preserving the deep synthesis and pre-Coda formatting weights of <code>L13..L17*</code>.</li>
+<li><strong>Eight-expert <code>top-2</code> MoE beats consolidated dense SwiGLU at <em>lower</em> active FLOPs.</strong> Retaining eight routed specialists consistently outperforms concatenating three experts into a single dense block—most strongly inside Bucket <code>B3</code>, where the pretrained router switches across pass-specialized experts on early versus late loop iterations.</li>
+<li><strong>At least one local Sliding-Window layer is essential, and joint <code>Settled-KV + Settled-SConv Replay</code> introduces virtually zero drift.</strong> Dropping every local convolution-window layer in <code>1 + 1 + 1</code> leaves a persistent syntax cliff that adding even a single local core layer in <code>1 + 2 + 1</code> largely closes, while single-slot replay matches full multi-pass caches across all nine arms.</li>
+</ol>
+<table class="caption-top table">
+<caption><strong>Table 9.</strong> Multi-pass validation perplexity and router-free <code>ΔS</code> state contraction after Step 1 probe training.</caption>
+<thead>
+<tr class="header">
+<th>Arm</th>
+<th style="text-align: right;"><code>1</code>-Pass PPL</th>
+<th style="text-align: right;"><code>2</code>-Pass PPL</th>
+<th style="text-align: right;"><code>4</code>-Pass PPL</th>
+<th style="text-align: right;"><code>6</code>-Pass PPL</th>
+<th style="text-align: right;"><code>8</code>-Pass PPL</th>
+<th style="text-align: right;"><code>2</code>-Pass <code>ΔS</code></th>
+<th style="text-align: right;"><code>6</code>-Pass <code>ΔS</code></th>
+<th style="text-align: right;"><code>12</code>-Pass <code>ΔS</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong><code>1 + 2 + 1</code> MoE-8</strong></td>
+<td style="text-align: right;"><code>16.443</code></td>
+<td style="text-align: right;"><code>14.086</code></td>
+<td style="text-align: right;"><code>12.272</code></td>
+<td style="text-align: right;"><code>11.689</code></td>
+<td style="text-align: right;"><strong><code>11.524</code></strong></td>
+<td style="text-align: right;"><code>0.6589</code></td>
+<td style="text-align: right;"><code>0.1486</code></td>
+<td style="text-align: right;"><code>0.0564</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>2 + 6 + 2</code> <code>B2</code> MoE-8</strong></td>
+<td style="text-align: right;"><code>11.481</code></td>
+<td style="text-align: right;"><code>10.547</code></td>
+<td style="text-align: right;"><code>9.899</code></td>
+<td style="text-align: right;"><strong><code>9.814</code></strong></td>
+<td style="text-align: right;"><code>9.837</code></td>
+<td style="text-align: right;"><code>0.5771</code></td>
+<td style="text-align: right;"><code>0.0864</code></td>
+<td style="text-align: right;"><code>0.0452</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>2 + 6 + 2</code> <code>B3</code> Dense-3</strong></td>
+<td style="text-align: right;"><code>11.918</code></td>
+<td style="text-align: right;"><code>10.785</code></td>
+<td style="text-align: right;"><code>9.748</code></td>
+<td style="text-align: right;"><strong><code>9.579</code></strong></td>
+<td style="text-align: right;"><code>9.630</code></td>
+<td style="text-align: right;"><code>0.6852</code></td>
+<td style="text-align: right;"><code>0.0989</code></td>
+<td style="text-align: right;"><code>0.0256</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>2 + 6 + 2</code> <code>B3</code> MoE-8</strong></td>
+<td style="text-align: right;"><code>11.057</code></td>
+<td style="text-align: right;"><code>10.322</code></td>
+<td style="text-align: right;"><code>9.021</code></td>
+<td style="text-align: right;"><strong><code>8.844</code></strong></td>
+<td style="text-align: right;"><code>8.885</code></td>
+<td style="text-align: right;"><code>0.9116</code></td>
+<td style="text-align: right;"><code>0.1523</code></td>
+<td style="text-align: right;"><code>0.0541</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>6 + 12 + 6</code> MoE-8</strong></td>
+<td style="text-align: right;"><code>7.550</code></td>
+<td style="text-align: right;"><code>7.123</code></td>
+<td style="text-align: right;"><strong><code>7.072</code></strong></td>
+<td style="text-align: right;"><code>7.149</code></td>
+<td style="text-align: right;"><code>7.243</code></td>
+<td style="text-align: right;"><code>0.6577</code></td>
+<td style="text-align: right;"><code>0.0540</code></td>
+<td style="text-align: right;"><code>0.0360</code></td>
+</tr>
+</tbody>
+</table>
+<p>Because <code>2 + 6 + 2 (B3) MoE-8</code> compresses total model storage more than twenty-fold into a compact ten-layer footprint while delivering strong iterative perplexity gains across loop passes and monotonic <code>ΔS</code> damping, we advance <strong><code>2 + 6 + 2 (B3) MoE-8</code></strong> into full multi-GPU healing and mixed-depth <code>1..12</code>-pass on-policy loop alignment.</p>
 <hr>
 </section>
 </section>
@@ -1542,9 +1754,10 @@ body.quarto-dark .ink-df-wrap {
 <p>This section tracks every verified milestone, code invariant, and empirical result as the build progresses.</p>
 <ul>
 <li><strong>2026-12-09 (Critique &amp; Plan Hardening):</strong> Audited the surgical plan against <code>Inkling2Model</code> and <code>Inkling2Attention</code>. Added <code>1×</code> <code>Settled-SConv</code> lag caching alongside <code>1×</code> <code>Settled-KV</code>, continuous intra-document offsets for RoPE-free <code>RelLogitsProj</code>, decoupled <code>3× (Q, K, V)</code> <code>H</code>-readouts on Full-Attention layers (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>), shared <code>[8, 256]</code> <code>(S_attn, S_mlp)</code> tables across core layers, hypersphere <code>project_row_norms()</code> support for both MoE and consolidated dense FFNs, and full Modal <code>H200</code> cost accounting (noting that all downstream RL runs in <code>miles</code>).</li>
-<li><strong>2026-12-09 (Milestone 1 — <code>inkling-hs</code> Codebase, <code>miles</code> Adapter &amp; 7 Invariant Tests Passed):</strong> Confirmed <code>/models/Inkling-2-Mini-bf16</code> (<code>25</code> pure <code>bf16</code> text shards, <code>52.1 GB</code>) on the <code>inkling2-mini</code> Modal volume. Built <code>inkling_hs/</code> (including <code>miles_adapter.py</code> matching <code>miles</code>’s TorchTitan <code>Decoder</code> contract and persisting per-layer least-squares <code>route_scale_buf</code> across safetensors export/reload) and passed all seven local invariant tests (<code>0.0</code> bitwise checkpoint reload parity, <code>1.7e-4</code> parallel <code>Settled-KV + Settled-SConv</code> vs.&nbsp;single-token decode parity, <code>0.0</code> pass-checkpoint gradient parity, <code>16</code>-pass norm stability, and <code>project_row_norms()</code> safety).</li>
+<li><strong>2026-12-09 (Milestone 1 — <code>inkling-hs</code> Codebase, <code>miles</code> Adapter, Hopper <code>grouped_mm</code> &amp; 8 Invariant Tests Passed):</strong> Confirmed <code>/models/Inkling-2-Mini-bf16</code> (<code>25</code> pure <code>bf16</code> text shards, <code>52.1 GB</code>) on the <code>inkling2-mini</code> Modal volume. Built <code>inkling_hs/</code> (including <code>miles_adapter.py</code>, per-block and per-tile activation checkpointing with <code>0.0</code> bitwise gradient parity, persistent per-layer calibrated <code>route_scale_buf</code>, and zero-sync Hopper CUTLASS <code>F.grouped_mm</code> expert dispatch) and passed all eight local invariant tests.</li>
 <li><strong>2026-12-10 (Milestone 2 — Step 0 Data Prep, <code>64k</code> BPE Slice &amp; 24-Layer Teacher Profile Completed):</strong> Built the <code>143.2M</code>-token four-domain packed training set (<code>15</code> shards interleaving <code>4K</code> and <code>8K</code> spans), <code>4.0M</code>-token calibration set, held-out <code>MATH-500</code> / <code>Countdown-4</code> / <code>ZebraLogic</code> / <code>4K–64K RULER</code> evaluation suites, and <code>64,000</code>-token ancestor-closed BPE tokenizer (<code>3.0</code> CPU minutes). Profiled the <code>26.1B</code> <code>bf16</code> teacher on <code>H200</code> (<code>48.56 GiB</code> VRAM) across <code>1.5M</code> tokens and <code>1..4</code> passes, confirming the four-pass native <code>bank</code> degradation (<strong>Table 6</strong>) and uncovering the Bucket <code>B2</code> pass-reuse vs.&nbsp;Bucket <code>B3</code> pass-rotation split (<strong>Table 7</strong>). Selected peak-influence outer anchors <code>L1, L5*</code> and <code>L22, L23*</code> for <code>2 + 6 + 2</code>.</li>
-<li><strong>2026-12-10 (Milestone 3 — Step 1 Parallel 9-Arm Surgical Shootout):</strong> <em>Running in parallel across 9 Modal <code>H200</code> containers (<code>1+1+1</code> dense, <code>1+2+1</code> dense/MoE, <code>2+6+2_B2</code> dense/MoE, <code>2+6+2_B3</code> dense/MoE, <code>6+12+6</code> dense/MoE).</em></li>
+<li><strong>2026-12-10 (Milestone 3 — Step 1 Parallel 9-Arm Surgical Shootout Completed):</strong> Completed <code>12M</code>-token online stage + logit healing probes across all nine surgical arms in parallel on <code>H200</code> (<strong>Tables 8–9</strong>). Confirmed near-zero <code>1× Settled-KV + Settled-SConv</code> replay gap (<code>≤ 0.0065</code> KL across all nine arms), <code>&gt; 15×</code> monotonic <code>ΔS</code> fixed-point contraction from Pass 2 to Pass 12, and selected <strong><code>2 + 6 + 2 (B3) MoE-8</code></strong> (<code>1.22B</code> stored / <code>0.74B</code> active, <code>2.44 GB</code> <code>bf16</code>, <code>0.869</code> KL / <code>8.844</code> PPL) as our compact base architecture.</li>
+<li><strong>2026-12-10 (Milestone 4 — Steps 2 &amp; 3 Full <code>8× H200</code> DDP Healing &amp; Elastic <code>1..12</code>-Pass <code>LoOPSD</code>/<code>GKD</code>):</strong> <em>Running on <code>8× H200</code> DDP (<code>2+6+2_B3_moe</code>, <code>110M</code> tokens across Stage 2 coordinate healing and Stage 3 <code>1..12</code>-pass full-backprop + <code>1× Settled-KV/SConv Replay</code> + <code>10</code>-pass <code>LoOPSD</code> + live <code>GKD</code> rollouts).</em></li>
 </ul>
 
 
