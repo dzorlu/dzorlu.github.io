@@ -333,15 +333,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep" id="toc-understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep" class="nav-link" data-scroll-target="#understanding-inkling-2-minis-four-layer-bucketsand-which-layers-to-keep">2.1 Understanding <code>Inkling-2-Mini</code>’s Four Layer Buckets—and Which Layers to Keep</a></li>
   <li><a href="#pruning-the-128-sparse-experts-and-201k-vocabulary" id="toc-pruning-the-128-sparse-experts-and-201k-vocabulary" class="nav-link" data-scroll-target="#pruning-the-128-sparse-experts-and-201k-vocabulary">2.2 Pruning the <code>128</code> Sparse Experts and <code>201k</code> Vocabulary</a></li>
   <li><a href="#replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay" id="toc-replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay" class="nav-link" data-scroll-target="#replacing-inklings-bucket-shelf-bank-with-h-s-and-1-kv-replay">2.3 Replacing Inkling’s Bucket Shelf &amp; <code>bank</code> With <code>H</code>, <code>S</code>, and <code>1×</code> <code>KV Replay</code></a></li>
-  <li><a href="#robust-post-surgery-distillation-recovery" id="toc-robust-post-surgery-distillation-recovery" class="nav-link" data-scroll-target="#robust-post-surgery-distillation-recovery">2.4 Robust Post-Surgery Distillation Recovery</a></li>
+  <li><a href="#post-surgery-distillation-and-data-regime" id="toc-post-surgery-distillation-and-data-regime" class="nav-link" data-scroll-target="#post-surgery-distillation-and-data-regime">2.4 Post-Surgery Distillation and Data Regime</a></li>
   </ul></li>
   <li><a href="#success-criteria-how-we-know-we-produced-a-good-looped-model" id="toc-success-criteria-how-we-know-we-produced-a-good-looped-model" class="nav-link" data-scroll-target="#success-criteria-how-we-know-we-produced-a-good-looped-model">3. Success Criteria: How We Know We Produced a Good Looped Model</a></li>
   <li><a href="#step-execution-plan-on-one-h100" id="toc-step-execution-plan-on-one-h100" class="nav-link" data-scroll-target="#step-execution-plan-on-one-h100">4. 4-Step Execution Plan on One H100</a>
   <ul class="collapse">
-  <li><a href="#step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" id="toc-step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" class="nav-link" data-scroll-target="#step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126">Step 1 — 4-Cut Layer &amp; FFN Ablation (<code>1+1+1</code> vs.&nbsp;<code>1+2+1</code> vs.&nbsp;<code>2+6+2</code> vs.&nbsp;<code>6+12+6</code>)</a></li>
-  <li><a href="#step-2-full-coordinate-h-s-healing-on-the-winning-cut" id="toc-step-2-full-coordinate-h-s-healing-on-the-winning-cut" class="nav-link" data-scroll-target="#step-2-full-coordinate-h-s-healing-on-the-winning-cut">Step 2 — Full Coordinate &amp; <code>H + S</code> Healing on the Winning Cut</a></li>
+  <li><a href="#step-1-4-cut-layer-ffn-ablation-on-the-balanced-calibration-mix" id="toc-step-1-4-cut-layer-ffn-ablation-on-the-balanced-calibration-mix" class="nav-link" data-scroll-target="#step-1-4-cut-layer-ffn-ablation-on-the-balanced-calibration-mix">Step 1 — 4-Cut Layer &amp; FFN Ablation on the Balanced Calibration Mix</a></li>
+  <li><a href="#step-2-coordinate-h-s-healing-on-250m-balanced-tokens" id="toc-step-2-coordinate-h-s-healing-on-250m-balanced-tokens" class="nav-link" data-scroll-target="#step-2-coordinate-h-s-healing-on-250m-balanced-tokens">Step 2 — Coordinate &amp; <code>H + S</code> Healing on <code>250M</code> Balanced Tokens</a></li>
   <li><a href="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" id="toc-step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" class="nav-link" data-scroll-target="#step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd">Step 3 — Mixed-Depth Full-Backprop Unrolling, <code>1×</code> <code>KV Replay</code>, and On-Policy KD</a></li>
-  <li><a href="#step-4-base-model-health-δs-diagnostic-audit" id="toc-step-4-base-model-health-δs-diagnostic-audit" class="nav-link" data-scroll-target="#step-4-base-model-health-δs-diagnostic-audit">Step 4 — Base-Model Health &amp; <code>ΔS</code> Diagnostic Audit</a></li>
+  <li><a href="#step-4-held-out-benchmark-δs-health-audit" id="toc-step-4-held-out-benchmark-δs-health-audit" class="nav-link" data-scroll-target="#step-4-held-out-benchmark-δs-health-audit">Step 4 — Held-Out Benchmark &amp; <code>ΔS</code> Health Audit</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -1053,16 +1053,67 @@ body.quarto-dark .ink-df-wrap {
 <span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a>    H <span class="op">=</span> layer.h_res_m <span class="op">@</span> H <span class="op">+</span> layer.h_post_m <span class="op">*</span> u_m                     <span class="co"># unconstrained 4x4 lane update</span></span>
 <span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> H, S_attn, S_mlp</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="robust-post-surgery-distillation-recovery" class="level3">
-<h3 class="anchored" data-anchor-id="robust-post-surgery-distillation-recovery">2.4 Robust Post-Surgery Distillation Recovery</h3>
-<p>Three battle-tested distillation techniques heal the surgical model rapidly on a single GPU:</p>
+<section id="post-surgery-distillation-and-data-regime" class="level3">
+<h3 class="anchored" data-anchor-id="post-surgery-distillation-and-data-regime">2.4 Post-Surgery Distillation and Data Regime</h3>
+<p>Even the cleanest architectural surgery fails if healed on the wrong data distribution. Two data traps consistently break pruned language models in the literature: <strong>(1) narrow single-domain distillation</strong>—healing only on short chat dialogues starves math symbols and code syntax, while healing only on math monologues breaks general prose fluency and multi-turn formatting (<strong><a href="https://arxiv.org/abs/2407.14679">Minitron</a></strong>, <strong><a href="https://arxiv.org/abs/2510.13999">REAP</a></strong>); and <strong>(2) short-context-only sequences</strong>—because <code>Inkling-2-Mini</code>’s Sliding-Window layers already cover <code>1,024</code> tokens, packing only short snippets never exercises the surviving Full-Attention climax layers (<code>L5*</code>, <code>L11*</code>, <code>L17*</code>, <code>L23*</code>) across long range.</p>
+<p>To avoid both traps cleanly, we pair a three-part distillation objective with an explicitly balanced, multi-length open data mixture:</p>
 <ul>
-<li><strong>Direct <code>D = 2304</code> Stage-Boundary Alignment + Top-64 Forward KL (</strong><a href="https://arxiv.org/abs/2407.14679">Minitron</a><strong>, </strong><a href="https://arxiv.org/abs/2402.11187">LaCo</a><strong>):</strong> Because student and teacher share exact width <code>2304</code>, we align the student’s <strong>Prelude exit</strong> and <strong>settled Core exit</strong> directly against the <code>26.4B</code> teacher’s Prelude and Pass-2 Core representations via cosine loss alongside top-64 final logit Forward KL—giving Prelude, Core, and Coda direct stage-by-stage coordinate targets.</li>
-<li><strong>Full Loop Backpropagation Across Mixed Pass Counts (</strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a><strong>, </strong><a href="https://arxiv.org/abs/2610.12582">ELR / Koi-4B</a><strong>):</strong> Sampling loop depth randomly across passes per batch under full unrolled gradients forces shallow passes to stay accurate and deeper passes to sharpen predictions monotonically.</li>
-<li><strong>On-Policy Distillation &amp; Self-Distillation (</strong><a href="https://arxiv.org/abs/2306.13649">GKD</a><strong>, </strong><a href="https://arxiv.org/abs/2402.03898">DistiLLM</a><strong>, </strong><a href="https://arxiv.org/abs/2610.18162">LoOPSD</a><strong>):</strong> Short student-generated reasoning rollouts scored by the <code>26.4B</code> teacher (and the student’s own eight-pass loop supervising shallower passes) eliminate exposure bias on multi-step generation.</li>
+<li><strong>Distillation objectives (from coordinate healing to on-policy loops):</strong>
+<ol type="1">
+<li><strong>Direct same-width (<code>2304</code>) stage alignment + top-64 Forward KL (</strong><a href="https://arxiv.org/abs/2407.14679">Minitron</a><strong>, </strong><a href="https://arxiv.org/abs/2402.11187">LaCo</a><strong>):</strong> Align the student’s Prelude exit and settled Core exit directly to the <code>26.4B</code> teacher’s hidden states via cosine loss alongside top-64 final token probabilities.</li>
+<li><strong>Mixed-depth full loop backpropagation (</strong><a href="https://arxiv.org/abs/2610.26030">Truncate or Not?</a><strong>, </strong><a href="https://arxiv.org/abs/2610.12582">ELR / Koi-4B</a><strong>):</strong> Sample pass depth randomly per batch under full unrolled gradients so shallow passes stay sharp and deeper passes refine monotonically.</li>
+<li><strong>On-policy student rollouts (</strong><a href="https://arxiv.org/abs/2306.13649">GKD</a><strong>, </strong><a href="https://arxiv.org/abs/2402.03898">DistiLLM</a><strong>, </strong><a href="https://arxiv.org/abs/2610.18162">LoOPSD</a><strong>):</strong> Let the compact student generate its own multi-step and multi-turn responses while querying the <code>26.4B</code> teacher (and the student’s own deep pass) for token-level KL correction.</li>
+</ol></li>
+<li><strong>Training &amp; calibration data principles:</strong>
+<ol type="1">
+<li><strong>Same-family teacher responses on chat and reasoning prompts:</strong> Rather than feeding raw foreign traces from an unrelated frontier model—which introduces style and tokenizer mismatch (<strong><a href="https://llmreasoning.github.io/neurips2026/">NeurIPS 2026 Reasoning Tutorial</a></strong>) —we format prompts with <code>Inkling-2-Mini</code>’s native chat template and distil against <code>Inkling-2-Mini</code>’s own responses and hidden states across <strong><a href="https://huggingface.co/datasets/nvidia/OpenMathReasoning">OpenMathReasoning</a></strong>, cached <strong><a href="https://huggingface.co/datasets/zhuzilin/dapo-math-17k">DAPO-Math-17k</a></strong>, <strong><a href="https://huggingface.co/datasets/nvidia/OpenCodeReasoning-2">OpenCodeReasoning-2</a></strong>, cached <code>text-to-sql</code>, procedural <strong><a href="https://huggingface.co/datasets/allenai/ZebraLogic">ZebraLogic</a></strong> grids, and multi-turn tool dialogues from <strong><a href="https://huggingface.co/datasets/nvidia/Nemotron-Post-Training-Dataset-v2">Nemotron-Post-Training-v2</a></strong>, anchored by general educational documents from <strong><a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu">FineWeb-Edu</a></strong>.</li>
+<li><strong>Long-span sequences past <code>1,024</code> tokens:</strong> A quarter of all healing batches pack <code>4K</code> to <code>16K</code> multi-turn dialogues and long documents so <code>{L5*, L11*, L17*, L23*}</code> and single-slot <code>KV Replay</code> are actively supervised well beyond the <code>1,024</code>-token sliding window.</li>
+</ol></li>
 </ul>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Robust pruning, distillation, and looped-Transformer literature grounding the <code>Inkling-HS</code> build.</caption>
+<caption><strong>Table 2.</strong> Balanced open dataset mixture across calibration, coordinate healing, and on-policy distillation.</caption>
+<thead>
+<tr class="header">
+<th>Data Slice</th>
+<th>Open Sources</th>
+<th style="text-align: right;">Mix Share</th>
+<th style="text-align: right;">Seq Length</th>
+<th>Why It Is Required</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>General Prose</strong></td>
+<td><a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu">FineWeb-Edu</a></td>
+<td style="text-align: right;"><code>25%</code></td>
+<td style="text-align: right;"><code>2K–16K</code></td>
+<td>Preserves language fluency &amp; long-span recall</td>
+</tr>
+<tr class="even">
+<td><strong>Math &amp; Logic</strong></td>
+<td><a href="https://huggingface.co/datasets/nvidia/OpenMathReasoning">OpenMathReasoning</a>, <a href="https://huggingface.co/datasets/zhuzilin/dapo-math-17k">DAPO-17k</a>, <a href="https://huggingface.co/datasets/allenai/ZebraLogic">ZebraLogic</a></td>
+<td style="text-align: right;"><code>30%</code></td>
+<td style="text-align: right;"><code>2K–8K</code></td>
+<td>Drives multi-pass deduction &amp; delta erasure</td>
+</tr>
+<tr class="odd">
+<td><strong>Code &amp; SQL</strong></td>
+<td><a href="https://huggingface.co/datasets/nvidia/OpenCodeReasoning-2">OpenCodeReasoning-2</a>, <code>text-to-sql</code></td>
+<td style="text-align: right;"><code>25%</code></td>
+<td style="text-align: right;"><code>2K–8K</code></td>
+<td>Preserves code syntax &amp; symbolic BPE tokens</td>
+</tr>
+<tr class="even">
+<td><strong>Multi-Turn &amp; Tools</strong></td>
+<td><a href="https://huggingface.co/datasets/nvidia/Nemotron-Post-Training-Dataset-v2">Nemotron-Post-Training-v2</a></td>
+<td style="text-align: right;"><code>20%</code></td>
+<td style="text-align: right;"><code>4K–16K</code></td>
+<td>Supervises cross-turn <code>1×</code> <code>KV Replay</code> &amp; Global layers</td>
+</tr>
+</tbody>
+</table>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Robust pruning, distillation, and looped-Transformer literature grounding the <code>Inkling-HS</code> build.</caption>
 <thead>
 <tr class="header">
 <th>Area</th>
@@ -1084,7 +1135,7 @@ body.quarto-dark .ink-df-wrap {
 <td><strong>Pruning + KD</strong></td>
 <td><strong>Minitron</strong></td>
 <td style="text-align: right;">2024</td>
-<td>Keep width <code>D</code>; activation pruning + teacher logit KD</td>
+<td>Keep width <code>D</code>; balanced mix + teacher logit KD</td>
 <td><a href="https://arxiv.org/abs/2407.14679">2407.14679</a></td>
 </tr>
 <tr class="odd">
@@ -1136,13 +1187,13 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="success-criteria-how-we-know-we-produced-a-good-looped-model" class="level2">
 <h2 class="anchored" data-anchor-id="success-criteria-how-we-know-we-produced-a-good-looped-model">3. Success Criteria: How We Know We Produced a Good Looped Model</h2>
-<p>Because this compact <code>Inkling-HS</code> checkpoint will serve as the <strong>base model for all downstream reasoning, adaptive-compute (<code>FlashLoop</code>, <code>Depth Batching</code>), and multi-turn agentic experiments</strong>, our success criteria verify that the model survived surgery cleanly and scales monotonically with loop depth:</p>
+<p>Because this compact <code>Inkling-HS</code> checkpoint will serve as the <strong>base model for all downstream reasoning, adaptive-compute (<code>FlashLoop</code>, <code>Depth Batching</code>), and multi-turn agentic experiments</strong>, each health check is tied to <strong>specific held-out evaluation benchmarks</strong>—including explicit tests past <code>1,024</code> tokens and unmemorizable procedural tasks where template recall cannot fake loop gains:</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Four falsifiable criteria confirming <code>Inkling-HS</code> is a healthy looped base model ready for experimentation.</caption>
+<caption><strong>Table 4.</strong> Four benchmark-grounded criteria confirming <code>Inkling-HS</code> is a healthy looped base model ready for experimentation.</caption>
 <thead>
 <tr class="header">
 <th>Health Check</th>
-<th>Metric</th>
+<th>Held-Out Benchmarks</th>
 <th>Baseline</th>
 <th>Win Bar</th>
 </tr>
@@ -1150,64 +1201,64 @@ body.quarto-dark .ink-df-wrap {
 <tbody>
 <tr class="odd">
 <td><strong>Base Fidelity</strong></td>
-<td>PPL &amp; reasoning solve rate</td>
+<td><code>FineWeb-Edu</code> PPL, <code>MATH-500</code>, <code>LiveCodeBench</code>, <code>IFEval</code></td>
 <td>Full <code>Inkling-2-Mini</code></td>
-<td>Fluent text; <code>≥90%</code> retained</td>
+<td>Fluent prose; <code>≥90%</code> retained</td>
 </tr>
 <tr class="even">
 <td><strong>Monotonic Loops</strong></td>
-<td>Pass curve <code>1 → 16</code></td>
+<td>Procedural <code>ZebraLogic</code> &amp; <code>Countdown-4</code> @ <code>1→16</code> passes</td>
 <td>Native <code>1-Pass Bank</code></td>
-<td>Strict climb; zero <code>Lost @16</code></td>
+<td>Strict climb; <code>&lt;1%</code> <code>Lost @16</code></td>
 </tr>
 <tr class="odd">
 <td><strong><code>ΔS</code> &amp; <code>1×</code> KV</strong></td>
-<td><code>ΔS</code> trace &amp; <code>KV Replay</code></td>
+<td>Multi-turn <code>BFCL</code> tool-use &amp; <code>MATH-500</code> decode</td>
 <td>Multi-pass KV cache</td>
-<td>Smooth <code>ΔS</code>; <code>&lt;1%</code> KV gap</td>
+<td>Clean <code>ΔS</code> split; <code>&lt;1%</code> KV gap</td>
 </tr>
 <tr class="even">
-<td><strong>Multi-Turn <code>64K</code></strong></td>
-<td><code>bf16</code> weights &amp; <code>64K</code> RAM</td>
-<td><code>52 GB</code> full model</td>
-<td><code>&lt;5 GB</code> weights; <code>&lt;9 GB</code> @ <code>64K</code> eval</td>
+<td><strong>Long-Context <code>64K</code></strong></td>
+<td><code>RULER</code> <code>4K–64K</code> multi-needle recall</td>
+<td><code>1K</code> local window</td>
+<td>Intact <code>64K</code> recall; <code>&lt;9 GB</code> RAM</td>
 </tr>
 </tbody>
 </table>
 <ol type="1">
-<li><strong>Strong language fluency and reasoning retention.</strong> Generates clean, non-repetitive text and retains at least ninety percent of the <code>26.4B</code> teacher’s math, code, and logical deduction accuracy.</li>
-<li><strong>True multi-pass improvement with zero late-pass corruption.</strong> Fixed-token accuracy climbs smoothly from <code>1</code> up to <code>16</code> passes (beating Inkling’s three-pass <code>bank</code> ceiling), while <strong><code>Lost @16</code></strong> stays near zero.</li>
-<li><strong>Well-behaved <code>ΔS</code> convergence and prefill/decode <code>1×</code> KV parity.</strong> Per-token <code>ΔS</code> settles rapidly on easy syntax tokens and iterates deeper on hard reasoning tokens, while single-slot <code>KV Replay</code> matches full multi-pass KV within one point across multi-turn conversations.</li>
-<li><strong>Compact <code>64K</code> single-GPU footprint.</strong> Fits under five gigabytes of weights and under nine gigabytes total during <code>64K</code>-context multi-turn rollouts on one H100 or H200.</li>
+<li><strong>Broad fluency, math, code, and format retention (<code>FineWeb-Edu</code>, <code>MATH-500</code>, <code>LiveCodeBench</code>, <code>IFEval</code>).</strong> Verifies that expert pruning, vocabulary slicing, and residual replacement preserved general language modeling, mathematical deduction, code synthesis, and chat/instruction formatting relative to the unpruned <code>26.4B</code> teacher.</li>
+<li><strong>Genuine multi-pass deduction without memorization or overthinking (<code>ZebraLogic</code>, <code>Countdown-4</code>).</strong> Standard static benchmarks confound deeper thinking with memorized templates; procedural constraint puzzles test pure search. Accuracy at a fixed verbal token cap must climb monotonically across <code>1, 2, 4, 8, 16</code> passes—outperforming <code>Inkling</code>’s three-pass <code>bank</code>—while <strong><code>Lost @16</code></strong> (instances solved at Pass 2 that break at Pass 16) stays below one percent.</li>
+<li><strong>Router-free <code>ΔS</code> convergence and multi-turn <code>1×</code> <code>KV Replay</code> parity (<code>BFCL</code>, <code>MATH-500</code>).</strong> Per-token <code>ΔS</code> must settle in one to two passes on routine syntax tokens while iterating deeper on high-uncertainty deduction pivots, and single-slot <code>1×</code> Settled-KV decoding across multi-turn tool conversations must match full multi-pass KV within one accuracy point.</li>
+<li><strong>Full-Attention recall past the <code>1,024</code>-token sliding window (<code>RULER 4K → 64K</code>).</strong> Short benchmarks never test whether <code>{L5*, L11*, L17*, L23*}</code> survived surgery because <code>1,024</code>-token sliding windows cover short prompts by themselves. Running <strong><a href="https://arxiv.org/abs/2404.06654">RULER</a></strong> from <code>4K</code> out to <code>64K</code> tokens directly verifies long-range retrieval across our surviving Global layers within a compact single-GPU memory budget.</li>
 </ol>
 <hr>
 </section>
 <section id="step-execution-plan-on-one-h100" class="level2">
 <h2 class="anchored" data-anchor-id="step-execution-plan-on-one-h100">4. 4-Step Execution Plan on One H100</h2>
-<p>Using the dequantized <code>Inkling-2-Mini-bf16</code> weights already cached on Modal, we build, ablate, heal, and audit the base model in four gated steps:</p>
-<section id="step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126" class="level3">
-<h3 class="anchored" data-anchor-id="step-1-4-cut-layer-ffn-ablation-111-vs.-121-vs.-262-vs.-6126">Step 1 — 4-Cut Layer &amp; FFN Ablation (<code>1+1+1</code> vs.&nbsp;<code>1+2+1</code> vs.&nbsp;<code>2+6+2</code> vs.&nbsp;<code>6+12+6</code>)</h3>
-<p>Profile per-layer Block Influence and pass-max expert output norms across Passes <code>0, 1, 2</code> on cached <code>Inkling-2-Mini</code>. Export all four layer cuts (<code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code> comparing <code>B2</code> vs <code>B3</code>, and <code>6+12+6</code>) across <code>8</code>-expert MoE and consolidated dense SwiGLU, run an identical two-thousand-step healing sweep using <strong>Prelude + Core hidden-state cosine alignment + top-64 teacher Forward KL</strong>, and plot recovery curves to select the smallest cut that preserves reasoning fidelity without a cliff.</p>
+<p>Using the dequantized <code>Inkling-2-Mini-bf16</code> weights and <code>DAPO-Math-17k</code> / <code>text-to-sql</code> datasets already cached on Modal (streaming the remaining open Hugging Face slices directly to the volume), we execute the build in four gated steps:</p>
+<section id="step-1-4-cut-layer-ffn-ablation-on-the-balanced-calibration-mix" class="level3">
+<h3 class="anchored" data-anchor-id="step-1-4-cut-layer-ffn-ablation-on-the-balanced-calibration-mix">Step 1 — 4-Cut Layer &amp; FFN Ablation on the Balanced Calibration Mix</h3>
+<p>Stream a four-million-token balanced slice of <strong>Table 2</strong> (<code>FineWeb-Edu</code>, <code>OpenMathReasoning</code>, <code>OpenCodeReasoning-2</code>, <code>Nemotron</code> multi-turn) through <code>Inkling-2-Mini</code> across Passes <code>0, 1, 2</code> to score per-layer Block Influence, select the <code>8</code> functional-norm MoE experts (and top-3 dense SwiGLU concatenation), and extract the <code>64k</code> ancestor-closed vocabulary. Run an identical two-thousand-step healing probe (<code>Prelude + Core cosine + Top-64 KL</code>) on <strong><code>1+1+1</code></strong>, <strong><code>1+2+1</code></strong>, <strong><code>2+6+2</code></strong> (<code>B2</code> vs <code>B3</code>), and <strong><code>6+12+6</code></strong>, and pick the smallest cut that heals without a math/logic or <code>&gt;1,024</code>-token recall cliff.</p>
 </section>
-<section id="step-2-full-coordinate-h-s-healing-on-the-winning-cut" class="level3">
-<h3 class="anchored" data-anchor-id="step-2-full-coordinate-h-s-healing-on-the-winning-cut">Step 2 — Full Coordinate &amp; <code>H + S</code> Healing on the Winning Cut</h3>
-<p>Train the winning compact cut against cached <code>26.4B</code> <code>Inkling-2-Mini</code> stage states (<code>Prelude exit</code>, <code>Pass-2 Core exit</code>) and top-64 token probabilities over a balanced math, code, logic, and prose mix—permanently replacing <code>block_attn_res</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> gates with four-lane <code>H</code> (decoupled <code>Q/K/V</code> readouts on Full-Attention layers) and bottlenecked <code>[8, 256]</code> <code>Gated Delta S</code>.</p>
+<section id="step-2-coordinate-h-s-healing-on-250m-balanced-tokens" class="level3">
+<h3 class="anchored" data-anchor-id="step-2-coordinate-h-s-healing-on-250m-balanced-tokens">Step 2 — Coordinate &amp; <code>H + S</code> Healing on <code>250M</code> Balanced Tokens</h3>
+<p>Run the <code>26.4B</code> <code>Inkling-2-Mini</code> teacher over <code>250M</code> packed tokens from <strong>Table 2</strong> (including <code>4K–16K</code> multi-turn and long-document spans) and train the winning compact cut with Prelude-exit cosine loss, Core-exit cosine loss, and top-64 final logit Forward KL—permanently replacing <code>block_attn_res</code>, <code>bank</code>, and all forty-eight <code>MessageController</code> gates with four-lane <code>H</code> and bottlenecked <code>[8, 256]</code> <code>Gated Delta S</code>.</p>
 </section>
 <section id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd" class="level3">
 <h3 class="anchored" data-anchor-id="step-3-mixed-depth-full-backprop-unrolling-1-kv-replay-and-on-policy-kd">Step 3 — Mixed-Depth Full-Backprop Unrolling, <code>1×</code> <code>KV Replay</code>, and On-Policy KD</h3>
-<p>Train with <strong>full loop backpropagation</strong> across randomly sampled pass counts per batch, interleaving <strong>Settled-KV (<code>KV Replay</code>)</strong> batches to align parallel prefill with single-token decode alongside brief <strong>On-Policy Distillation (<code>GKD</code> + <code>LoOPSD</code>)</strong> where the teacher and the student’s deep loop supervise student rollouts.</p>
+<p>Across <code>40K</code> multi-step reasoning and multi-turn tool prompts (<code>DAPO-Math-17k</code>, procedural <code>ZebraLogic</code> &amp; <code>Countdown</code> generators, <code>OpenCodeReasoning-2</code>, and <code>Nemotron</code> multi-turn dialogues), train with <strong>full loop backpropagation</strong> across randomly sampled pass counts per batch, interleaving <strong>Settled-KV (<code>KV Replay</code>)</strong> multi-turn batches alongside <strong>On-Policy Distillation (<code>GKD</code> + <code>LoOPSD</code>)</strong> against the <code>26.4B</code> teacher and the student’s own deep pass.</p>
 </section>
-<section id="step-4-base-model-health-δs-diagnostic-audit" class="level3">
-<h3 class="anchored" data-anchor-id="step-4-base-model-health-δs-diagnostic-audit">Step 4 — Base-Model Health &amp; <code>ΔS</code> Diagnostic Audit</h3>
-<p>Freeze weights and run the full diagnostic sweep across <code>1..16</code> passes—reporting validation perplexity, math/code/logic retention, <code>1 → 16</code> accuracy curves, <code>Lost @16</code>, <code>1×</code> <code>KV Replay</code> multi-turn parity at <code>64K</code> context, and per-token <code>ΔS</code> settling histograms—locking the validated <code>Inkling-HS</code> base checkpoint for all downstream experiments.</p>
+<section id="step-4-held-out-benchmark-δs-health-audit" class="level3">
+<h3 class="anchored" data-anchor-id="step-4-held-out-benchmark-δs-health-audit">Step 4 — Held-Out Benchmark &amp; <code>ΔS</code> Health Audit</h3>
+<p>Freeze weights and run the complete <strong>Table 4</strong> evaluation suite across <code>1..16</code> passes (<code>FineWeb-Edu</code> val PPL, <code>MATH-500</code>, <code>LiveCodeBench</code>, <code>IFEval</code>, procedural <code>ZebraLogic</code> &amp; <code>Countdown-4</code> pass curves and <code>Lost @16</code>, <code>BFCL</code> multi-turn <code>1×</code> KV parity, and <code>RULER 4K → 64K</code>), locking the validated <code>Inkling-HS</code> base checkpoint for downstream experiments.</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> End-to-end single-H100 plan to ablate layer depth, heal <code>H + S</code>, and validate the compact looped base model.</caption>
+<caption><strong>Table 5.</strong> End-to-end single-H100 data, training, and benchmark validation plan for compact <code>Inkling-HS</code>.</caption>
 <thead>
 <tr class="header">
 <th>Step</th>
-<th>Action</th>
+<th>Data Slice Used</th>
 <th>Supervision</th>
-<th style="text-align: right;">Passes</th>
+<th>Passes</th>
 <th style="text-align: right;">Time</th>
 <th style="text-align: right;">Cost</th>
 <th>Gate Checked</th>
@@ -1216,47 +1267,47 @@ body.quarto-dark .ink-df-wrap {
 <tbody>
 <tr class="odd">
 <td><strong>1. Layer Ablation</strong></td>
-<td><code>1+1+1</code>, <code>1+2+1</code>, <code>2+6+2</code>, <code>6+12+6</code></td>
+<td><code>4M</code> tok Table 2 calibration</td>
 <td>Stage cosine + Top-64 KL</td>
-<td style="text-align: right;"><code>3..12</code></td>
+<td><code>3..12</code></td>
 <td style="text-align: right;"><code>1.00 hr</code></td>
 <td style="text-align: right;"><code>$2.40</code></td>
 <td>Plot depth cliff; pick cut</td>
 </tr>
 <tr class="even">
 <td><strong>2. Coordinate Heal</strong></td>
-<td>Winning cut with <code>H + S</code> wired</td>
+<td><code>250M</code> tok Table 2 mix</td>
 <td>Stage cosine + Forward KL</td>
-<td style="text-align: right;"><code>3..6</code></td>
+<td><code>3..6</code></td>
 <td style="text-align: right;"><code>3.00 hr</code></td>
 <td style="text-align: right;"><code>$7.05</code></td>
 <td>Base Fidelity</td>
 </tr>
 <tr class="odd">
 <td><strong>3. Elastic &amp; <code>1×</code> KV</strong></td>
-<td>Mixed-depth full-BP + <code>KV Replay</code></td>
+<td><code>40K</code> math, code &amp; multi-turn prompts</td>
 <td>On-Policy <code>GKD</code> + <code>LoOPSD</code></td>
-<td style="text-align: right;"><code>1..8</code></td>
+<td><code>1..8</code></td>
 <td style="text-align: right;"><code>2.00 hr</code></td>
 <td style="text-align: right;"><code>$4.70</code></td>
 <td>Monotonic Loops &amp; <code>1×</code> KV</td>
 </tr>
 <tr class="even">
 <td><strong>4. Health Audit</strong></td>
-<td><code>1..16</code> pass curve, <code>Lost @16</code>, <code>ΔS</code></td>
-<td>Frozen <code>64K</code> &amp; pass audit</td>
-<td style="text-align: right;"><code>1..16</code></td>
-<td style="text-align: right;"><code>0.50 hr</code></td>
-<td style="text-align: right;"><code>$1.20</code></td>
-<td>All 4 Health Criteria</td>
+<td>Held-out Table 4 benchmark suite</td>
+<td>Frozen <code>1..16p</code> &amp; <code>64K</code> eval</td>
+<td><code>1..16</code></td>
+<td style="text-align: right;"><code>0.60 hr</code></td>
+<td style="text-align: right;"><code>$1.40</code></td>
+<td>All 4 Benchmark Gates</td>
 </tr>
 <tr class="odd">
 <td><strong>Total</strong></td>
-<td><strong>Compact <code>Inkling-HS</code> Base</strong></td>
+<td><strong>Balanced <code>~300M</code> Token Open Mix</strong></td>
 <td><strong>Stage + Logit + On-Policy KD</strong></td>
-<td style="text-align: right;"><strong><code>1..16</code></strong></td>
-<td style="text-align: right;"><strong><code>6.50 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>$15.35</code></strong></td>
+<td><strong><code>1..16</code></strong></td>
+<td style="text-align: right;"><strong><code>6.60 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>$15.55</code></strong></td>
 <td><strong>Experiment-Ready Base</strong></td>
 </tr>
 </tbody>
