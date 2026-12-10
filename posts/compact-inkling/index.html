@@ -358,8 +358,9 @@ div.csl-indent {
   <ul class="collapse">
   <li><a href="#nine-arm-surgical-shootout" id="toc-nine-arm-surgical-shootout" class="nav-link" data-scroll-target="#nine-arm-surgical-shootout">1. Nine-Arm Surgical Shootout</a></li>
   <li><a href="#pass-extrapolation-and-δs-convergence" id="toc-pass-extrapolation-and-δs-convergence" class="nav-link" data-scroll-target="#pass-extrapolation-and-δs-convergence">2. <code>1 → 16</code> Pass Extrapolation and <code>ΔS</code> Convergence</a></li>
-  <li><a href="#single-slot-1-cache-parity-reasoning-and-miles-rl" id="toc-single-slot-1-cache-parity-reasoning-and-miles-rl" class="nav-link" data-scroll-target="#single-slot-1-cache-parity-reasoning-and-miles-rl">3. Single-Slot <code>1×</code> Cache Parity, Reasoning, and <code>miles</code> RL</a></li>
+  <li><a href="#single-slot-1-cache-parity-and-generative-reasoning" id="toc-single-slot-1-cache-parity-and-generative-reasoning" class="nav-link" data-scroll-target="#single-slot-1-cache-parity-and-generative-reasoning">3. Single-Slot <code>1×</code> Cache Parity and Generative Reasoning</a></li>
   </ul></li>
+  <li><a href="#selected-base-model-for-downstream-post-training" id="toc-selected-base-model-for-downstream-post-training" class="nav-link" data-scroll-target="#selected-base-model-for-downstream-post-training">Selected Base Model for Downstream Post-Training</a></li>
   <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix A: Data Mix, Hyperparameters, and Compute Cost</a></li>
   <li><a href="#appendix-details" id="toc-appendix-details" class="nav-link" data-scroll-target="#appendix-details">Appendix B: 24-Layer Teacher Profile and <code>1×</code> Settled Replay</a></li>
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
@@ -413,7 +414,7 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Summary</span></p>
-<p><strong>Inkling-2-Mini</strong> is pretrained as a looped Mixture-of-Experts language model (<code>Prelude + 3× Core + Coda</code>), yet <code>94%</code> of its <code>26.1B</code> weights sit in sparse routed experts and its pass-reset shelf locks inference to <code>3</code> passes—degrading immediately on Pass 4. We compress <code>Inkling-2-Mini</code> by <code>21×</code> into <strong>Compact Inkling-HS</strong> (<code>1.22B</code> stored / <code>0.74B</code> active, <code>2.27 GiB</code>), an elastic <code>10</code>-layer base model built for single-GPU reasoning and reinforcement learning in <code>miles</code>. Profiling all <code>24</code> teacher layers reveals that the first <code>6</code>-layer core bucket reuses the same experts on every pass, while the second <code>6</code>-layer bucket (<code>B3</code>) rotates across disjoint specialists on deeper passes. Keeping <code>B3</code> with <code>8</code> calibrated experts alongside outer anchor layers, replacing the reset shelf and <code>1</code>-pass <code>bank</code> with a <code>4</code>-lane residual highway (<code>H</code>) and shared per-layer gated-delta memory (<code>S</code>), and collapsing KV and <code>ShortConv</code> states into a single settled cache slot unlocks smooth <code>1 → 16</code> pass scaling, zero-parameter <code>ΔS</code> halting, and teacher-level code fidelity.</p>
+<p><strong>Inkling-2-Mini</strong> is pretrained as a looped Mixture-of-Experts language model (<code>Prelude + 3× Core + Coda</code>), yet <code>94%</code> of its <code>26.1B</code> weights sit in sparse routed experts and its pass-reset shelf locks inference to <code>3</code> passes—degrading immediately on Pass 4. We compress <code>Inkling-2-Mini</code> by <code>21×</code> into <strong>Compact Inkling-HS</strong> (<code>1.22B</code> stored / <code>0.74B</code> active, <code>2.27 GiB</code>), an elastic <code>10</code>-layer base model built for single-GPU reasoning and reinforcement learning. Profiling all <code>24</code> teacher layers reveals that the first <code>6</code>-layer core bucket reuses the same experts on every pass, while the second <code>6</code>-layer bucket (<code>B3</code>) rotates across disjoint specialists on deeper passes. Keeping <code>B3</code> with <code>8</code> calibrated experts alongside outer anchor layers, replacing the reset shelf and <code>1</code>-pass <code>bank</code> with a <code>4</code>-lane residual highway (<code>H</code>) and shared per-layer gated-delta memory (<code>S</code>), and collapsing KV and <code>ShortConv</code> states into a single settled cache slot unlocks smooth <code>1 → 16</code> pass scaling, zero-parameter <code>ΔS</code> halting, and teacher-level code fidelity.</p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
@@ -2495,8 +2496,8 @@ body.quarto-dark .ci-pass-widget {
 </table>
 <p><code>Compact Inkling-HS</code> matches the <code>26.1B</code> teacher on code NLL, beats the teacher’s shallow passes on math, and holds a flat attractor out to <code>16</code> passes as <code>ΔS</code> damps by <code>16.9×</code> <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>.</p>
 </section>
-<section id="single-slot-1-cache-parity-reasoning-and-miles-rl" class="level3">
-<h3 class="anchored" data-anchor-id="single-slot-1-cache-parity-reasoning-and-miles-rl">3. Single-Slot <code>1×</code> Cache Parity, Reasoning, and <code>miles</code> RL</h3>
+<section id="single-slot-1-cache-parity-and-generative-reasoning" class="level3">
+<h3 class="anchored" data-anchor-id="single-slot-1-cache-parity-and-generative-reasoning">3. Single-Slot <code>1×</code> Cache Parity and Generative Reasoning</h3>
 <p>Collapsing six core passes into a single <code>1× Settled-KV + 1× Settled-SConv</code> cache slot preserves greedy token decisions across <code>8K</code> multi-turn tool dialogues, math, and code while cutting core cache memory <code>6×</code> (Table 5):</p>
 <table class="caption-top table">
 <caption><strong>Table 5.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
@@ -2540,7 +2541,7 @@ body.quarto-dark .ci-pass-widget {
 <!-- STEP4_RESULTS_ANCHOR -->
 <p>Table 6 tracks generative reasoning across procedural <strong>ZebraLogic</strong> constraint grids, <strong>Countdown-4</strong>, and <strong>MATH-500</strong> under pure <code>0</code>-CoT latent looping (emitting <code>\boxed{...}</code> directly so all multi-hop deduction runs inside recurrent passes) alongside short-cap verbal CoT:</p>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Generative latent-loop and verbal-CoT baselines on held-out reasoning benchmarks.</caption>
+<caption><strong>Table 6.</strong> Generative latent-loop and verbal-CoT reasoning across pass depths.</caption>
 <thead>
 <tr class="header">
 <th>Model</th>
@@ -2588,20 +2589,62 @@ body.quarto-dark .ci-pass-widget {
 <td>Native <code>Inkling-2-Mini</code></td>
 <td>Verbal CoT</td>
 <td style="text-align: right;"><code>3</code></td>
-<td style="text-align: right;"><code>45.83%</code></td>
-<td style="text-align: right;"><code>16.67%</code></td>
-<td style="text-align: right;"><code>16.67%</code></td>
+<td style="text-align: right;"><code>37.50%</code></td>
+<td style="text-align: right;"><code>12.50%</code></td>
+<td style="text-align: right;"><code>18.75%</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>Compact Inkling-HS</code></strong></td>
+<td><code>0</code>-CoT Latent</td>
+<td style="text-align: right;"><code>1</code></td>
+<td style="text-align: right;"><code>38.33%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>Compact Inkling-HS</code></strong></td>
+<td><code>0</code>-CoT Latent</td>
+<td style="text-align: right;"><code>2</code></td>
+<td style="text-align: right;"><code>45.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>Compact Inkling-HS</code></strong></td>
+<td><code>0</code>-CoT Latent</td>
+<td style="text-align: right;"><code>6</code></td>
+<td style="text-align: right;"><code>50.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+</tr>
+<tr class="odd">
+<td><strong><code>Compact Inkling-HS</code></strong></td>
+<td><code>0</code>-CoT Latent</td>
+<td style="text-align: right;"><code>12</code></td>
+<td style="text-align: right;"><code>50.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>Compact Inkling-HS</code></strong></td>
+<td><code>0</code>-CoT Latent</td>
+<td style="text-align: right;"><code>16</code></td>
+<td style="text-align: right;"><strong><code>51.67%</code></strong></td>
+<td style="text-align: right;"><code>0.00%</code></td>
+<td style="text-align: right;"><code>0.00%</code></td>
 </tr>
 </tbody>
 </table>
-<p>For downstream GRPO/RLVR and multi-turn agentic training, <code>Compact Inkling-HS</code> exports <code>model.llm.*</code> safetensors and all <code>Inkling</code> tool/thinking control tokens directly into <strong><code>miles</code></strong>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> inkling_hs.miles_adapter <span class="im">import</span> load_compact_inkling_checkpoint, compute_packed_token_logprobs</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>model, kept_ids <span class="op">=</span> load_compact_inkling_checkpoint(</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"/work/final_hf_checkpoint/2+6+2_B3_moe"</span>, device<span class="op">=</span><span class="st">"cuda"</span>, num_passes<span class="op">=</span><span class="dv">6</span>, use_settled_replay<span class="op">=</span><span class="va">True</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>tok_logprobs, valid_mask <span class="op">=</span> compute_packed_token_logprobs(model, packed_tokens, packed_positions)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
+</section>
+<section id="selected-base-model-for-downstream-post-training" class="level2">
+<h2 class="anchored" data-anchor-id="selected-base-model-for-downstream-post-training">Selected Base Model for Downstream Post-Training</h2>
+<p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong>—referred to throughout as <strong>Compact Inkling-HS</strong>—as our base checkpoint for downstream reasoning and reinforcement learning:</p>
+<ul>
+<li><strong>Exact specification.</strong> Ten physical layers (<code>Prelude L01, L05*</code> + <code>Looped Core L12..L17*</code> + <code>Coda L22, L23*</code>), <code>8</code> routed SwiGLU experts dispatched <code>top-2</code> per layer, the <code>64k</code> merge-closed BPE vocabulary, persistent <code>4</code>-lane <code>H</code> + dual per-layer <code>S</code> tables, and a single <code>1×</code> settled KV and <code>ShortConv</code> cache per layer (<code>6</code> default core passes, elastic across <code>1..16</code> passes with <code>ΔS</code> early stopping).</li>
+<li><strong>Why not smaller (<code>1 + 2 + 1</code>) or dense (<code>Dense-3</code>).</strong> Dropping below one complete <code>[5 Local + 1 Full*]</code> core block causes a steep quality cliff across prose and math (Table 3), while merging experts into <code>Dense-3</code> erases <code>B3</code>’s pass-by-pass specialist rotation and costs <em>more</em> active parameters per token than <code>top-2</code> <code>MoE-8</code>.</li>
+<li><strong>Why not intact <code>24</code>-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Keeping all <code>24</code> layers doubles weight footprint and active compute, yet after full Stage 2 and Stage 3 online distillation, <code>10</code>-layer <code>Compact Inkling-HS</code> surpasses the <code>24</code>-layer probe’s loss while keeping weights at <code>2.27 GiB</code> so long multi-turn RL rollouts fit effortlessly on a single GPU.</li>
+</ul>
 </section>
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix A: Data Mix, Hyperparameters, and Compute Cost</h2>
@@ -2808,30 +2851,30 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> settled_kv_online_lse_swap(q, k_live, v_live, k_set, v_set, rel, sinks, gate, docs, scale):</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Merge strictly-past settled KV with live self-diagonal KV in natural-log LSE space</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    out_past, lse_past <span class="op">=</span> flex_strict_past_rel_attn(q, k_set, v_set, rel, docs, scale)</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    lse_past <span class="op">=</span> torch.where((docs.positions <span class="op">&gt;</span> <span class="dv">0</span>).unsqueeze(<span class="op">-</span><span class="dv">1</span>), lse_past, <span class="bu">float</span>(<span class="st">"-inf"</span>))</span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    rep <span class="op">=</span> q.shape[<span class="dv">1</span>] <span class="op">//</span> k_live.shape[<span class="dv">1</span>]</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    k_s, v_s   <span class="op">=</span> k_live.repeat_interleave(rep, <span class="dv">1</span>).<span class="bu">float</span>(), v_live.repeat_interleave(rep, <span class="dv">1</span>).<span class="bu">float</span>()</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    score_self <span class="op">=</span> (q.<span class="bu">float</span>() <span class="op">*</span> k_s).<span class="bu">sum</span>(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> scale <span class="op">+</span> rel[:, :, <span class="dv">0</span>].<span class="bu">float</span>()</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>    lse_tot <span class="op">=</span> torch.logaddexp(lse_past, score_self)</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>    w_past  <span class="op">=</span> torch.where(torch.isfinite(lse_past), torch.exp(lse_past <span class="op">-</span> lse_tot), <span class="fl">0.0</span>)</span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    out     <span class="op">=</span> w_past.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> out_past <span class="op">+</span> torch.exp(score_self <span class="op">-</span> lse_tot).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_s</span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> out <span class="op">*</span> torch.sigmoid(gate.<span class="bu">float</span>()).view_as(out) <span class="op">*</span> torch.sigmoid(lse_tot <span class="op">-</span> sinks.<span class="bu">float</span>()).unsqueeze(<span class="op">-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> settled_kv_online_lse_swap(q, k_live, v_live, k_set, v_set, rel, sinks, gate, docs, scale):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Merge strictly-past settled KV with live self-diagonal KV in natural-log LSE space</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    out_past, lse_past <span class="op">=</span> flex_strict_past_rel_attn(q, k_set, v_set, rel, docs, scale)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    lse_past <span class="op">=</span> torch.where((docs.positions <span class="op">&gt;</span> <span class="dv">0</span>).unsqueeze(<span class="op">-</span><span class="dv">1</span>), lse_past, <span class="bu">float</span>(<span class="st">"-inf"</span>))</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    rep <span class="op">=</span> q.shape[<span class="dv">1</span>] <span class="op">//</span> k_live.shape[<span class="dv">1</span>]</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    k_s, v_s   <span class="op">=</span> k_live.repeat_interleave(rep, <span class="dv">1</span>).<span class="bu">float</span>(), v_live.repeat_interleave(rep, <span class="dv">1</span>).<span class="bu">float</span>()</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    score_self <span class="op">=</span> (q.<span class="bu">float</span>() <span class="op">*</span> k_s).<span class="bu">sum</span>(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> scale <span class="op">+</span> rel[:, :, <span class="dv">0</span>].<span class="bu">float</span>()</span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    lse_tot <span class="op">=</span> torch.logaddexp(lse_past, score_self)</span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    w_past  <span class="op">=</span> torch.where(torch.isfinite(lse_past), torch.exp(lse_past <span class="op">-</span> lse_tot), <span class="fl">0.0</span>)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    out     <span class="op">=</span> w_past.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> out_past <span class="op">+</span> torch.exp(score_self <span class="op">-</span> lse_tot).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_s</span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> out <span class="op">*</span> torch.sigmoid(gate.<span class="bu">float</span>()).view_as(out) <span class="op">*</span> torch.sigmoid(lse_tot <span class="op">-</span> sinks.<span class="bu">float</span>()).unsqueeze(<span class="op">-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026compactinkling</span>,</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Surgery on Inkling-2-Mini},</span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = {December},</span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/compact-inkling/},</span>
-<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026compactinkling</span>,</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Surgery on Inkling-2-Mini},</span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = {December},</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/compact-inkling/},</span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
