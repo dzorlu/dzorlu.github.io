@@ -66,24 +66,29 @@
     display: flex; flex-direction: column; height: 100vh; width: 100vw;
   }
 
-  /* Top bar */
+  /* Two-row spacious header */
   .topbar {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; padding: 0 16px; height: 54px; flex: 0 0 54px;
+    gap: 10px; padding: 0 14px; height: 50px; flex: 0 0 50px;
     background: var(--panel); border-bottom: 1px solid var(--border);
   }
-  .brand {
-    display: flex; align-items: center; gap: 10px; min-width: 0;
+  .subbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 0 14px; height: 44px; flex: 0 0 44px;
+    background: var(--panel-2); border-bottom: 1px solid var(--border);
   }
-  .brand-dot {
-    width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: 0 0 auto;
+  .top-left {
+    display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto;
   }
-  .brand-title {
-    font-weight: 700; font-size: 14.5px; letter-spacing: -0.01em; white-space: nowrap;
+  .task-picker {
+    max-width: 430px; width: 100%; padding: 6px 10px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--panel-2);
+    color: var(--ink); font-size: 13px; font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    cursor: pointer;
   }
-  .brand-sub {
-    font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
+  .task-picker:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  .task-sidebar.collapsed { display: none; }
 
   .nav-tabs {
     display: flex; align-items: center; gap: 5px; overflow-x: auto;
@@ -511,12 +516,22 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-dot"></span>
-      <span class="brand-title">Hard-Task Foundry Explorer</span>
-      <span class="brand-sub" id="hdrSub">10 full environments · 33 calibrated tasks</span>
+    <div class="top-left">
+      <button class="btn-top" id="sidebarToggleBtn" onclick="toggleSidebar()" title="Show / Hide Task List Sidebar">☰ Tasks (10)</button>
+      <button class="btn-top" onclick="stepTask(-1)" title="Previous Sampled Task" style="padding:6px 8px">◀</button>
+      <select class="task-picker" id="topTaskSelect" onchange="selectTask(Number(this.value))" aria-label="Select sampled task"></select>
+      <button class="btn-top" onclick="stepTask(1)" title="Next Sampled Task" style="padding:6px 8px">▶</button>
+      <span id="topSolvePill"></span>
     </div>
 
+    <div class="top-actions">
+      <div class="tb-metrics" id="topMetrics" style="margin-right:4px"></div>
+      <button class="btn-top" onclick="toggleTheme()" id="themeBtn" title="Toggle Light / Dark Mode">☾ Dark</button>
+      <a class="btn-top btn-primary" id="extLink" href="explorer.html" target="_blank" rel="noopener">Full Screen ↗</a>
+    </div>
+  </header>
+
+  <div class="subbar">
     <nav class="nav-tabs" id="mainTabs">
       <button class="ntab active" data-tab="prompt" onclick="setTab('prompt')">1. Task Prompt</button>
       <button class="ntab" data-tab="env" onclick="setTab('env')">2. Environment Files <span class="ntab-count" id="cntEnv">0</span></button>
@@ -524,19 +539,15 @@
       <button class="ntab" data-tab="traces" onclick="setTab('traces')">4. Model Traces <span class="ntab-count" id="cntRuns">0</span></button>
       <button class="ntab" data-tab="dist" onclick="setTab('dist')">5. Score Distribution</button>
     </nav>
-
-    <div class="top-actions">
-      <button class="btn-top" onclick="toggleTheme()" id="themeBtn" title="Toggle Light / Dark Mode">☾ Dark</button>
-      <a class="btn-top btn-primary" id="extLink" href="explorer.html" target="_blank" rel="noopener">Open Full-Screen App ↗</a>
-    </div>
-  </header>
+    <div class="tb-meta" id="subMeta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+  </div>
 
   <div class="workspace-shell">
-    <aside class="task-sidebar">
+    <aside class="task-sidebar" id="taskSidebar">
       <div class="sidebar-hdr">
         <div class="sidebar-hdr-top">
           <span>Sampled Tasks (10)</span>
-          <span id="sidebarSolvedLbl"></span>
+          <span id="hdrSub"></span>
         </div>
         <select class="track-select" id="sidebarTrackFilter" onchange="setSidebarTrack(this.value)">
           <option value="ALL">All 4 Research Tracks</option>
@@ -550,7 +561,6 @@
     </aside>
 
     <section class="stage">
-      <div class="task-banner" id="taskBanner"></div>
       <div class="pane-body" id="paneBody"></div>
     </section>
   </div>
@@ -567,15 +577,35 @@
   const params = new URLSearchParams(window.location.search);
   const IS_EMBED = params.get('embed') === '1';
 
-  // Theme initialization synced with tinkerings.dev Quarto color scheme
-  function initTheme() {
-    let dark = false;
+  // Theme initialization synced live with parent Quarto page (when embedded) or localStorage
+  function detectParentDark() {
     try {
-      const saved = localStorage.getItem('htf-explorer-theme') || localStorage.getItem('quarto-color-scheme');
-      if (saved === 'dark' || saved === 'alternate') dark = true;
-      else if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) dark = true;
+      if (IS_EMBED && window.parent && window.parent !== window && window.parent.document && window.parent.document.body) {
+        return window.parent.document.body.classList.contains('quarto-dark');
+      }
     } catch (e) {}
+    return null;
+  }
+  function initTheme() {
+    let dark = detectParentDark();
+    if (dark === null) {
+      dark = false;
+      try {
+        const saved = localStorage.getItem('htf-explorer-theme') || localStorage.getItem('quarto-color-scheme');
+        if (saved === 'dark' || saved === 'alternate') dark = true;
+        else if (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) dark = true;
+      } catch (e) {}
+    }
     applyTheme(dark);
+    try {
+      if (IS_EMBED && window.parent && window.parent !== window && window.parent.document && window.parent.document.body && typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver(() => {
+          const pd = detectParentDark();
+          if (pd !== null) applyTheme(pd);
+        });
+        obs.observe(window.parent.document.body, { attributes: true, attributeFilter: ['class'] });
+      }
+    } catch (e) {}
   }
   function applyTheme(dark) {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
@@ -589,10 +619,11 @@
   };
   initTheme();
 
-  // State
+  // State (in embedded mode, collapse the 288px left task list by default so code & traces get full width)
   let state = {
     taskIdx: 0,
     tab: 'prompt',
+    sidebarOpen: !IS_EMBED,
     sidebarTrack: 'ALL',
     promptRaw: false,
     envSource: 'workspace', // 'workspace' | 'oracle'
@@ -626,11 +657,11 @@
     const hash = `#task=${encodeURIComponent(t.id)}&tab=${encodeURIComponent(state.tab)}`;
     if (IS_EMBED) {
       ext.href = `explorer.html${hash}`;
-      ext.textContent = 'Open Full-Screen App ↗';
+      ext.textContent = 'Full Screen ↗';
       ext.target = '_blank';
     } else {
       ext.href = `./index.html`;
-      ext.textContent = '← Back to Article';
+      ext.textContent = '← Article';
       ext.target = '_self';
       ext.classList.remove('btn-primary');
     }
@@ -909,13 +940,34 @@
     return esc(callTxt);
   }
 
+  window.toggleSidebar = function() {
+    state.sidebarOpen = !state.sidebarOpen;
+    render();
+  };
+
+  window.stepTask = function(delta) {
+    const next = (state.taskIdx + delta + TASKS.length) % TASKS.length;
+    selectTask(next);
+  };
+
   function renderSidebar() {
+    const sb = document.getElementById('taskSidebar');
+    if (sb) sb.classList.toggle('collapsed', !state.sidebarOpen);
+    const tog = document.getElementById('sidebarToggleBtn');
+    if (tog) tog.textContent = state.sidebarOpen ? '✕ Hide Tasks' : `☰ Tasks (${TASKS.length})`;
+
+    const sel = document.getElementById('topTaskSelect');
+    if (sel) {
+      sel.innerHTML = TASKS.map((t, idx) =>
+        `<option value="${idx}" ${idx === state.taskIdx ? 'selected' : ''}>${esc(t.id)}  ·  ${t.wins}/${t.n_runs} solved  ·  UoP ${t.best_uop.toFixed(1)}/${t.ref_uop.toFixed(0)}</option>`
+      ).join('');
+    }
+
     const listEl = document.getElementById('taskList');
     const items = TASKS.map((t, idx) => ({t, idx}))
       .filter(x => state.sidebarTrack === 'ALL' || x.t.track === state.sidebarTrack);
 
-    document.getElementById('hdrSub').textContent =
-      `${SUMMARY.calibrated_tasks} calibrated · ${SUMMARY.total_rollouts} rollouts · ${SUMMARY.hard_tasks} hard tasks`;
+    document.getElementById('hdrSub').textContent = `${SUMMARY.calibrated_tasks} suite`;
 
     listEl.innerHTML = items.map(({t, idx}) => {
       const solvedCls = t.wins > 0 ? 'pill-win' : 'pill-zero';
@@ -953,20 +1005,23 @@
 
     const solvedPill = t.wins > 0
       ? `<span class="pill pill-win">${t.wins}/${t.n_runs} Solved</span>`
-      : `<span class="pill pill-zero">0/${t.n_runs} Solved (Unsolved Frontier)</span>`;
+      : `<span class="pill pill-zero">0/${t.n_runs} Unsolved</span>`;
 
-    document.getElementById('taskBanner').innerHTML = `
-      <div class="tb-left">
-        <span class="tb-id">${esc(t.id)}</span>
-        ${solvedPill}
-        <span class="tb-meta">${esc(t.track)} · Editable: <code>${esc(t.editable_files.join(', '))}</code></span>
-      </div>
-      <div class="tb-metrics">
-        <span class="tb-kv">Starter UoP: <strong>${t.nop_uop.toFixed(1)}</strong></span>
-        <span class="tb-kv" style="color:var(--accent)">Best Model UoP: <strong>${t.best_uop.toFixed(1)}</strong></span>
-        <span class="tb-kv" style="color:var(--purple)">Reference UoP: <strong>${t.ref_uop.toFixed(1)}</strong></span>
-      </div>
-    `;
+    const spEl = document.getElementById('topSolvePill');
+    if (spEl) spEl.innerHTML = solvedPill;
+
+    const tmEl = document.getElementById('topMetrics');
+    if (tmEl) {
+      tmEl.innerHTML = `
+        <span class="tb-kv" style="color:var(--accent)">Best UoP: <strong>${t.best_uop.toFixed(1)}</strong></span>
+        <span class="tb-kv" style="color:var(--purple)">Ref: <strong>${t.ref_uop.toFixed(1)}</strong></span>
+      `;
+    }
+
+    const smEl = document.getElementById('subMeta');
+    if (smEl) {
+      smEl.innerHTML = `${esc(t.track)} · Editable: <code>${esc(t.editable_files.join(', '))}</code>`;
+    }
   }
 
   function renderPromptTab(t) {
