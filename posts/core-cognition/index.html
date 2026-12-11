@@ -363,6 +363,7 @@ div.csl-indent {
   <li><a href="#isolating-residual-h-memory-s-and-full-loop-backpropagation" id="toc-isolating-residual-h-memory-s-and-full-loop-backpropagation" class="nav-link" data-scroll-target="#isolating-residual-h-memory-s-and-full-loop-backpropagation">1. Isolating Residual <code>H</code>, Memory <code>S</code>, and Full Loop Backpropagation</a></li>
   <li><a href="#comparison-with-prior-loop-designs-and-anti-memorization-maze-hard" id="toc-comparison-with-prior-loop-designs-and-anti-memorization-maze-hard" class="nav-link" data-scroll-target="#comparison-with-prior-loop-designs-and-anti-memorization-maze-hard">2. Comparison With Prior Loop Designs and Anti-Memorization Maze-Hard</a></li>
   <li><a href="#early-stopping-on-memory-change" id="toc-early-stopping-on-memory-change" class="nav-link" data-scroll-target="#early-stopping-on-memory-change">3. Early Stopping on Memory Change</a></li>
+  <li><a href="#in-context-rule-induction-on-arc-agi-1" id="toc-in-context-rule-induction-on-arc-agi-1" class="nav-link" data-scroll-target="#in-context-rule-induction-on-arc-agi-1">4. In-Context Rule Induction on ARC-AGI-1</a></li>
   </ul></li>
   <li><a href="#related-work" id="toc-related-work" class="nav-link" data-scroll-target="#related-work">Related Work</a></li>
   <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
@@ -445,6 +446,7 @@ div.csl-indent {
 <li><strong>Separate channels for cross-pass information flow (<code>H</code>) and selective state updates (<code>S</code>).</strong> Carrying four unconstrained learned residual lanes <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[8]</a></span> intact across pass boundaries separates input clues from scratch work, breaking the single-vector capacity ceiling from the first few passes onward. Pairing those lanes with private eight-row gated-delta tables <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span> updated after every Attention and MLP sublayer lets tokens selectively erase outdated guesses—accelerating standalone Sudoku and cooled-down Maze convergence while extending <code>H</code> to higher deep-pass solve rates with zero broken Sudoku boards.</li>
 <li><strong>Zero-parameter early stopping on <code>S</code> adapts depth without oracle budget tuning.</strong> Because optimal fixed depth shifts across tasks and schedules, any single fixed budget either underthinks hard Sudoku boards or overthinks settled Maze paths. Once an input converges, pass-over-pass table change (<code>ΔS</code>) drops toward zero: halting on <code>ΔS</code> under one shared ceiling matches an external Sudoku rule verifier—exiting solved boards in a few passes while spending remaining budget only on unsolved boards—and halts Maze-Hard near peak accuracy before late-loop drift overrides solved paths.</li>
 <li><strong>Full backpropagation across inner passes aligns early-pass state updates with deep readout.</strong> Backpropagating through every recurrent call rather than truncating gradients to the final steps of each loop <span class="citation" data-cites="xiong2026truncate schwethelm2026isodepth"><a href="#ref-xiong2026truncate" role="doc-biblioref">[10]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> lets early passes organize residual lanes and memory writes directly for later passes to read.</li>
+<li><strong>Transfer from fixed rules to in-context rule induction on ARC-AGI-1.</strong> Unlike Sudoku and Maze—where one fixed rule governs every board—each <strong><a href="https://github.com/fchollet/ARC-AGI">ARC-AGI-1</a></strong> <span class="citation" data-cites="chollet2019arc"><a href="#ref-chollet2019arc" role="doc-biblioref">[12]</a></span> puzzle defines a new transformation rule from a handful of solved demonstration pairs. Retrofitting <code>H</code> and <code>S</code> into a compact multi-grid looped core <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[13]</a></span>—with zero per-puzzle lookup vectors or test-time gradient updates—improves official <code>ARC-AGI-1</code> solve rates across every loop budget, outperforming four-hundred-fold larger recursive lookup models <span class="citation" data-cites="jolicoeur2025trm wang2025hrm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a>, <a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span> while preventing deep-pass overthinking collapse past training depth.</li>
 </ul>
 <p>Table 1 summarizes exact whole-grid solve rates—requiring every cell on a board to be predicted accurately simultaneously—across fixed test-time loop budgets (<code>@4</code>, <code>@12</code>, <code>@24</code>, <code>@160</code>, trained at twelve loops) alongside adaptive <code>ΔS</code> early stopping (<code>solve rate @ mean loops</code>):</p>
 <table class="caption-top table">
@@ -464,7 +466,7 @@ div.csl-indent {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[12]</a></span></td>
+<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span></td>
 <td style="text-align: right;"><code>+0K</code></td>
 <td style="text-align: right;"><code>24.3%</code></td>
 <td style="text-align: right;"><code>39.1%</code></td>
@@ -953,7 +955,7 @@ body.quarto-dark .cc-fig1 {
 <li><strong>Learned Four-Lane Mix.</strong> Mixes the four skip lanes directly with each other overhead so lanes can copy, subtract, or clear features across passes even before the sublayer output is added.</li>
 <li><strong>Learned Write.</strong> Scales the sublayer’s memory-blended update by four learned weights and adds it back onto the mixed skip lanes.</li>
 </ul>
-<p>Recent multi-lane routers such as <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[8]</a></span> and <strong>DeepSeek <code>mHC</code></strong> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[13]</a></span> were built to route vertically across dozens of <em>unique</em> layers within one forward pass. On the horizontal loop axis, <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[3]</a></span> showed that separating clean token anchors from carried loop state in two streams reduces cross-pass interference; keeping four learned lanes uncrushed across pass boundaries extends that separation while letting the network learn its own lane assignments (<a href="#appendix-ablations">Appendix A</a> compares handcrafted spatial and depth stencils against learned persistent lanes).</p>
+<p>Recent multi-lane routers such as <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[8]</a></span> and <strong>DeepSeek <code>mHC</code></strong> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[15]</a></span> were built to route vertically across dozens of <em>unique</em> layers within one forward pass. On the horizontal loop axis, <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[3]</a></span> showed that separating clean token anchors from carried loop state in two streams reduces cross-pass interference; keeping four learned lanes uncrushed across pass boundaries extends that separation while letting the network learn its own lane assignments (<a href="#appendix-ablations">Appendix A</a> compares handcrafted spatial and depth stencils against learned persistent lanes).</p>
 </section>
 <section id="per-token-gated-delta-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="per-token-gated-delta-memory-s">2. Per-Token Gated-Delta Memory <code>S</code></h3>
@@ -2400,7 +2402,7 @@ body.quarto-dark .lfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>Under both gradient regimes, the mechanisms resolve distinct bottlenecks. First, updating <code>S</code> after every layer rather than holding <code>S</code> fixed until the end of each pass (<code>Per-Layer S</code> vs.&nbsp;<code>Pass-End S</code>, <a href="#appendix-ablations">Tables 6 and 7</a>) adds zero parameters yet accounts for most of <code>S</code>’s standalone gain on both Sudoku and Maze, because Layer 1 immediately reads and refines what Layer 0 just wrote within the same pass. Second, under full backpropagation, single-vector models cap out near the same single-stream ceiling at deep pass counts even with per-layer memory <code>S</code>, although <code>S</code> still accelerates four-pass deduction. Widening the residual stream to four unconstrained persistent lanes <code>H</code> breaks that single-vector ceiling wide open, while adding per-layer <code>S</code> keeps accuracy climbing past forty-eight passes, eliminates late-loop board corruption completely, and supplies zero-parameter <code>ΔS</code> early stopping.</p>
+<p>Under both gradient regimes, the mechanisms resolve distinct bottlenecks. First, updating <code>S</code> after every layer rather than holding <code>S</code> fixed until the end of each pass (<code>Per-Layer S</code> vs.&nbsp;<code>Pass-End S</code>, <a href="#appendix-ablations">Tables 7 and 8</a>) adds zero parameters yet accounts for most of <code>S</code>’s standalone gain on both Sudoku and Maze, because Layer 1 immediately reads and refines what Layer 0 just wrote within the same pass. Second, under full backpropagation, single-vector models cap out near the same single-stream ceiling at deep pass counts even with per-layer memory <code>S</code>, although <code>S</code> still accelerates four-pass deduction. Widening the residual stream to four unconstrained persistent lanes <code>H</code> breaks that single-vector ceiling wide open, while adding per-layer <code>S</code> keeps accuracy climbing past forty-eight passes, eliminates late-loop board corruption completely, and supplies zero-parameter <code>ΔS</code> early stopping.</p>
 </section>
 <section id="comparison-with-prior-loop-designs-and-anti-memorization-maze-hard" class="level3">
 <h3 class="anchored" data-anchor-id="comparison-with-prior-loop-designs-and-anti-memorization-maze-hard">2. Comparison With Prior Loop Designs and Anti-Memorization Maze-Hard</h3>
@@ -2433,7 +2435,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>4.2%</code></td>
 </tr>
 <tr class="even">
-<td>MeSH <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[14]</a></span></td>
+<td>MeSH <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[16]</a></span></td>
 <td style="text-align: right;"><code>+344K</code></td>
 <td><code>[8,D]</code></td>
 <td style="text-align: right;"><code>8.8%</code></td>
@@ -2444,7 +2446,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>13.5%</code></td>
 </tr>
 <tr class="odd">
-<td>LOOM <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[15]</a></span></td>
+<td>LOOM <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[17]</a></span></td>
 <td style="text-align: right;"><code>+0K</code></td>
 <td><code>[D]+1</code></td>
 <td style="text-align: right;"><code>11.7%</code></td>
@@ -2455,7 +2457,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>19.1%</code></td>
 </tr>
 <tr class="even">
-<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[12]</a></span></td>
+<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span></td>
 <td style="text-align: right;"><code>+0K</code></td>
 <td><code>[D]</code></td>
 <td style="text-align: right;"><code>6.1%</code></td>
@@ -2477,7 +2479,7 @@ body.quarto-dark .lfw-res-widget {
 <td style="text-align: right;"><code>5.3%</code></td>
 </tr>
 <tr class="even">
-<td>1-Pass Bank <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[16]</a></span></td>
+<td>1-Pass Bank <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[18]</a></span></td>
 <td style="text-align: right;"><code>+34K</code></td>
 <td><code>[1,D]</code></td>
 <td style="text-align: right;"><code>12.7%</code></td>
@@ -2528,7 +2530,7 @@ body.quarto-dark .lfw-res-widget {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[12]</a></span></td>
+<td>Carry-Last <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span></td>
 <td>Full BP <code>19.2k</code></td>
 <td style="text-align: right;"><code>+0K</code></td>
 <td style="text-align: right;"><code>10.0%</code></td>
@@ -2617,7 +2619,7 @@ body.quarto-dark .lfw-res-widget {
 </tr>
 </tbody>
 </table>
-<p>On the standard <code>8k</code> Maze-Hard split, hundreds of passes across one thousand static base mazes memorize fixed twelve-loop trajectories, causing extra test passes in <code>Ours: H + S</code> to drift past training depth unless stopped early by <code>ΔS</code> (<a href="#appendix-ablations">Table 7</a>). Resampling diverse start-goal pairs across the same one thousand training wall maps with dropout and randomized training pass counts removes that collapse across both gradient regimes: under uncooled <code>19.2k</code>-step Full-BP, routing newly initialized fast-weight projections onto a single nine-hundred-token residual wire bottlenecks standalone <code>Ours: S Only</code>, whereas pairing <code>S</code> with parallel bypass lanes in <code>Ours: H + S</code> reaches the highest peak and <code>ΔS</code>-stopped solve rates; extending training to <code>28.8k</code> cooled-down steps gives <code>S</code>’s key-query projections time to mature so <code>Ours: S Only</code> nearly doubles <code>InfiLoop</code> and <code>Ours: H + S</code> reaches its highest fixed-depth accuracy at <code>160</code> loops without late-pass collapse. Because multi-slot baselines (<code>Window-8</code>, <code>MeSH</code>, <code>16</code>-row <code>A9</code> in <a href="#appendix-ablations">Table 6</a>) carry comparable or larger state footprints yet stall or collapse, these gains come from contractive channel separation and topology-free lane persistence rather than raw state memory size.</p>
+<p>On the standard <code>8k</code> Maze-Hard split, hundreds of passes across one thousand static base mazes memorize fixed twelve-loop trajectories, causing extra test passes in <code>Ours: H + S</code> to drift past training depth unless stopped early by <code>ΔS</code> (<a href="#appendix-ablations">Table 8</a>). Resampling diverse start-goal pairs across the same one thousand training wall maps with dropout and randomized training pass counts removes that collapse across both gradient regimes: under uncooled <code>19.2k</code>-step Full-BP, routing newly initialized fast-weight projections onto a single nine-hundred-token residual wire bottlenecks standalone <code>Ours: S Only</code>, whereas pairing <code>S</code> with parallel bypass lanes in <code>Ours: H + S</code> reaches the highest peak and <code>ΔS</code>-stopped solve rates; extending training to <code>28.8k</code> cooled-down steps gives <code>S</code>’s key-query projections time to mature so <code>Ours: S Only</code> nearly doubles <code>InfiLoop</code> and <code>Ours: H + S</code> reaches its highest fixed-depth accuracy at <code>160</code> loops without late-pass collapse. Because multi-slot baselines (<code>Window-8</code>, <code>MeSH</code>, <code>16</code>-row <code>A9</code> in <a href="#appendix-ablations">Table 7</a>) carry comparable or larger state footprints yet stall or collapse, these gains come from contractive channel separation and topology-free lane persistence rather than raw state memory size.</p>
 </section>
 <section id="early-stopping-on-memory-change" class="level3">
 <h3 class="anchored" data-anchor-id="early-stopping-on-memory-change">3. Early Stopping on Memory Change</h3>
@@ -3095,22 +3097,84 @@ body.quarto-dark .lfw-ds-widget {
 </tr>
 </tbody>
 </table>
-<p>Stopping on <code>ΔS</code> exits multiple times earlier than <code>Hidden Drift</code> on both tasks and adapts automatically under a single <code>160</code>-loop ceiling without post-hoc fixed-depth tuning across tasks. On Sudoku, solved boards settle and exit within a median of seven loops—matching the external <code>Rule Verifier</code> without projecting intermediate passes through the vocabulary head—while unsolved boards run to the ceiling under any faithful stopping rule rather than aborting early (on Maze, <code>Oracle @160</code> in Table 4 also counts non-converged search waves that momentarily match the shortest path on one transient pass while corridor cells continue flipping). Cross-calibrating <code>τ</code> on an even-indexed split and evaluating on the unseen odd-indexed half following <strong>CALM</strong> <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[17]</a></span> matches full <code>160</code>-loop Sudoku accuracy and improves unseen Maze solve rate over <code>160</code> fixed loops, while avoiding the trajectory distortion introduced when halting classifiers are trained jointly with a looped core <span class="citation" data-cites="logan2026fixedpoint popescu2026halting"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[18]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[19]</a></span>.</p>
+<p>Stopping on <code>ΔS</code> exits multiple times earlier than <code>Hidden Drift</code> on both tasks and adapts automatically under a single <code>160</code>-loop ceiling without post-hoc fixed-depth tuning across tasks. On Sudoku, solved boards settle and exit within a median of seven loops—matching the external <code>Rule Verifier</code> without projecting intermediate passes through the vocabulary head—while unsolved boards run to the ceiling under any faithful stopping rule rather than aborting early (on Maze, <code>Oracle @160</code> in Table 4 also counts non-converged search waves that momentarily match the shortest path on one transient pass while corridor cells continue flipping). Cross-calibrating <code>τ</code> on an even-indexed split and evaluating on the unseen odd-indexed half following <strong>CALM</strong> <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[19]</a></span> matches full <code>160</code>-loop Sudoku accuracy and improves unseen Maze solve rate over <code>160</code> fixed loops, while avoiding the trajectory distortion introduced when halting classifiers are trained jointly with a looped core <span class="citation" data-cites="logan2026fixedpoint popescu2026halting"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[20]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[21]</a></span>.</p>
+</section>
+<section id="in-context-rule-induction-on-arc-agi-1" class="level3">
+<h3 class="anchored" data-anchor-id="in-context-rule-induction-on-arc-agi-1">4. In-Context Rule Induction on ARC-AGI-1</h3>
+<p>Sudoku-Extreme and Maze-Hard test iterative deduction under a single rule fixed at training time. <strong><a href="https://github.com/fchollet/ARC-AGI">ARC-AGI-1</a></strong> <span class="citation" data-cites="chollet2019arc"><a href="#ref-chollet2019arc" role="doc-biblioref">[12]</a></span> tests whether the same loop mechanisms transfer to <strong>in-context rule induction</strong>, where every puzzle defines an unseen transformation rule through two to five solved input-output demonstration grids paired with a test input. Prior recursive puzzle cores (<strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span> and <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span>) feed only one grid per forward pass and allocate hundreds of millions of parameters to per-puzzle lookup vectors optimized via test-time gradient descent. <strong>Looped mdlARC</strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[13]</a></span> removes per-puzzle lookup tables completely by packing all demonstration pairs alongside the test grid into one sequence with three-dimensional rotary grid coordinates and hub-and-spoke pair attention, looping a shared four-layer middle core six times between two untied prelude layers and two untied coda layers.</p>
+<p>To isolate <code>H</code> and <code>S</code> inside this multi-grid setting without test-time fine-tuning, Table 6 compares the unmodified single-stream <strong>Plain Loop</strong> core against <strong>Ours: <code>H + S</code></strong>—retrofitting the four-lane residual highway <code>H</code> across the looped middle core alongside per-sublayer dual gated-delta tables <code>S</code>—under identical pretraining and official <strong><a href="https://github.com/mvakde/arc-data-squeeze">ARC Data Squeeze</a></strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[13]</a></span> evaluation across all four hundred held-out <code>ARC-AGI-1</code> tasks (<a href="#appendix-setup">Appendix D</a> lists training settings; multi-depth cells report official two-attempt <code>Top-2</code> accuracy alongside <code>Oracle</code> accuracy across candidate augmentations):</p>
+<table class="caption-top table">
+<caption><strong>Table 6.</strong> Zero-shot official <code>ARC-AGI-1</code> solve rates (<code>Top-2 / Oracle</code>, trained at six core loops for <code>Plain Loop</code> and <code>Ours: H + S</code>) across test-time loop budgets against recursive lookup baselines.</caption>
+<thead>
+<tr class="header">
+<th>Design</th>
+<th style="text-align: right;">Params</th>
+<th>Task Table</th>
+<th style="text-align: right;"><code>@4</code></th>
+<th style="text-align: right;"><code>@Train</code></th>
+<th style="text-align: right;"><code>@8</code></th>
+<th style="text-align: right;"><code>@12</code></th>
+<th style="text-align: right;"><code>2×-Depth</code> Drift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>HRM <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span></td>
+<td style="text-align: right;"><code>565M</code></td>
+<td>Yes</td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>40.3%</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="even">
+<td>TRM <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span></td>
+<td style="text-align: right;"><code>437M</code></td>
+<td>Yes</td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>44.6%</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="odd">
+<td>Plain Loop <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[13]</a></span></td>
+<td style="text-align: right;"><code>1.05M</code></td>
+<td>No</td>
+<td style="text-align: right;"><code>40.6% / 54.9%</code></td>
+<td style="text-align: right;"><code>46.3% / 59.3%</code></td>
+<td style="text-align: right;"><code>43.4% / 57.0%</code></td>
+<td style="text-align: right;"><code>24.4% / 39.3%</code></td>
+<td style="text-align: right;"><code>-21.9</code></td>
+</tr>
+<tr class="even">
+<td><strong>Ours: <code>H + S</code></strong></td>
+<td style="text-align: right;"><strong><code>1.08M</code></strong></td>
+<td><strong>No</strong></td>
+<td style="text-align: right;"><strong><code>42.4% / 57.8%</code></strong></td>
+<td style="text-align: right;"><strong><code>47.4% / 60.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>47.4% / 59.9%</code></strong></td>
+<td style="text-align: right;"><strong><code>42.6% / 58.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>-4.8</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Even inside an autoregressive multi-grid decoder with untied prelude and coda layers, a single-stream recurrent core loses nearly half of its solved tasks when unrolled to twice its training depth, because extra passes overwrite settled rule features inside the shared residual vector. Separating cross-pass feature lanes in <code>H</code> and letting each grid token selectively revise draft states in <code>S</code> lifts solve rate at every loop budget—surpassing four-hundred-fold larger per-puzzle lookup models without test-time gradient updates—while holding accuracy flat past training depth and cutting two-times-depth overthinking drift by more than four-fold.</p>
 </section>
 </section>
 <section id="related-work" class="level2">
 <h2 class="anchored" data-anchor-id="related-work">Related Work</h2>
-<p><strong>Weight-tied looped Transformers and cognitive cores.</strong> Unlike horizontal continuous-thought chains <span class="citation" data-cites="chen2026fixedhorizon"><a href="#ref-chen2026fixedhorizon" role="doc-biblioref">[20]</a></span>—which append uncommitted vectors along the sequence axis, growing every layer’s key-value cache and eroding early features when unhalted—vertical depth recurrence iterates in place over a fixed token canvas. <strong>Saunshi et al.</strong> <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> showed that reusing a compact block across many passes matches much deeper untied stacks on multi-step reasoning, realizing what <strong>Karpathy</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> calls a <strong>cognitive core</strong>. At language-model scale, <strong>Huginn-3.5B</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[12]</a></span> pretrains a recurrent core between untied prelude and coda layers, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[16]</a></span> and <strong>LOOM</strong> <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[15]</a></span> loop sparse Mixture-of-Experts blocks, and <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[21]</a></span> collapses per-pass caches into a single settled key-value slot per physical layer. At compact puzzle scale, <strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span>, <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span>, <strong>Looped mdlARC</strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[22]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> isolate pure recurrent depth across hundreds of passes. Recent scaling laws confirm that truncated backpropagation depresses per-loop capacity relative to full backpropagation <span class="citation" data-cites="schwethelm2026isodepth xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[10]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span>, while unhalted passes cause <strong>latent overthinking</strong> by overwriting earlier deductions <span class="citation" data-cites="le2026survey fu2025tah"><a href="#ref-le2026survey" role="doc-biblioref">[4]</a>, <a href="#ref-fu2025tah" role="doc-biblioref">[23]</a></span>.</p>
-<p><strong>Depth routing and multi-lane residual flow (<code>H</code>).</strong> Carrying cross-pass history buffers with static pass queries forces models such as <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[16]</a></span> to spend nearly half of their squared activation norm on an outlier pass-index coordinate just to tell passes apart <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[24]</a></span>. Fixed-footprint alternatives keep state memory constant at any pass count: <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> and <strong>LOOM</strong> <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[15]</a></span> maintain positive running averages over one vector, <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[14]</a></span> routes step updates into a multi-slot buffer, and <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[3]</a></span> separates clean input anchors from carried loop state in two streams. On untied networks, <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[8]</a></span> widen the residual stream into four learned lanes—which <strong>Schwethelm et al.</strong> <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> show substantially raises per-loop depth equivalence—whereas <strong>DeepSeek <code>mHC</code></strong> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[13]</a></span> projects that mixer onto doubly-stochastic matrices via Sinkhorn normalization. Carrying unconstrained learned lanes across pass boundaries preserves both lane fading and signed subtraction across roles, which mass-conserving positive mixers forbid.</p>
-<p><strong>Fast weights and delta-rule memory (<code>S</code>).</strong> Associative fast-weight tables updated by the error-correcting delta rule power modern linear-memory sequence mixers including <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span> and long-context hybrids such as <strong>Kimi Linear</strong> <span class="citation" data-cites="kimi2025kda"><a href="#ref-kimi2025kda" role="doc-biblioref">[25]</a></span>, which compress history along the <strong>token sequence axis</strong>. Placing private, query-decoupled gated-delta tables on the <strong>loop axis</strong> instead lets Softmax Attention keep handling spatial token-to-token routing while each token selectively erases wrong intermediate guesses across passes—a subtractive revision that positive convex running averages <span class="citation" data-cites="li2026infiloop deepseek2025mhc"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[13]</a></span> cannot express.</p>
-<p><strong>Adaptive halting and dynamic loop compute.</strong> Learned halting gates and token-depth routers—such as exit heads in <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span> and selective iteration deciders in <strong>Think-at-Hard</strong> <span class="citation" data-cites="fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[23]</a></span>—require auxiliary ponder penalties or lookahead router labels, and recent diagnostics prove that jointly training exit gates entangles representation shaping with stopping and underperforms post-hoc fixed-point readouts <span class="citation" data-cites="popescu2026halting logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[18]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[19]</a></span> (calibrated on held-out splits as in <strong>CALM</strong> <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[17]</a></span>). Once a gated-delta table exposes per-token convergence with zero router parameters, both token-sparse execution in <strong>FlashLoop</strong> <span class="citation" data-cites="yang2026flashloop"><a href="#ref-yang2026flashloop" role="doc-biblioref">[26]</a></span> and cross-request compaction in <strong>Continuous Depth Batching</strong> <span class="citation" data-cites="schwethelm2026cdb"><a href="#ref-schwethelm2026cdb" role="doc-biblioref">[27]</a></span> reduce to threshold index filtering along the token and batch axes.</p>
+<p><strong>Weight-tied looped Transformers and cognitive cores.</strong> Unlike horizontal continuous-thought chains <span class="citation" data-cites="chen2026fixedhorizon"><a href="#ref-chen2026fixedhorizon" role="doc-biblioref">[22]</a></span>—which append uncommitted vectors along the sequence axis, growing every layer’s key-value cache and eroding early features when unhalted—vertical depth recurrence iterates in place over a fixed token canvas. <strong>Saunshi et al.</strong> <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> showed that reusing a compact block across many passes matches much deeper untied stacks on multi-step reasoning, realizing what <strong>Karpathy</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> calls a <strong>cognitive core</strong>. At language-model scale, <strong>Huginn-3.5B</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span> pretrains a recurrent core between untied prelude and coda layers, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[18]</a></span> and <strong>LOOM</strong> <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[17]</a></span> loop sparse Mixture-of-Experts blocks, and <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[23]</a></span> collapses per-pass caches into a single settled key-value slot per physical layer. At compact puzzle scale, <strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span>, <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span>, <strong>Looped mdlARC</strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[13]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> isolate pure recurrent depth across hundreds of passes. Recent scaling laws confirm that truncated backpropagation depresses per-loop capacity relative to full backpropagation <span class="citation" data-cites="schwethelm2026isodepth xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[10]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span>, while unhalted passes cause <strong>latent overthinking</strong> by overwriting earlier deductions <span class="citation" data-cites="le2026survey fu2025tah"><a href="#ref-le2026survey" role="doc-biblioref">[4]</a>, <a href="#ref-fu2025tah" role="doc-biblioref">[24]</a></span>.</p>
+<p><strong>Depth routing and multi-lane residual flow (<code>H</code>).</strong> Carrying cross-pass history buffers with static pass queries forces models such as <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[18]</a></span> to spend nearly half of their squared activation norm on an outlier pass-index coordinate just to tell passes apart <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[25]</a></span>. Fixed-footprint alternatives keep state memory constant at any pass count: <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> and <strong>LOOM</strong> <span class="citation" data-cites="he2026loom"><a href="#ref-he2026loom" role="doc-biblioref">[17]</a></span> maintain positive running averages over one vector, <strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[16]</a></span> routes step updates into a multi-slot buffer, and <strong>Recurloop</strong> <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[3]</a></span> separates clean input anchors from carried loop state in two streams. On untied networks, <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[8]</a></span> widen the residual stream into four learned lanes—which <strong>Schwethelm et al.</strong> <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> show substantially raises per-loop depth equivalence—whereas <strong>DeepSeek <code>mHC</code></strong> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[15]</a></span> projects that mixer onto doubly-stochastic matrices via Sinkhorn normalization. Carrying unconstrained learned lanes across pass boundaries preserves both lane fading and signed subtraction across roles, which mass-conserving positive mixers forbid.</p>
+<p><strong>Fast weights and delta-rule memory (<code>S</code>).</strong> Associative fast-weight tables updated by the error-correcting delta rule power modern linear-memory sequence mixers including <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[9]</a></span> and long-context hybrids such as <strong>Kimi Linear</strong> <span class="citation" data-cites="kimi2025kda"><a href="#ref-kimi2025kda" role="doc-biblioref">[26]</a></span>, which compress history along the <strong>token sequence axis</strong>. Placing private, query-decoupled gated-delta tables on the <strong>loop axis</strong> instead lets Softmax Attention keep handling spatial token-to-token routing while each token selectively erases wrong intermediate guesses across passes—a subtractive revision that positive convex running averages <span class="citation" data-cites="li2026infiloop deepseek2025mhc"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[15]</a></span> cannot express.</p>
+<p><strong>Adaptive halting and dynamic loop compute.</strong> Learned halting gates and token-depth routers—such as exit heads in <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span> and selective iteration deciders in <strong>Think-at-Hard</strong> <span class="citation" data-cites="fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[24]</a></span>—require auxiliary ponder penalties or lookahead router labels, and recent diagnostics prove that jointly training exit gates entangles representation shaping with stopping and underperforms post-hoc fixed-point readouts <span class="citation" data-cites="popescu2026halting logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[20]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[21]</a></span> (calibrated on held-out splits as in <strong>CALM</strong> <span class="citation" data-cites="schuster2022calm"><a href="#ref-schuster2022calm" role="doc-biblioref">[19]</a></span>). Once a gated-delta table exposes per-token convergence with zero router parameters, both token-sparse execution in <strong>FlashLoop</strong> <span class="citation" data-cites="yang2026flashloop"><a href="#ref-yang2026flashloop" role="doc-biblioref">[27]</a></span> and cross-request compaction in <strong>Continuous Depth Batching</strong> <span class="citation" data-cites="schwethelm2026cdb"><a href="#ref-schwethelm2026cdb" role="doc-biblioref">[28]</a></span> reduce to threshold index filtering along the token and batch axes.</p>
 </section>
 <section id="next-directions" class="level2">
 <h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
 <ol type="1">
-<li><strong>Token- and batch-level <code>ΔS</code> threshold filtering.</strong> Board-wide early stopping still runs full sublayers on walls, given clues, and early-converged cells while waiting for the single slowest cell on a board. Because <code>ΔS</code> already scores per-token convergence with zero router weights, adaptive execution reduces to threshold filtering along two axes: freezing residual lanes and memory tables on settled tokens while keeping their cached keys and values readable by active neighbors <span class="citation" data-cites="yang2026flashloop fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[23]</a>, <a href="#ref-yang2026flashloop" role="doc-biblioref">[26]</a></span>, and physically compacting converged boards out of the batch between passes to splice fresh queued inputs into freed batch slots <span class="citation" data-cites="schwethelm2026cdb"><a href="#ref-schwethelm2026cdb" role="doc-biblioref">[27]</a></span>.</li>
-<li><strong>In-context rule induction on ARC-AGI.</strong> Unlike Sudoku and Maze—where one fixed rule governs every board—each <strong>ARC-AGI</strong> puzzle defines a new transformation rule across a handful of solved demonstration pairs. Prior recursive cores feed only one grid per forward pass and rely on test-time gradient descent over per-task lookup vectors, cutting the benefit of looping in half <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[22]</a></span>. Packing solved demonstrations alongside the blank test canvas with <strong>3D RoPE</strong> and <strong>Hub-and-Spoke Sparse Attention</strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[22]</a></span> lets <code>H</code> and <code>S</code> induce rules in a single forward pass while refining and erasing draft test pixels in parallel rather than decoding pixels irreversibly left-to-right.</li>
-<li><strong>Interactive rule revision and pivot-only verbal traces.</strong> In multi-level interactive environments without upfront demonstrations—such as <strong>WITNESS</strong> <span class="citation" data-cites="ning2026witness"><a href="#ref-ning2026witness" role="doc-biblioref">[28]</a></span> and <strong><a href="https://github.com/arcprize/ARCEngine">ARC-AGI-3</a></strong>—persisting <code>H</code> and <code>S</code> across environment turns lets gated-delta erasure subtract falsified rule hypotheses online when an attempt fails. At language-model scale, pairing single-cache <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[21]</a></span> with silent <code>ΔS</code>-halted inner loops lets the core absorb local deterministic eliminations internally at constant KV memory and emit text tokens only at high-entropy branching pivots <span class="citation" data-cites="fu2025r2r"><a href="#ref-fu2025r2r" role="doc-biblioref">[29]</a></span>.</li>
+<li><strong>Token- and batch-level <code>ΔS</code> threshold filtering.</strong> Board-wide early stopping still runs full sublayers on walls, given clues, and early-converged cells while waiting for the single slowest cell on a board. Because <code>ΔS</code> already scores per-token convergence with zero router weights, adaptive execution reduces to threshold filtering along two axes: freezing residual lanes and memory tables on settled tokens while keeping their cached keys and values readable by active neighbors <span class="citation" data-cites="yang2026flashloop fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[24]</a>, <a href="#ref-yang2026flashloop" role="doc-biblioref">[27]</a></span>, and physically compacting converged boards out of the batch between passes to splice fresh queued inputs into freed batch slots <span class="citation" data-cites="schwethelm2026cdb"><a href="#ref-schwethelm2026cdb" role="doc-biblioref">[28]</a></span>.</li>
+<li><strong>Interactive rule revision and pivot-only verbal traces.</strong> Moving beyond static demonstration pairs on <code>ARC-AGI-1</code> to multi-level interactive environments without upfront demonstrations—such as <strong>WITNESS</strong> <span class="citation" data-cites="ning2026witness"><a href="#ref-ning2026witness" role="doc-biblioref">[29]</a></span> and <strong><a href="https://github.com/arcprize/ARCEngine">ARC-AGI-3</a></strong>—persisting <code>H</code> and <code>S</code> across environment turns lets gated-delta erasure subtract falsified rule hypotheses online when an attempt fails. At language-model scale, pairing single-cache <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[23]</a></span> with silent <code>ΔS</code>-halted inner loops lets the core absorb local deterministic eliminations internally at constant KV memory and emit text tokens only at high-entropy branching pivots <span class="citation" data-cites="fu2025r2r"><a href="#ref-fu2025r2r" role="doc-biblioref">[30]</a></span>.</li>
 </ol>
 </section>
 <section id="appendix-ablations" class="level2">
@@ -3726,9 +3790,9 @@ body.quarto-dark .lfw-widget {
 </script>
 
 <ul>
-<li><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[12]</a></span> keeps only the last pass output (<code>Window-8</code> attends over the last eight pass outputs).</li>
-<li><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[16]</a></span> reads block outputs from the immediately preceding pass through gated controllers (<code>1-Pass Bank</code> simplifies this to a one-slot pass bank).</li>
-<li><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[14]</a></span> adds step-routed vectors into a multi-slot buffer without delta erasure, so stale guesses accumulate past training depth.</li>
+<li><strong>Carry-Last (<code>Huginn</code>)</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span> keeps only the last pass output (<code>Window-8</code> attends over the last eight pass outputs).</li>
+<li><strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[18]</a></span> reads block outputs from the immediately preceding pass through gated controllers (<code>1-Pass Bank</code> simplifies this to a one-slot pass bank).</li>
+<li><strong>MeSH</strong> <span class="citation" data-cites="yu2026mesh"><a href="#ref-yu2026mesh" role="doc-biblioref">[16]</a></span> adds step-routed vectors into a multi-slot buffer without delta erasure, so stale guesses accumulate past training depth.</li>
 <li><strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span> keeps a scored running average (<code>LOOM</code> uses uniform weights), averaging Attention and MLP into one vector without checking whether a token has settled.</li>
 </ul>
 </section>
@@ -4407,7 +4471,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 </script>
 
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Full component, residual-lane, and backpropagation ablations on Sudoku-Extreme (<code>2,048</code> boards).</caption>
+<caption><strong>Table 7.</strong> Full component, residual-lane, and backpropagation ablations on Sudoku-Extreme (<code>2,048</code> boards).</caption>
 <thead>
 <tr class="header">
 <th>ID</th>
@@ -4564,7 +4628,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Memory-channel and update-frequency ablations on the static <code>8k</code> Maze-Hard split.</caption>
+<caption><strong>Table 8.</strong> Memory-channel and update-frequency ablations on the static <code>8k</code> Maze-Hard split.</caption>
 <thead>
 <tr class="header">
 <th>ID</th>
@@ -4636,14 +4700,14 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 </tr>
 </tbody>
 </table>
-<p>On the memory side, sharing one table across Attention and MLP (<code>A1</code>), holding <code>S</code> fixed across the two layers instead of updating after every sublayer (<code>A2</code>), removing the current-pass blend (<code>A4</code>), or over-parameterizing <code>S</code> with sixteen rows (<code>A9</code>) or isolated head slices (<code>A10</code>) degrades deep-loop accuracy, whereas compact eight-row per-layer tables (<code>A3</code>) stay contractive. On the residual side, three-lane <code>1D</code> sequence neighbors (<code>A7</code>, <code>HC3</code>) add row-wrap noise on <code>2D</code> boards, handcrafted five-lane spatial or four-lane depth stencils (<code>A5</code> <code>HC5</code>, <code>A6</code> <code>HC4</code>) still collapse lanes back to one vector each pass, and projecting the four-lane mixer onto positive doubly-stochastic matrices (<code>A13</code>, Sinkhorn <code>mHC</code> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[13]</a></span>)—where per-step normalization already bounds lane norms—prevents scratch lanes from decaying stale vectors or subtracting across lanes. Unconstrained learned lanes (<code>A8</code>) avoid both bottlenecks, outperforming <code>2D</code> spatial mixing without any grid-specific stencil and reaching their highest accuracy under full chunk backpropagation (<code>A12</code>).</p>
+<p>On the memory side, sharing one table across Attention and MLP (<code>A1</code>), holding <code>S</code> fixed across the two layers instead of updating after every sublayer (<code>A2</code>), removing the current-pass blend (<code>A4</code>), or over-parameterizing <code>S</code> with sixteen rows (<code>A9</code>) or isolated head slices (<code>A10</code>) degrades deep-loop accuracy, whereas compact eight-row per-layer tables (<code>A3</code>) stay contractive. On the residual side, three-lane <code>1D</code> sequence neighbors (<code>A7</code>, <code>HC3</code>) add row-wrap noise on <code>2D</code> boards, handcrafted five-lane spatial or four-lane depth stencils (<code>A5</code> <code>HC5</code>, <code>A6</code> <code>HC4</code>) still collapse lanes back to one vector each pass, and projecting the four-lane mixer onto positive doubly-stochastic matrices (<code>A13</code>, Sinkhorn <code>mHC</code> <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[15]</a></span>)—where per-step normalization already bounds lane norms—prevents scratch lanes from decaying stale vectors or subtracting across lanes. Unconstrained learned lanes (<code>A8</code>) avoid both bottlenecks, outperforming <code>2D</code> spatial mixing without any grid-specific stencil and reaching their highest accuracy under full chunk backpropagation (<code>A12</code>).</p>
 </section>
 </section>
 <section id="appendix-training" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-training">Appendix B: Chunk Unrolling and Training Schedule Ablations</h2>
 <section id="full-vs.-truncated-backpropagation-across-loop-chunks" class="level3">
 <h3 class="anchored" data-anchor-id="full-vs.-truncated-backpropagation-across-loop-chunks">1. Full vs.&nbsp;Truncated Backpropagation Across Loop Chunks</h3>
-<p>Unlike shallow four-loop language models such as <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[16]</a></span>—which run every pass inside one forward graph and take a single backward pass—solving hard grid puzzles takes hundreds of block evaluations. Following the twelve-chunk schedule of <strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span>, <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>, the full-backpropagation models unroll gradients through every inner and outer call inside each twenty-one-call chunk before stepping the optimizer and carrying detached state <code>(H, S)</code> into the next chunk:</p>
+<p>Unlike shallow four-loop language models such as <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[18]</a></span>—which run every pass inside one forward graph and take a single backward pass—solving hard grid puzzles takes hundreds of block evaluations. Following the twelve-chunk schedule of <strong>HRM</strong> <span class="citation" data-cites="wang2025hrm"><a href="#ref-wang2025hrm" role="doc-biblioref">[7]</a></span>, <strong>TRM</strong> <span class="citation" data-cites="jolicoeur2025trm"><a href="#ref-jolicoeur2025trm" role="doc-biblioref">[5]</a></span>, and <strong>InfiLoop</strong> <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[6]</a></span>, the full-backpropagation models unroll gradients through every inner and outer call inside each twenty-one-call chunk before stepping the optimizer and carrying detached state <code>(H, S)</code> into the next chunk:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Full-chunk backpropagation loop (used for all Table 1 progression models):</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>x, y  <span class="op">=</span> next_batch()</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>state <span class="op">=</span> init_state()</span>
@@ -4655,12 +4719,12 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    loss.backward()                <span class="co"># early calls get direct downstream signal</span></span>
 <span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    optimizer.step()</span>
 <span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    state <span class="op">=</span> detach_all(state)      <span class="co"># carry detached H and S into next chunk</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>For compute-matched comparisons against prior truncated-gradient baselines (Table 3 and <code>A1–A11</code>, <code>A13</code> in Table 6), the first fourteen calls of each chunk run inside <code>torch.no_grad()</code> so only the final seven calls track gradients—cutting step wall-clock time roughly in half at the cost of blinding early calls to how later passes read their state <span class="citation" data-cites="xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[10]</a></span>.</p>
+<p>For compute-matched comparisons against prior truncated-gradient baselines (Table 3 and <code>A1–A11</code>, <code>A13</code> in Table 7), the first fourteen calls of each chunk run inside <code>torch.no_grad()</code> so only the final seven calls track gradients—cutting step wall-clock time roughly in half at the cost of blinding early calls to how later passes read their state <span class="citation" data-cites="xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[10]</a></span>.</p>
 </section>
 <section id="chunk-vs.-24-chunk-training-schedules" class="level3">
 <h3 class="anchored" data-anchor-id="chunk-vs.-24-chunk-training-schedules">2. <code>12</code>-Chunk vs.&nbsp;<code>24</code>-Chunk Training Schedules</h3>
 <table class="caption-top table">
-<caption><strong>Table 8.</strong> Training chunks per batch and full chunk backpropagation on Sudoku-Extreme.</caption>
+<caption><strong>Table 9.</strong> Training chunks per batch and full chunk backpropagation on Sudoku-Extreme.</caption>
 <thead>
 <tr class="header">
 <th>Model</th>
@@ -4751,7 +4815,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <section id="long-78k-step-schedule-on-1000-base-puzzles" class="level3">
 <h3 class="anchored" data-anchor-id="long-78k-step-schedule-on-1000-base-puzzles">3. Long <code>78k</code>-Step Schedule on <code>1,000</code> Base Puzzles</h3>
 <table class="caption-top table">
-<caption><strong>Table 9.</strong> Long <code>78k</code>-step Sudoku-Extreme test trajectory on <code>1,000</code> unregularized base puzzles.</caption>
+<caption><strong>Table 10.</strong> Long <code>78k</code>-step Sudoku-Extreme test trajectory on <code>1,000</code> unregularized base puzzles.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Steps</th>
@@ -4818,7 +4882,7 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>S <span class="op">=</span> [[<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>], [<span class="fl">0.</span>, <span class="fl">10.</span>, <span class="fl">0.</span>]]</span>
 <span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>o <span class="op">=</span> [<span class="fl">5.</span>, <span class="fl">0.</span>, <span class="fl">0.</span>]</span>
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>u <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> v <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> o              <span class="co"># -&gt; [2.5, 10., 0.] (carries Pass 0 &amp; 1)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Dropping that blend (<code>A4</code> in Table 6) cuts Sudoku solve rate by roughly ten points across both shallow and deep loop budgets.</p>
+<p>Dropping that blend (<code>A4</code> in Table 7) cuts Sudoku solve rate by roughly ten points across both shallow and deep loop budgets.</p>
 </section>
 <section id="leaky-bucket-equilibrium-for-pass-level-δs" class="level3">
 <h3 class="anchored" data-anchor-id="leaky-bucket-equilibrium-for-pass-level-δs">2. Leaky-Bucket Equilibrium for Pass-Level <code>ΔS</code></h3>
@@ -4836,74 +4900,85 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix D: Experimental Setup</h2>
 <table class="caption-top table">
-<caption><strong>Table 10.</strong> Shared backbone and training setup across benchmarks.</caption>
+<caption><strong>Table 11.</strong> Shared backbone and training setup across benchmarks.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
 <th>Sudoku-Extreme</th>
 <th>Maze-Hard <code>8k</code></th>
 <th>Maze-Hard <code>256k</code></th>
+<th>ARC-AGI-1</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Shared core</td>
+<td>Backbone</td>
 <td><code>2</code> layers, <code>D=512</code>, <code>8</code> heads</td>
 <td><code>2</code> layers, <code>D=512</code>, <code>8</code> heads</td>
 <td><code>2</code> layers, <code>D=512</code>, <code>8</code> heads</td>
+<td><code>2+4×6+2</code>, <code>D=96</code>, <code>4</code> heads</td>
 </tr>
 <tr class="even">
-<td>Grid stem</td>
+<td>Spatial bias</td>
 <td><code>3×3</code> depthwise <code>Conv2d</code></td>
 <td><code>3×3</code> depthwise <code>Conv2d</code></td>
 <td><code>3×3</code> depthwise <code>Conv2d</code></td>
+<td><code>3D RoPE</code> + <code>Pair-Group</code></td>
 </tr>
 <tr class="odd">
 <td>Prefix registers</td>
 <td><code>16</code> shared registers</td>
 <td><code>16</code> shared registers</td>
 <td><code>16</code> shared registers</td>
+<td>None</td>
 </tr>
 <tr class="even">
-<td>Calls per chunk</td>
+<td>Calls per loop</td>
 <td><code>3</code> × <code>7</code> = <code>21</code> calls</td>
 <td><code>3</code> × <code>5</code> = <code>15</code> calls</td>
 <td><code>3</code> × <code>5</code> = <code>15</code> calls</td>
+<td><code>4</code> core layers</td>
 </tr>
 <tr class="odd">
 <td>Cost per loop</td>
 <td><code>29.6 GFLOPs</code></td>
 <td><code>245.6 GFLOPs</code></td>
 <td><code>245.6 GFLOPs</code></td>
+<td><code>6</code> train loops, full BP</td>
 </tr>
 <tr class="even">
 <td>Chunks per batch</td>
 <td><code>12</code></td>
 <td><code>12</code></td>
 <td><code>8..16</code> random</td>
+<td><code>1</code> full graph</td>
 </tr>
 <tr class="odd">
 <td>Optimizer &amp; WD</td>
 <td>AdamW <code>1.0</code> + SignSGD</td>
 <td>AdamW <code>1.0</code> + SignSGD</td>
 <td>AdamW <code>1.0</code> + SignSGD</td>
+<td>NorMuon + AdamW <code>0.1</code></td>
 </tr>
 <tr class="even">
 <td>Peak LR</td>
 <td><code>1.5e-4</code></td>
 <td><code>1.0e-4</code></td>
 <td><code>2.0e-4</code> / <code>1.0e-4</code></td>
+<td><code>4.0e-3</code> / <code>7.2e-4</code></td>
 </tr>
 <tr class="odd">
 <td>Loss &amp; EMA</td>
 <td>Rational NLL, <code>0.998</code></td>
 <td>Rational NLL, <code>0.999</code></td>
 <td>Rational NLL, <code>0.9985</code></td>
+<td>CE + <code>4</code>-tok MTP <code>0.3</code></td>
 </tr>
 <tr class="even">
 <td>Dropout</td>
 <td><code>0.0</code></td>
 <td><code>0.0</code></td>
+<td><code>0.1</code></td>
 <td><code>0.1</code></td>
 </tr>
 <tr class="odd">
@@ -4911,34 +4986,39 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <td><code>384</code></td>
 <td><code>128</code></td>
 <td><code>128</code></td>
+<td><code>64</code></td>
 </tr>
 <tr class="even">
 <td>Training steps</td>
 <td><code>14,400</code></td>
 <td><code>38,400</code></td>
 <td><code>19,200</code> / <code>28,800</code></td>
+<td><code>28,050</code> · <code>330</code> epochs</td>
 </tr>
 <tr class="odd">
 <td>Train split</td>
 <td><code>1,000</code> × <code>1,000</code> augs</td>
 <td><code>1,000</code> × <code>8</code> flips</td>
 <td><code>1,000</code> × <code>32</code> pairs × <code>8</code> flips</td>
+<td><code>ARC-1</code> + <code>ConceptARC</code> × <code>80</code> augs</td>
 </tr>
 <tr class="even">
 <td>Held-out test</td>
 <td><code>2,048</code> boards</td>
 <td><code>1,000</code> mazes</td>
 <td><code>1,000</code> mazes</td>
+<td><code>400</code> tasks, <code>419</code> grids</td>
 </tr>
 <tr class="odd">
 <td>Random seed</td>
 <td><code>991231</code></td>
 <td><code>991231</code></td>
 <td><code>991231</code></td>
+<td><code>42</code></td>
 </tr>
 </tbody>
 </table>
-<p>All runs share matched backbone initialization seed <code>991231</code> and are evaluated on identical held-out puzzle sets (<code>2,048</code> Sudoku boards and <code>1,000</code> test mazes), so sub-three-point Maze differences fall within single-seed test sampling noise while all primary architectural comparisons clear two standard errors.</p>
+<p>All runs within each benchmark share a matched initialization seed and are evaluated on identical held-out puzzle sets (<code>2,048</code> Sudoku boards, <code>1,000</code> test mazes, and <code>400</code> official <code>ARC-AGI-1</code> tasks), so sub-three-point Maze and ARC differences fall within single-seed test sampling noise while all primary architectural and deep-loop stability comparisons clear two standard errors.</p>
 </section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
@@ -4992,59 +5072,62 @@ h = rms_norm(einsum('k,btkd-&gt;btd', w_out, H))                                
 <div id="ref-schwethelm2026isodepth" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[11] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“How much is one recurrence worth? Iso-depth scaling laws for looped language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.21106">https://arxiv.org/abs/2604.21106</a></div>
 </div>
-<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
-</div>
-<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
-</div>
-<div id="ref-yu2026mesh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
-</div>
-<div id="ref-he2026loom" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[15] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
-</div>
-<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[16] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
-</div>
-<div id="ref-schuster2022calm" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[17] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
-</div>
-<div id="ref-logan2026fixedpoint" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[18] </div><div class="csl-right-inline">J. Logan, <span>“Per-token fixed-point convergence in depth-recurrent transformers,”</span> <em>arXiv preprint arXiv:2607.14427</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.14427">https://arxiv.org/abs/2607.14427</a></div>
-</div>
-<div id="ref-popescu2026halting" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[19] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
-</div>
-<div id="ref-chen2026fixedhorizon" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">T. Chen, J. Zhou, W. Yang, and K. Yang, <span>“Rethinking fixed-horizon latent reasoning,”</span> <em>arXiv preprint arXiv:2611.24001</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.24001">https://arxiv.org/abs/2611.24001</a></div>
-</div>
-<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[21] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+<div id="ref-chollet2019arc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">F. Chollet, <span>“On the measure of intelligence,”</span> <em>arXiv preprint arXiv:1911.01547</em>, 2019, Available: <a href="https://arxiv.org/abs/1911.01547">https://arxiv.org/abs/1911.01547</a></div>
 </div>
 <div id="ref-vakde2026mdlarc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[22] </div><div class="csl-right-inline">M. Vakde, <span>“Looped <span class="nocase">mdlARC</span>: 37% on <span>ARC-AGI-2</span> <span>Kaggle</span> with a 100<span>M</span> <span>Transformer</span> trained from scratch.”</span> ARC Prize 2026 Paper Track (2nd Place), Dec. 2026. Available: <a href="https://mvakde.github.io/blog/looped-mdlarc/">https://mvakde.github.io/blog/looped-mdlarc/</a></div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">M. Vakde, <span>“Looped <span class="nocase">mdlARC</span>: 37% on <span>ARC-AGI-2</span> <span>Kaggle</span> with a 100<span>M</span> <span>Transformer</span> trained from scratch.”</span> ARC Prize 2026 Paper Track (2nd Place), Dec. 2026. Available: <a href="https://mvakde.github.io/blog/looped-mdlarc/">https://mvakde.github.io/blog/looped-mdlarc/</a></div>
+</div>
+<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+</div>
+<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+</div>
+<div id="ref-yu2026mesh" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">C. Yu <em>et al.</em>, <span>“<span>MeSH</span>: Memory-as-state-highways for recursive transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2026. Available: <a href="https://arxiv.org/abs/2510.07739">https://arxiv.org/abs/2510.07739</a></div>
+</div>
+<div id="ref-he2026loom" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+</div>
+<div id="ref-schuster2022calm" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
+</div>
+<div id="ref-logan2026fixedpoint" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">J. Logan, <span>“Per-token fixed-point convergence in depth-recurrent transformers,”</span> <em>arXiv preprint arXiv:2607.14427</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.14427">https://arxiv.org/abs/2607.14427</a></div>
+</div>
+<div id="ref-popescu2026halting" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
+</div>
+<div id="ref-chen2026fixedhorizon" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">T. Chen, J. Zhou, W. Yang, and K. Yang, <span>“Rethinking fixed-horizon latent reasoning,”</span> <em>arXiv preprint arXiv:2611.24001</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.24001">https://arxiv.org/abs/2611.24001</a></div>
+</div>
+<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
 </div>
 <div id="ref-fu2025tah" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[23] </div><div class="csl-right-inline">T. Fu, Y. You, Z. Chen, G. Dai, H. Yang, and Y. Wang, <span>“Think-at-hard: Selective latent iterations to improve reasoning language models,”</span> <em>arXiv preprint arXiv:2511.08577</em>, 2025, Available: <a href="https://arxiv.org/abs/2511.08577">https://arxiv.org/abs/2511.08577</a></div>
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">T. Fu, Y. You, Z. Chen, G. Dai, H. Yang, and Y. Wang, <span>“Think-at-hard: Selective latent iterations to improve reasoning language models,”</span> <em>arXiv preprint arXiv:2511.08577</em>, 2025, Available: <a href="https://arxiv.org/abs/2511.08577">https://arxiv.org/abs/2511.08577</a></div>
 </div>
 <div id="ref-goodfire2026inkling2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[24] </div><div class="csl-right-inline">Goodfire Research, <span>“Interpreting <span>Inkling</span> 2 <span>Mini</span>.”</span> Goodfire Research Report, 2026. Available: <a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">https://www.goodfire.com/research/interpreting-inkling-2-mini</a></div>
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Goodfire Research, <span>“Interpreting <span>Inkling</span> 2 <span>Mini</span>.”</span> Goodfire Research Report, 2026. Available: <a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">https://www.goodfire.com/research/interpreting-inkling-2-mini</a></div>
 </div>
 <div id="ref-kimi2025kda" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Kimi Team, <span>“<span>Kimi Linear</span>: An expressive, efficient attention architecture,”</span> <em>arXiv preprint arXiv:2510.26692</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.26692">https://arxiv.org/abs/2510.26692</a></div>
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">Kimi Team, <span>“<span>Kimi Linear</span>: An expressive, efficient attention architecture,”</span> <em>arXiv preprint arXiv:2510.26692</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.26692">https://arxiv.org/abs/2510.26692</a></div>
 </div>
 <div id="ref-yang2026flashloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">W. Yang and S. Liu, <span>“<span>FlashLoop</span>: Fast and memory-efficient looped transformers via lazy updates,”</span> <em>arXiv preprint arXiv:2609.29812</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.29812">https://arxiv.org/abs/2609.29812</a></div>
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">W. Yang and S. Liu, <span>“<span>FlashLoop</span>: Fast and memory-efficient looped transformers via lazy updates,”</span> <em>arXiv preprint arXiv:2609.29812</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.29812">https://arxiv.org/abs/2609.29812</a></div>
 </div>
 <div id="ref-schwethelm2026cdb" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“Depth-adaptive inference of looped language models via continuous depth batching,”</span> <em>arXiv preprint arXiv:2608.09444</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.09444">https://arxiv.org/abs/2608.09444</a></div>
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“Depth-adaptive inference of looped language models via continuous depth batching,”</span> <em>arXiv preprint arXiv:2608.09444</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.09444">https://arxiv.org/abs/2608.09444</a></div>
 </div>
 <div id="ref-ning2026witness" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">G. Ning <em>et al.</em>, <span>“Witness: Discovery, deciphering, and epiphany in interactive puzzle environments,”</span> <em>arXiv preprint arXiv:2609.32208</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.32208">https://arxiv.org/abs/2609.32208</a></div>
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">G. Ning <em>et al.</em>, <span>“Witness: Discovery, deciphering, and epiphany in interactive puzzle environments,”</span> <em>arXiv preprint arXiv:2609.32208</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.32208">https://arxiv.org/abs/2609.32208</a></div>
 </div>
 <div id="ref-fu2025r2r" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">T. Fu <em>et al.</em>, <span>“<span>R2R</span>: Efficiently navigating divergent reasoning paths with small-large model token routing,”</span> <em>arXiv preprint arXiv:2505.21600</em>, 2025, Available: <a href="https://arxiv.org/abs/2505.21600">https://arxiv.org/abs/2505.21600</a></div>
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">T. Fu <em>et al.</em>, <span>“<span>R2R</span>: Efficiently navigating divergent reasoning paths with small-large model token routing,”</span> <em>arXiv preprint arXiv:2505.21600</em>, 2025, Available: <a href="https://arxiv.org/abs/2505.21600">https://arxiv.org/abs/2505.21600</a></div>
 </div>
 </div>
 
