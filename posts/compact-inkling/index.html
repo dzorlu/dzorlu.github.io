@@ -6,10 +6,10 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="dcterms.date" content="2026-12-10">
-<meta name="description" content="Shrinking a pretrained looped MoE into a compact, elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.">
+<meta name="dcterms.date" content="2026-12-11">
+<meta name="description" content="Shrinking Inkling-2-Mini into a compact, elastic looped reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.">
 
-<title>Surgery on Inkling-2-Mini – Tinkerings</title>
+<title>Baby Inkling – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -379,7 +379,7 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Surgery on Inkling-2-Mini</h1>
+<h1 class="title">Baby Inkling</h1>
   <div class="quarto-categories">
     <div class="quarto-category">reasoning</div>
     <div class="quarto-category">architecture</div>
@@ -390,7 +390,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Shrinking a pretrained looped MoE into a compact, elastic reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.
+    Shrinking Inkling-2-Mini into a compact, elastic looped reasoning core using anatomy-guided expert pruning, a four-lane residual highway, gated-delta loop memory, and single-slot caches.
   </div>
 </div>
 
@@ -401,7 +401,7 @@ div.csl-indent {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 10, 2026</p>
+      <p class="date">December 11, 2026</p>
     </div>
   </div>
   
@@ -415,7 +415,7 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Summary</span></p>
-<p>We shrink <strong>Inkling-2-Mini</strong> by over twenty-fold into <strong>Compact Inkling-HS</strong>, a ten-layer looped base model with a single <code>1×</code> KV cache per layer. Keeping the teacher’s pass-specialized core block with eight routed experts—and replacing its three-pass-locked residual reset with a four-lane highway (<code>H</code>) and erasable gated-delta memory (<code>S</code>)—prevents the Pass-4 collapse of the native model. Removing sparse experts drops memorized world knowledge, which stays flat across extra loops, while reasoning and code climb smoothly with test-time FLOPs out to sixteen passes.</p>
+<p>We shrink <strong>Inkling-2-Mini</strong> by over twenty-fold into <strong>Baby Inkling</strong>, a ten-layer looped base model with a single <code>1×</code> KV cache per layer. Keeping the teacher’s pass-specialized core block with eight routed experts—and replacing its three-pass-locked residual reset with a four-lane highway (<code>H</code>) and erasable gated-delta memory (<code>S</code>)—prevents the Pass-4 collapse of the native model. Removing sparse experts drops memorized world knowledge, which stays flat across extra loops, while reasoning and code climb smoothly with test-time FLOPs out to sixteen passes.</p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
@@ -426,7 +426,7 @@ div.csl-indent {
 <li><strong>Multi-pass cache growth.</strong> Unrolling deeper test-time loops naively multiplies core key-value cache memory with pass count <span class="citation" data-cites="geiping2025huginn licakova2026kvreplay"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span> and desynchronizes four-tap causal <code>ShortConv</code> buffers whenever consecutive turns settle at different pass depths.</li>
 <li><strong>Sparse expert and vocabulary bulk.</strong> Storing over a hundred experts per layer alongside a large padded vocabulary demands multi-GPU memory just to host half-precision weights, preventing fast single-GPU RL rollouts.</li>
 </ol>
-<p>Table 1 summarizes footprint, active inference compute per token, core cache storage, held-out code modeling, multi-step reasoning, and world knowledge across the native teacher and <strong>Compact Inkling-HS</strong>:</p>
+<p>Table 1 summarizes footprint, active inference compute per token, core cache storage, held-out code modeling, multi-step reasoning, and world knowledge across the native teacher and <strong>Baby Inkling</strong>:</p>
 <table class="caption-top table">
 <caption><strong>Table 1.</strong> Footprint, per-token inference compute, cache cost, reasoning, and world knowledge across teacher and student.</caption>
 <thead>
@@ -480,7 +480,7 @@ div.csl-indent {
 <td style="text-align: right;"><code>60.2%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact Inkling-HS</code> <code>6p</code></strong></td>
+<td><strong><code>Baby Inkling</code> <code>6p</code></strong></td>
 <td class="grp-left" style="text-align: right;"><strong><code>1.22B</code></strong></td>
 <td style="text-align: right;"><strong><code>0.74B</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
@@ -494,7 +494,7 @@ div.csl-indent {
 <td style="text-align: right;"><code>24.1%</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Compact Inkling-HS</code> <code>16p</code></strong></td>
+<td><strong><code>Baby Inkling</code> <code>16p</code></strong></td>
 <td class="grp-left" style="text-align: right;"><strong><code>1.22B</code></strong></td>
 <td style="text-align: right;"><strong><code>0.74B</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
@@ -512,7 +512,7 @@ div.csl-indent {
 </section>
 <section id="architecture-and-surgical-changes" class="level2">
 <h2 class="anchored" data-anchor-id="architecture-and-surgical-changes">Architecture and Surgical Changes</h2>
-<p>Turning <code>Inkling-2-Mini</code> into <strong>Compact Inkling-HS</strong> combines four surgical changes:</p>
+<p>Turning <code>Inkling-2-Mini</code> into <strong>Baby Inkling</strong> combines four surgical changes:</p>
 <ol type="1">
 <li><strong>Keep ten of twenty-four layers (<code>2 + 6 + 2</code>), eight of <code>128</code> routed experts (<code>top-2</code>), and a lossless <code>64k</code> BPE slice.</strong></li>
 <li><strong>Replace the pass-reset bucket shelf and one-pass message bank with a four-lane residual highway (<code>H</code>).</strong></li>
@@ -588,7 +588,7 @@ Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></p
 </section>
 <section id="four-lane-highway-h-and-gated-delta-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="four-lane-highway-h-and-gated-delta-memory-s">2. Four-Lane Highway <code>H</code> and Gated-Delta Memory <code>S</code></h3>
-<p>Figure 1 contrasts native <code>Inkling-2-Mini</code>’s reset shelf and <code>bank</code> against <strong>Compact Inkling-HS</strong>.</p>
+<p>Figure 1 contrasts native <code>Inkling-2-Mini</code>’s reset shelf and <code>bank</code> against <strong>Baby Inkling</strong>.</p>
 <style>
 .ink-df-wrap {
   --df-bg: #f6f7f9;
@@ -714,7 +714,7 @@ body.quarto-dark .ink-df-wrap {
       <span class="ink-df-sub">6-Layer Bucket Shelf + 3-Pass Bank Reset  →  Persistent 4-Lane H + Per-Layer Gated-Delta S + 1× KV</span>
     </div>
 
-    <svg viewbox="0 0 960 584" role="img" aria-label="Side-by-side high-level dataflow comparing Native Inkling-2-Mini on the left against Compact Inkling-HS on the right.">
+    <svg viewbox="0 0 960 584" role="img" aria-label="Side-by-side high-level dataflow comparing Native Inkling-2-Mini on the left against Baby Inkling on the right.">
       <defs>
         <marker id="d1-bf" viewbox="0 0 10 10" refx="9" refy="5" markerwidth="6.5" markerheight="6.5" orient="auto"><path class="f-bf" d="M0 0L10 5L0 10z"></path></marker>
         <marker id="d1-fp" viewbox="0 0 10 10" refx="9" refy="5" markerwidth="6.5" markerheight="6.5" orient="auto"><path class="f-fp" d="M0 0L10 5L0 10z"></path></marker>
@@ -832,7 +832,7 @@ body.quarto-dark .ink-df-wrap {
 
 
       <!-- ==================== RIGHT HALF: AFTER (COMPACT INKLING-HS) ==================== -->
-      <text class="col-hdr f-teal" x="720" y="22" text-anchor="middle">AFTER: Compact Inkling-HS (1.22B · Elastic 1..16 Passes)</text>
+      <text class="col-hdr f-teal" x="720" y="22" text-anchor="middle">AFTER: Baby Inkling (1.22B · Elastic 1..16 Passes)</text>
 
       <!-- Embedding -> 4 lanes -->
       <rect class="pill" x="572" y="34" width="296" height="28" rx="14"></rect>
@@ -931,7 +931,7 @@ body.quarto-dark .ink-df-wrap {
       <text class="bd" x="720" y="559" text-anchor="middle">ancestor-closed BPE → logits [B, T, 64000]</text>
     </svg>
 
-    <div class="ink-df-cap"><strong>Figure 1.</strong> Whole-model recurrence in native <code>Inkling-2-Mini</code> (left, resetting the residual shelf to Prelude buckets each pass and forwarding a one-pass <code>bank</code>) versus <code>Compact Inkling-HS</code> (right, re-anchoring <code>Lane 0</code> while carrying persistent <code>Lanes 1..3</code> and shared gated-delta tables <code>S</code> across elastic passes with single-slot settled caches).</div>
+    <div class="ink-df-cap"><strong>Figure 1.</strong> Whole-model recurrence in native <code>Inkling-2-Mini</code> (left, resetting the residual shelf to Prelude buckets each pass and forwarding a one-pass <code>bank</code>) versus <code>Baby Inkling</code> (right, re-anchoring <code>Lane 0</code> while carrying persistent <code>Lanes 1..3</code> and shared gated-delta tables <code>S</code> across elastic passes with single-slot settled caches).</div>
   </div>
 
   <!-- ===================================================================== -->
@@ -1034,7 +1034,7 @@ body.quarto-dark .ink-df-wrap {
 
 
       <!-- ==================== RIGHT HALF: AFTER (1 INKLING-HS CORE CELL) ==================== -->
-      <text class="col-hdr f-teal" x="720" y="22" text-anchor="middle">AFTER: Inside 1 Compact Inkling-HS Core Layer</text>
+      <text class="col-hdr f-teal" x="720" y="22" text-anchor="middle">AFTER: Inside 1 Baby Inkling Core Layer</text>
 
       <!-- Top input pills -->
       <rect class="box-teal" x="512" y="36" width="214" height="30" rx="15"></rect>
@@ -1158,7 +1158,7 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="keeping-a-single-1-kv-cache" class="level3">
 <h3 class="anchored" data-anchor-id="keeping-a-single-1-kv-cache">3. Keeping a Single <code>1×</code> KV Cache</h3>
-<p>In a naive looped Transformer, autoregressive decoding requires a separate KV cache for every pass—and adaptive early stopping breaks whenever an earlier token halts after fewer passes than a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Compact Inkling-HS</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a token finishes its final loop, we commit <strong>only its final-pass keys and values</strong> and discard intermediate passes <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>.</p>
+<p>In a naive looped Transformer, autoregressive decoding requires a separate KV cache for every pass—and adaptive early stopping breaks whenever an earlier token halts after fewer passes than a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Baby Inkling</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a token finishes its final loop, we commit <strong>only its final-pass keys and values</strong> and discard intermediate passes <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>.</p>
 <p>Under single-cache decoding, already-generated tokens expose their <strong>final-pass</strong> keys and values on every loop of the next token, whereas standard parallel training exposes <strong>same-pass</strong> keys and values across the sequence. Following <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span>—and extending it to the three-token lookback buffer of <code>Inkling</code>’s four-tap <code>ShortConv</code> layers (<a href="#appendix-details">Appendix B</a>)—we align parallel training with single-cache decoding in two sweeps:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Sweep A (no grad): run sequence to final pass P to record settled KV &amp; ShortConv inputs</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
@@ -2076,7 +2076,7 @@ body.quarto-dark .ci-pass-widget {
   const svg = document.getElementById("ciPassSvg");
   const metricsBox = document.getElementById("ciPassMetrics");
 
-  // Exact measured 1..16 pass evaluation of Compact Inkling-HS (2+6+2 B3 MoE-8, 1.22B / 0.74B active)
+  // Exact measured 1..16 pass evaluation of Baby Inkling (2+6+2 B3 MoE-8, 1.22B / 0.74B active)
   const STUD_PASSES = [1, 2, 3, 4, 6, 8, 12, 16];
   const STUD_FLOPS  = [1.19, 1.74, 2.29, 2.84, 3.93, 5.02, 7.22, 9.42];
   const STUD = {
@@ -2202,9 +2202,9 @@ body.quarto-dark .ci-pass-widget {
     const xf = f => pL + ((Math.log2(f) - l0) / (l1 - l0)) * W;
 
     const cfg = {
-      zebra: { ymin: 33.0, ymax: 62.0, name: "ZebraLogic Constraint Deduction (%)", note: "Compact Inkling-HS climbs monotonically from 38.3% (1.19 GFLOPs/tok) to 51.7% (9.42 GFLOPs/tok) — beating 1-pass and 2-pass Inkling-2-Mini at less than half the FLOPs while the 26.1B teacher collapses back to 38.3% on Pass 4." },
-      rcore: { ymin: 5.0,  ymax: 31.0, name: "Reasoning Core 2026 Formal Symbolic Suite (%)", note: "Across 45 procedural symbolic task families, Compact Inkling-HS scales steadily from 8.3% (1p) to 13.5% (12–16p) with zero high-pass collapse, whereas native Inkling-2-Mini peaks at Pass 3 and drops sharply on Pass 4." },
-      arc2:  { ymin: 82.0, ymax: 98.0, name: "ARC-AGI-2 Public Evaluation Cell Accuracy (%)", note: "Compact Inkling-HS at 1 pass (1.19 GFLOPs/tok) already outperforms 1-pass and 4-pass Inkling-2-Mini (5.35 and 11.99 GFLOPs/tok), climbing smoothly to 89.2% and holding steady through 16 passes." },
+      zebra: { ymin: 33.0, ymax: 62.0, name: "ZebraLogic Constraint Deduction (%)", note: "Baby Inkling climbs monotonically from 38.3% (1.19 GFLOPs/tok) to 51.7% (9.42 GFLOPs/tok) — beating 1-pass and 2-pass Inkling-2-Mini at less than half the FLOPs while the 26.1B teacher collapses back to 38.3% on Pass 4." },
+      rcore: { ymin: 5.0,  ymax: 31.0, name: "Reasoning Core 2026 Formal Symbolic Suite (%)", note: "Across 45 procedural symbolic task families, Baby Inkling scales steadily from 8.3% (1p) to 13.5% (12–16p) with zero high-pass collapse, whereas native Inkling-2-Mini peaks at Pass 3 and drops sharply on Pass 4." },
+      arc2:  { ymin: 82.0, ymax: 98.0, name: "ARC-AGI-2 Public Evaluation Cell Accuracy (%)", note: "Baby Inkling at 1 pass (1.19 GFLOPs/tok) already outperforms 1-pass and 4-pass Inkling-2-Mini (5.35 and 11.99 GFLOPs/tok), climbing smoothly to 89.2% and holding steady through 16 passes." },
       mmlu:  { ymin: 18.0, ymax: 84.0, name: "MMLU 57-Subject World Knowledge Control (%)", note: "World-knowledge control: pruning 120 of 128 routed experts deletes memorized encyclopedic trivia, and running 16 test-time loops keeps MMLU flat (~22.4%) because extra recurrent compute scales deduction rather than deleted facts." }
     }[curM];
     const yp = v => pT + H - ((v - cfg.ymin) / (cfg.ymax - cfg.ymin)) * H;
@@ -2225,7 +2225,7 @@ body.quarto-dark .ci-pass-widget {
       x: pL + W / 2, y: 392, "text-anchor": "middle",
       style: "font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
     }, byPasses
-      ? "Number of Core Loop Passes (log scale · Compact Inkling-HS 1..16 Passes vs. Native Inkling-2-Mini 1..4 Passes)"
+      ? "Number of Core Loop Passes (log scale · Baby Inkling 1..16 Passes vs. Native Inkling-2-Mini 1..4 Passes)"
       : "Active Inference Compute per Token (GFLOPs/tok, log scale · Student 1..16p = 1.19..9.42 vs Teacher 1..4p = 5.35..11.99)"));
 
     // Build valid student points (skipping null MMLU at pass 3)
@@ -2260,7 +2260,7 @@ body.quarto-dark .ci-pass-widget {
       style: "font:700 10.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-teach)"
     }, "Pass-4 collapse ↓"));
 
-    // 2. Compact Inkling-HS 1..16 pass curve (emerald)
+    // 2. Baby Inkling 1..16 pass curve (emerald)
     svg.appendChild(el("polyline", {
       points: sPts.map(pt => `${xf(pt.xVal)},${yp(pt.v)}`).join(" "),
       style: "fill:none;stroke:var(--cp-stud);stroke-width:3.6;stroke-linejoin:round;stroke-linecap:round"
@@ -2307,9 +2307,9 @@ body.quarto-dark .ci-pass-widget {
     });
 
     document.getElementById("ciPassHdr").textContent =
-      `Compact-HS @ ${curPt.p} ${curPt.p === 1 ? 'Pass' : 'Passes'} (${curPt.f.toFixed(2)} GFLOPs/tok) · ${cfg.name}`;
+      `Baby Inkling @ ${curPt.p} ${curPt.p === 1 ? 'Pass' : 'Passes'} (${curPt.f.toFixed(2)} GFLOPs/tok) · ${cfg.name}`;
     document.getElementById("ciPassRows").innerHTML = [
-      { l: `Compact-HS (${curPt.p}p · ${curPt.f.toFixed(2)} GFLOPs)`, c: "var(--cp-stud)", v: `${curPt.v.toFixed(1)}%` },
+      { l: `Baby Inkling (${curPt.p}p · ${curPt.f.toFixed(2)} GFLOPs)`, c: "var(--cp-stud)", v: `${curPt.v.toFixed(1)}%` },
       { l: "Teacher 3p Native (9.77 GFLOPs)", c: "var(--cp-teach)", v: `${tArr[2].toFixed(1)}%` },
       { l: "Teacher 4p OOD (11.99 GFLOPs)", c: "var(--cp-teach)", v: `${tArr[3].toFixed(1)}% ↓` }
     ].map(r => `<div class="ci-pass-row"><span class="ci-pass-lbl"><i class="ci-pass-dot" style="background:${r.c}"></i>${r.l}</span><strong>${r.v}</strong></div>`).join("");
@@ -2406,7 +2406,7 @@ body.quarto-dark .ci-pass-widget {
     document.getElementById("ciPassHdr").textContent =
       `Selected Depth: ${curP} ${curP === 1 ? 'Pass' : 'Passes'} · ${cfg.name}`;
     const rows = [
-      { l: "Compact Inkling-HS (1.22B · Stage 2+3)", c: "var(--cp-stud)", v: cfg.fmt(sArr[idx]) }
+      { l: "Baby Inkling (1.22B · Stage 2+3)", c: "var(--cp-stud)", v: cfg.fmt(sArr[idx]) }
     ];
     if (curM !== "kl") {
       const tIdx = TEACH_PASSES.indexOf(curP);
@@ -2417,7 +2417,7 @@ body.quarto-dark .ci-pass-widget {
       });
     }
     rows.push({
-      l: "Compact Inkling-HS (Stage 1 Probe)",
+      l: "Baby Inkling (Stage 1 Probe)",
       c: "var(--cp-probe)",
       v: pMap[curP] !== undefined ? cfg.fmt(pMap[curP]) : "—"
     });
@@ -2425,7 +2425,7 @@ body.quarto-dark .ci-pass-widget {
       `<div class="ci-pass-row"><span class="ci-pass-lbl"><i class="ci-pass-dot" style="background:${r.c}"></i>${r.l}</span><strong>${r.v}</strong></div>`
     ).join("");
     document.getElementById("ciPassCap").textContent =
-      "Held-out validation loss and teacher KL across 1 to 16 core passes. Native Inkling-2-Mini regresses immediately at Pass 4, whereas Compact Inkling-HS settles smoothly and holds a flat fixed point well beyond its 12-pass training ceiling.";
+      "Held-out validation loss and teacher KL across 1 to 16 core passes. Native Inkling-2-Mini regresses immediately at Pass 4, whereas Baby Inkling settles smoothly and holds a flat fixed point well beyond its 12-pass training ceiling.";
   }
 
   function drawDeltaS() {
@@ -2597,7 +2597,7 @@ body.quarto-dark .ci-pass-widget {
 })();
 </script>
 
-<p>Table 4 reports held-out validation loss, forward KL to the three-pass teacher over the shared <code>64k</code> vocabulary, and <code>ΔS</code> contraction across pass depths, while Table 5 compares the unpruned teacher and <strong>Compact Inkling-HS</strong> across inference FLOPs on <strong>ZebraLogic</strong> (both Direct Answer and Verbal CoT), <strong>Reasoning Core</strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[25]</a></span>, <strong>ARC-AGI-2</strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[26]</a></span>, <strong>ARC-AGI-1</strong>, <strong>HumanEval</strong>, <strong>GSM8K</strong>, <strong>MMLU</strong>, and <strong>ARC-Challenge</strong>:</p>
+<p>Table 4 reports held-out validation loss, forward KL to the three-pass teacher over the shared <code>64k</code> vocabulary, and <code>ΔS</code> contraction across pass depths, while Table 5 compares the unpruned teacher and <strong>Baby Inkling</strong> across inference FLOPs on <strong>ZebraLogic</strong> (both Direct Answer and Verbal CoT), <strong>Reasoning Core</strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[25]</a></span>, <strong>ARC-AGI-2</strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[26]</a></span>, <strong>ARC-AGI-1</strong>, <strong>HumanEval</strong>, <strong>GSM8K</strong>, <strong>MMLU</strong>, and <strong>ARC-Challenge</strong>:</p>
 <table class="caption-top table">
 <caption><strong>Table 4.</strong> Held-out domain loss, teacher KL, and <code>ΔS</code> fixed-point convergence across one to sixteen core passes.</caption>
 <thead>
@@ -2785,7 +2785,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>60.2%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>1</code></td>
 <td style="text-align: right;"><code>1.19 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
@@ -2799,7 +2799,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>23.1%</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>2</code></td>
 <td style="text-align: right;"><code>1.74 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
@@ -2813,7 +2813,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>23.4%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>3</code></td>
 <td style="text-align: right;"><code>2.29 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>43.3%</code></td>
@@ -2827,7 +2827,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>4</code></td>
 <td style="text-align: right;"><code>2.84 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
@@ -2841,7 +2841,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><strong><code>24.2%</code></strong></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>6</code></td>
 <td style="text-align: right;"><code>3.93 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
@@ -2855,7 +2855,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>24.1%</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>ΔS</code></td>
 <td style="text-align: right;"><code>4.88 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
@@ -2869,7 +2869,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>8</code></td>
 <td style="text-align: right;"><code>5.02 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
@@ -2883,7 +2883,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>24.0%</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>12</code></td>
 <td style="text-align: right;"><code>7.22 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
@@ -2897,7 +2897,7 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>23.9%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Compact-HS</code></strong></td>
+<td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>16</code></td>
 <td style="text-align: right;"><code>9.42 G</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>51.7%</code></strong></td>
@@ -2915,8 +2915,8 @@ body.quarto-dark .ci-pass-widget {
 <p>Three scaling laws emerge directly from Table 4 and Table 5:</p>
 <ul>
 <li><strong>World knowledge drops with expert removal and stays flat across loops.</strong> Pruning away nearly all sparse routed experts removes memorized encyclopedic facts on <code>MMLU</code> and <code>ARC-Challenge</code>, and unrolling additional test-time passes leaves those scores unchanged because recurrent computation cannot reconstruct deleted static knowledge.</li>
-<li><strong>Multi-step reasoning and coding climb with test-time compute per FLOP.</strong> Because each core visit of <code>Compact Inkling-HS</code> costs roughly half the active FLOPs of a teacher pass, investing extra passes steadily improves constraint satisfaction (<code>ZebraLogic</code>), formal symbolic deduction across forty-five procedural task families (<code>Reasoning Core</code>), grid rule induction (<code>ARC-AGI-2</code> and <code>ARC-AGI-1</code>), and executable Python synthesis (<code>HumanEval</code>)—beating the teacher’s shallow passes at lower inference FLOPs after minimal post-surgery healing tokens, while adaptive <code>ΔS</code> early stopping recovers full multi-pass <code>ZebraLogic</code> accuracy at lower average compute.</li>
-<li><strong>Why deeper passes do not collapse.</strong> Native <code>Inkling-2-Mini</code> regresses on Pass 4 across every single benchmark because Pass 3 is a terminal state rather than a fixed point: its third pass rotates <code>B3</code> into a Coda-aligned direction that <code>MessageController</code> never received during pretraining, so resetting the shelf and feeding Pass 3 back into <code>bank</code> kicks Pass 4 out of Coda’s input subspace. We theorize that <code>Compact Inkling-HS</code> avoids high-pass collapse because three design choices convert deeper loops into a bounded, damped fixed-point iteration <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>: re-pinning <code>Lane 0</code> of <code>H</code> to the Prelude representation on every pass anchors the recurrence to the prompt while unit-RMS normalization bounds every highway readout, erasable gated-delta tables <code>S</code> decay and overwrite stale entries rather than accumulating drift, and mixed-depth self-distillation aligns every intermediate loop state with the same Coda readout.</li>
+<li><strong>Multi-step reasoning and coding climb with test-time compute per FLOP.</strong> Because each core visit of <code>Baby Inkling</code> costs roughly half the active FLOPs of a teacher pass, investing extra passes steadily improves constraint satisfaction (<code>ZebraLogic</code>), formal symbolic deduction across forty-five procedural task families (<code>Reasoning Core</code>), grid rule induction (<code>ARC-AGI-2</code> and <code>ARC-AGI-1</code>), and executable Python synthesis (<code>HumanEval</code>)—beating the teacher’s shallow passes at lower inference FLOPs after minimal post-surgery healing tokens, while adaptive <code>ΔS</code> early stopping recovers full multi-pass <code>ZebraLogic</code> accuracy at lower average compute.</li>
+<li><strong>Why deeper passes do not collapse.</strong> Native <code>Inkling-2-Mini</code> regresses on Pass 4 across every single benchmark because Pass 3 is a terminal state rather than a fixed point: its third pass rotates <code>B3</code> into a Coda-aligned direction that <code>MessageController</code> never received during pretraining, so resetting the shelf and feeding Pass 3 back into <code>bank</code> kicks Pass 4 out of Coda’s input subspace. We theorize that <code>Baby Inkling</code> avoids high-pass collapse because three design choices convert deeper loops into a bounded, damped fixed-point iteration <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>: re-pinning <code>Lane 0</code> of <code>H</code> to the Prelude representation on every pass anchors the recurrence to the prompt while unit-RMS normalization bounds every highway readout, erasable gated-delta tables <code>S</code> decay and overwrite stale entries rather than accumulating drift, and mixed-depth self-distillation aligns every intermediate loop state with the same Coda readout.</li>
 </ul>
 </section>
 <section id="single-slot-1-cache-parity-and-pre-rl-base-boundaries" class="level3">
@@ -2966,11 +2966,11 @@ body.quarto-dark .ci-pass-widget {
 </section>
 <section id="selected-base-model-for-downstream-post-training" class="level2">
 <h2 class="anchored" data-anchor-id="selected-base-model-for-downstream-post-training">Selected Base Model for Downstream Post-Training</h2>
-<p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong> (<strong>Compact Inkling-HS</strong>) as our base model for downstream reasoning and multi-turn reinforcement learning:</p>
+<p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong> (<strong>Baby Inkling</strong>) as our base model for downstream reasoning and multi-turn reinforcement learning:</p>
 <ul>
 <li><strong>Selected architecture.</strong> Ten physical layers (<code>Prelude L01, L05*</code> + <code>Looped Core L12..L17*</code> + <code>Coda L22, L23*</code>), eight <code>top-2</code> routed SwiGLU experts per layer, the lossless <code>64k</code> BPE vocabulary, unconstrained four-lane <code>H</code> plus per-layer dual <code>S</code> memory, and a single <code>1×</code> settled KV and <code>ShortConv</code> cache per physical layer (default six core passes, elastic from one to sixteen passes with <code>ΔS</code> stopping).</li>
 <li><strong>Why not smaller (<code>1 + 2 + 1</code>) or consolidated dense (<code>Dense-3</code>).</strong> Dropping below one full <code>[5 Local + 1 Full*]</code> core bucket triggers a steep loss cliff across prose and math (Table 3), while consolidating experts into <code>Dense-3</code> destroys <code>B3</code>’s pass-specific expert rotation at higher active compute per token than <code>top-2</code> <code>MoE-8</code>.</li>
-<li><strong>Why not intact twenty-four-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Retaining all twenty-four layers doubles static weight memory and active FLOPs, yet after Stage 2 and Stage 3 online distillation, ten-layer <code>Compact Inkling-HS</code> beats the twenty-four-layer probe’s held-out loss while keeping its memory footprint small enough for fast single-GPU multi-turn rollouts.</li>
+<li><strong>Why not intact twenty-four-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Retaining all twenty-four layers doubles static weight memory and active FLOPs, yet after Stage 2 and Stage 3 online distillation, ten-layer <code>Baby Inkling</code> beats the twenty-four-layer probe’s held-out loss while keeping its memory footprint small enough for fast single-GPU multi-turn rollouts.</li>
 </ul>
 </section>
 <section id="appendix-setup" class="level2">
@@ -3194,13 +3194,13 @@ body.quarto-dark .ci-pass-widget {
 </section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026compactinkling</span>,</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026babyinkling</span>,</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Surgery on Inkling-2-Mini},</span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Baby Inkling},</span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
 <span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = {December},</span>
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
-<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/compact-inkling/},</span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/baby-inkling/},</span>
 <span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="references" class="level2">
