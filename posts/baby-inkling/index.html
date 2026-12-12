@@ -1172,7 +1172,80 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="keeping-a-single-1-kv-cache" class="level3">
 <h3 class="anchored" data-anchor-id="keeping-a-single-1-kv-cache">3. Keeping a Single <code>1×</code> KV Cache</h3>
-<p>In a naive looped Transformer, autoregressive decoding requires a separate KV cache for every pass—and adaptive early stopping breaks whenever an earlier token halts after fewer passes than a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Baby Inkling</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a token finishes its final loop, we commit <strong>only its final-pass keys and values</strong> and discard intermediate passes <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>.</p>
+<p>In a naive looped Transformer, autoregressive decoding requires a separate KV cache for every pass—and adaptive early stopping breaks whenever an earlier token halts after fewer passes than a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>. Instead, <strong>Baby Inkling</strong> keeps <strong>one standard <code>1×</code> KV cache per physical layer</strong>: once a token finishes its final loop, we commit <strong>only its final-pass keys and values</strong> and discard intermediate passes <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>. Table 3 compares total inference cache memory before and after collapsing multi-pass core states into a single settled slot per physical layer, with local layers capped to their sliding window:</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Inference key-value and <code>ShortConv</code> cache memory before and after single-slot settled caching across context lengths and batch sizes.</caption>
+<thead>
+<tr class="header">
+<th>Cache Design</th>
+<th style="text-align: right;">Passes</th>
+<th style="text-align: right;">Total Slots</th>
+<th style="text-align: right;">Full Slots</th>
+<th style="text-align: right;">Local Slots</th>
+<th style="text-align: right;"><code>8K</code> Cache</th>
+<th style="text-align: right;"><code>64K</code> Cache</th>
+<th style="text-align: right;"><code>64K</code> Batch-8</th>
+<th>Early Exit</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Inkling-2-Mini</code> Multi-Pass</td>
+<td style="text-align: right;"><code>3</code></td>
+<td style="text-align: right;"><code>48</code></td>
+<td style="text-align: right;"><code>8</code></td>
+<td style="text-align: right;"><code>40</code></td>
+<td style="text-align: right;"><code>418 MiB</code></td>
+<td style="text-align: right;"><code>2.16 GiB</code></td>
+<td style="text-align: right;"><code>17.26 GiB</code></td>
+<td>Locked <code>3p</code></td>
+</tr>
+<tr class="even">
+<td><code>Baby Inkling</code> Multi-Pass</td>
+<td style="text-align: right;"><code>8</code></td>
+<td style="text-align: right;"><code>52</code></td>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>42</code></td>
+<td style="text-align: right;"><code>490 MiB</code></td>
+<td style="text-align: right;"><code>2.67 GiB</code></td>
+<td style="text-align: right;"><code>21.33 GiB</code></td>
+<td>Broken</td>
+</tr>
+<tr class="odd">
+<td><code>Baby Inkling</code> Multi-Pass</td>
+<td style="text-align: right;"><code>16</code></td>
+<td style="text-align: right;"><code>100</code></td>
+<td style="text-align: right;"><code>18</code></td>
+<td style="text-align: right;"><code>82</code></td>
+<td style="text-align: right;"><code>908 MiB</code></td>
+<td style="text-align: right;"><code>4.82 GiB</code></td>
+<td style="text-align: right;"><code>38.59 GiB</code></td>
+<td>Broken</td>
+</tr>
+<tr class="even">
+<td><code>Baby Inkling</code> Multi-Pass</td>
+<td style="text-align: right;"><code>64</code></td>
+<td style="text-align: right;"><code>388</code></td>
+<td style="text-align: right;"><code>66</code></td>
+<td style="text-align: right;"><code>322</code></td>
+<td style="text-align: right;"><code>3,414 MiB</code></td>
+<td style="text-align: right;"><code>17.77 GiB</code></td>
+<td style="text-align: right;"><code>142.17 GiB</code></td>
+<td>Broken</td>
+</tr>
+<tr class="odd">
+<td><strong><code>Baby Inkling</code> <code>1×</code> Settled</strong></td>
+<td style="text-align: right;"><strong><code>1..64</code></strong></td>
+<td style="text-align: right;"><strong><code>10</code></strong></td>
+<td style="text-align: right;"><strong><code>3</code></strong></td>
+<td style="text-align: right;"><strong><code>7</code></strong></td>
+<td style="text-align: right;"><strong><code>124 MiB</code></strong></td>
+<td style="text-align: right;"><strong><code>0.78 GiB</code></strong></td>
+<td style="text-align: right;"><strong><code>6.22 GiB</code></strong></td>
+<td><strong>Exact</strong></td>
+</tr>
+</tbody>
+</table>
 <p>Under single-cache decoding, already-generated tokens expose their <strong>final-pass</strong> keys and values on every loop of the next token, whereas standard parallel training exposes <strong>same-pass</strong> keys and values across the sequence. Following <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[9]</a></span>—and extending it to the three-token lookback buffer of <code>Inkling</code>’s four-tap <code>ShortConv</code> layers (<a href="#appendix-details">Appendix B</a>)—we align parallel training with single-cache decoding in two sweeps:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Sweep A (no grad): run sequence to final pass P to record settled KV &amp; ShortConv inputs</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
@@ -1223,7 +1296,7 @@ body.quarto-dark .ink-df-wrap {
 <h2 class="anchored" data-anchor-id="results">Results</h2>
 <section id="stage-1-nine-arm-architecture-ablation" class="level3">
 <h3 class="anchored" data-anchor-id="stage-1-nine-arm-architecture-ablation">1. Stage 1: Nine-Arm Architecture Ablation</h3>
-<p>Table 3 and the interactive chart below compare all nine Stage 1 pruned candidates after equal-token online healing (<code>Replay Gap</code> measures the validation KL difference between single-slot <code>1×</code> cache replay and full multi-pass KV):</p>
+<p>Table 4 and the interactive chart below compare all nine Stage 1 pruned candidates after equal-token online healing (<code>Replay Gap</code> measures the validation KL difference between single-slot <code>1×</code> cache replay and full multi-pass KV):</p>
 <style>
 .ci-abl-widget {
   --r-bg: #fcfcfb;
@@ -1802,7 +1875,7 @@ body.quarto-dark .ci-abl-widget {
 </script>
 
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Stage 1 nine-arm surgical comparison at matched recurrent compute depth.</caption>
+<caption><strong>Table 4.</strong> Stage 1 nine-arm surgical comparison at matched recurrent compute depth.</caption>
 <thead>
 <tr class="header">
 <th>Surgical Cut</th>
@@ -2658,9 +2731,9 @@ body.quarto-dark .ci-pass-widget {
 })();
 </script>
 
-<p>Table 4 reports held-out validation loss, forward and reverse KL to the three-pass teacher over the shared <code>64k</code> vocabulary, and <code>ΔS</code> contraction across seven exponential pass depths from one to sixty-four passes. Table 5 compares the unpruned teacher and <strong>Baby Inkling</strong> across the same seven depths on <strong>ZebraLogic</strong> (both Direct Answer and Verbal CoT), <strong>Reasoning Core</strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[25]</a></span>, <strong>ARC-AGI-2</strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[26]</a></span>, <strong>HumanEval</strong>, <strong>GSM8K</strong>, <strong>MMLU</strong>, and <strong>ARC-Challenge</strong>:</p>
+<p>Table 5 reports held-out validation loss, forward and reverse KL to the three-pass teacher over the shared <code>64k</code> vocabulary, and <code>ΔS</code> contraction across seven exponential pass depths from one to sixty-four passes. Table 6 compares the unpruned teacher and <strong>Baby Inkling</strong> across the same seven depths on <strong>ZebraLogic</strong> (both Direct Answer and Verbal CoT), <strong>Reasoning Core</strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[25]</a></span>, <strong>ARC-AGI-2</strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[26]</a></span>, <strong>HumanEval</strong>, <strong>GSM8K</strong>, <strong>MMLU</strong>, and <strong>ARC-Challenge</strong>:</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Held-out domain loss, forward and reverse teacher KL, and <code>ΔS</code> convergence across one to sixty-four core passes.</caption>
+<caption><strong>Table 5.</strong> Held-out domain loss, forward and reverse teacher KL, and <code>ΔS</code> convergence across one to sixty-four core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Passes</th>
@@ -2763,7 +2836,7 @@ body.quarto-dark .ci-pass-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> Test-time loop scaling across one to sixty-four core passes on multi-step reasoning, code synthesis, and memorized world knowledge.</caption>
+<caption><strong>Table 6.</strong> Test-time loop scaling across one to sixty-four core passes on multi-step reasoning, code synthesis, and memorized world knowledge.</caption>
 <thead>
 <tr class="header">
 <th rowspan="2" data-quarto-table-cell-role="th">Model</th>
@@ -2943,7 +3016,7 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<p>Three scaling behaviors emerge directly from the one-to-sixty-four-pass baseline in Table 4 and Table 5:</p>
+<p>Three scaling behaviors emerge directly from the one-to-sixty-four-pass baseline in Table 5 and Table 6:</p>
 <ul>
 <li><strong>World knowledge drops with expert removal and stays flat across sixty-four passes.</strong> Pruning away nearly all sparse routed experts deletes memorized encyclopedic trivia on <code>MMLU</code> and <code>ARC-Challenge</code>, and expanding test-time recurrent compute thirty-fold leaves both scores unchanged because extra loops cannot reconstruct deleted static knowledge.</li>
 <li><strong>Multi-step reasoning and coding climb well past the Stage-3 training horizon.</strong> Because each core visit of <code>Baby Inkling</code> costs roughly half the active FLOPs of a teacher pass, investing extra passes improves constraint satisfaction (<code>ZebraLogic</code> Direct and CoT), formal symbolic deduction across forty-five procedural task families (<code>Reasoning Core</code>), grid rule induction (<code>ARC-AGI-2</code>), mathematical word problems (<code>GSM8K</code>), and executable Python synthesis (<code>HumanEval</code>) out to sixteen and thirty-two passes—nearly three times the twelve-pass Stage-3 training ceiling—while adaptive <code>ΔS</code> early stopping recovers multi-pass <code>ZebraLogic</code> accuracy at lower average compute.</li>
@@ -2952,9 +3025,9 @@ body.quarto-dark .ci-pass-widget {
 </section>
 <section id="single-slot-1-cache-parity-and-pre-rl-base-boundaries" class="level3">
 <h3 class="anchored" data-anchor-id="single-slot-1-cache-parity-and-pre-rl-base-boundaries">3. Single-Slot <code>1×</code> Cache Parity and Pre-RL Base Boundaries</h3>
-<p>Table 6 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, math, and code:</p>
+<p>Table 7 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, math, and code:</p>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
+<caption><strong>Table 7.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
 <thead>
 <tr class="header">
 <th>Domain</th>
@@ -3000,15 +3073,15 @@ body.quarto-dark .ci-pass-widget {
 <p>Across the nine surgical candidates, we select <strong><code>2 + 6 + 2</code> (<code>B3</code>) <code>MoE-8</code></strong> (<strong>Baby Inkling</strong>) as our base model for downstream reasoning and multi-turn reinforcement learning:</p>
 <ul>
 <li><strong>Selected architecture.</strong> Ten physical layers (<code>Prelude L01, L05*</code> + <code>Looped Core L12..L17*</code> + <code>Coda L22, L23*</code>), eight <code>top-2</code> routed SwiGLU experts per layer, the lossless <code>64k</code> BPE vocabulary, unconstrained four-lane <code>H</code> plus per-layer dual <code>S</code> memory, and a single <code>1×</code> settled KV and <code>ShortConv</code> cache per physical layer (default eight core passes, elastic across one to thirty-two passes with <code>ΔS</code> stopping).</li>
-<li><strong>Why not smaller (<code>1 + 2 + 1</code>) or consolidated dense (<code>Dense-3</code>).</strong> Dropping below one full <code>[5 Local + 1 Full*]</code> core bucket triggers a steep loss cliff across prose and math (Table 3), while consolidating experts into <code>Dense-3</code> destroys <code>B3</code>’s pass-specific expert rotation at higher active compute per token than <code>top-2</code> <code>MoE-8</code>.</li>
+<li><strong>Why not smaller (<code>1 + 2 + 1</code>) or consolidated dense (<code>Dense-3</code>).</strong> Dropping below one full <code>[5 Local + 1 Full*]</code> core bucket triggers a steep loss cliff across prose and math (Table 4), while consolidating experts into <code>Dense-3</code> destroys <code>B3</code>’s pass-specific expert rotation at higher active compute per token than <code>top-2</code> <code>MoE-8</code>.</li>
 <li><strong>Why not intact twenty-four-layer (<code>6 + 12 + 6 MoE-8</code>).</strong> Retaining all twenty-four layers doubles static weight memory and active FLOPs, yet after Stage 2 and Stage 3 online distillation, ten-layer <code>Baby Inkling</code> beats the twenty-four-layer probe’s held-out loss while keeping its memory footprint small enough for fast single-GPU multi-turn rollouts.</li>
 </ul>
 </section>
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix A: Data Mix, Hyperparameters, and Compute Cost</h2>
-<p>Table 7 summarizes the four-domain distillation mix and training hyperparameters, and Table 8 reports measured Modal <code>H200</code> runtime and cost:</p>
+<p>Table 8 summarizes the four-domain distillation mix and training hyperparameters, and Table 9 reports measured Modal GPU runtime and cost:</p>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Distillation data mixture and optimization schedule.</caption>
+<caption><strong>Table 8.</strong> Distillation data mixture and optimization schedule.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
@@ -3045,7 +3118,7 @@ body.quarto-dark .ci-pass-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 8.</strong> Measured runtime, peak memory, and Modal GPU compute cost.</caption>
+<caption><strong>Table 9.</strong> Measured runtime, peak memory, and Modal GPU compute cost.</caption>
 <thead>
 <tr class="header">
 <th>Pipeline Stage</th>
@@ -3110,9 +3183,9 @@ body.quarto-dark .ci-pass-widget {
 </section>
 <section id="appendix-details" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-details">Appendix B: 24-Layer Teacher Profile and <code>1×</code> Settled Replay</h2>
-<p>Table 9 reports how much each teacher layer rotates the hidden vector’s direction alongside Pass-1 versus Pass-3 top-eight expert overlap, followed by the log-sum-exp self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
+<p>Table 10 reports how much each teacher layer rotates the hidden vector’s direction alongside Pass-1 versus Pass-3 top-eight expert overlap, followed by the log-sum-exp self-diagonal swap used for <code>1× Settled-KV</code> training:</p>
 <table class="caption-top table">
-<caption><strong>Table 9.</strong> Directional turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
+<caption><strong>Table 10.</strong> Directional turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Layer</th>
