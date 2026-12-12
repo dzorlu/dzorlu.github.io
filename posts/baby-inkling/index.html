@@ -348,6 +348,7 @@ div.csl-indent {
    
   <ul>
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#prior-work" id="toc-prior-work" class="nav-link" data-scroll-target="#prior-work">Prior Work</a></li>
   <li><a href="#surgical-architecture" id="toc-surgical-architecture" class="nav-link" data-scroll-target="#surgical-architecture">Surgical Architecture</a>
   <ul class="collapse">
   <li><a href="#teacher-anatomy-and-layer-expert-pruning" id="toc-teacher-anatomy-and-layer-expert-pruning" class="nav-link" data-scroll-target="#teacher-anatomy-and-layer-expert-pruning">1. Teacher Anatomy and Layer-Expert Pruning</a></li>
@@ -357,9 +358,10 @@ div.csl-indent {
   <li><a href="#online-loop-distillation" id="toc-online-loop-distillation" class="nav-link" data-scroll-target="#online-loop-distillation">Online Loop Distillation</a></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
-  <li><a href="#test-time-compute-scaling-reasoning-climbs-while-world-knowledge-stays-flat" id="toc-test-time-compute-scaling-reasoning-climbs-while-world-knowledge-stays-flat" class="nav-link" data-scroll-target="#test-time-compute-scaling-reasoning-climbs-while-world-knowledge-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While World Knowledge Stays Flat</a></li>
-  <li><a href="#nine-arm-surgical-architecture-ablation" id="toc-nine-arm-surgical-architecture-ablation" class="nav-link" data-scroll-target="#nine-arm-surgical-architecture-ablation">2. Nine-Arm Surgical Architecture Ablation</a></li>
-  <li><a href="#single-slot-1-cache-parity" id="toc-single-slot-1-cache-parity" class="nav-link" data-scroll-target="#single-slot-1-cache-parity">3. Single-Slot <code>1×</code> Cache Parity</a></li>
+  <li><a href="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" id="toc-test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" class="nav-link" data-scroll-target="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While Factual Recall Stays Flat</a></li>
+  <li><a href="#silent-recurrence-vs.-verbal-chain-of-thought" id="toc-silent-recurrence-vs.-verbal-chain-of-thought" class="nav-link" data-scroll-target="#silent-recurrence-vs.-verbal-chain-of-thought">2. Silent Recurrence vs.&nbsp;Verbal Chain-of-Thought</a></li>
+  <li><a href="#nine-arm-surgical-ablation-and-recurrence-worth" id="toc-nine-arm-surgical-ablation-and-recurrence-worth" class="nav-link" data-scroll-target="#nine-arm-surgical-ablation-and-recurrence-worth">3. Nine-Arm Surgical Ablation and Recurrence Worth</a></li>
+  <li><a href="#single-slot-1-cache-parity" id="toc-single-slot-1-cache-parity" class="nav-link" data-scroll-target="#single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</a></li>
   </ul></li>
   <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
   <li><a href="#appendix-anatomy" id="toc-appendix-anatomy" class="nav-link" data-scroll-target="#appendix-anatomy">Appendix A: Teacher Layer Anatomy and Per-Domain Perplexity</a>
@@ -433,30 +435,31 @@ div.csl-indent {
 </ol>
 <p>This paper builds <strong>Baby Inkling</strong> by pruning <code>Inkling-2-Mini</code> down to its pass-specialized core block and upgrading its cross-pass recurrence with the <strong>four-lane residual highway <code>H</code></strong> and <strong>per-layer gated-delta memory <code>S</code></strong> introduced in <strong>Core Cognition and Looped Transformers</strong> <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[9]</a></span>:</p>
 <ul>
-<li><strong>Separating iterative reasoning from static world knowledge.</strong> Pruning sparse experts deletes memorized encyclopedic facts on <code>MMLU</code> and <code>ARC-Challenge</code>, and unrolling up to sixty-four test-time passes leaves both benchmarks flat because extra loops cannot reconstruct deleted static weights. On multi-step deduction and code synthesis, by contrast, accuracy climbs steadily with extra passes across constraint satisfaction, formal symbolic tasks, grid rule induction, math word problems, and executable Python synthesis.</li>
-<li><strong>Four-fold cheaper core passes with no Pass-4 collapse.</strong> Cutting outer layers and narrowing expert routing makes each core loop of <code>Baby Inkling</code> four times cheaper in active FLOPs than a teacher pass. Consequently, <code>Baby Inkling</code> runs eight passes in fewer FLOPs than a single teacher pass—surpassing one- and two-pass teacher accuracy at lower compute while staying bounded well past its twelve-pass distillation horizon.</li>
-<li><strong>Constant <code>1×</code> single-slot cache across any loop depth.</strong> Two-sweep settled replay across both key-value attention and four-tap <code>ShortConv</code> buffers collapses multi-pass state into ten fixed cache slots per sequence, matching multi-pass cache predictions while enabling exact per-input adaptive early stopping on <code>ΔS</code>.</li>
+<li><strong>Separating self-contained reasoning from closed-book factual recall.</strong> Pruning sparse experts deletes memorized encyclopedic facts on <code>MMLU</code> and <code>ARC-Challenge</code>, and unrolling up to sixty-four test-time passes leaves both benchmarks flat because extra loops cannot reconstruct deleted static weights. On self-contained deduction and code synthesis—including completely unseen <code>BIG-Bench Hard</code> tasks with zero training overlap—accuracy climbs steadily with extra passes across constraint satisfaction, formal symbolic tasks, grid rule induction, math word problems, and executable Python synthesis.</li>
+<li><strong>Four-fold cheaper core passes with zero Pass-64 collapse.</strong> Cutting outer layers and narrowing expert routing makes each core loop of <code>Baby Inkling</code> four times cheaper in active FLOPs than a teacher pass. Paired with sixty-four-pass on-policy reverse-KL distillation, <code>Baby Inkling</code> surpasses the three-pass unpruned teacher on <code>ZebraLogic</code> in under a third of the active FLOPs while holding flat all the way to Pass 64.</li>
+<li><strong>Constant <code>1×</code> single-slot cache across any loop depth.</strong> Two-sweep settled replay across both key-value attention and four-tap <code>ShortConv</code> buffers collapses multi-pass state into ten fixed cache slots per sequence, matching multi-pass cache predictions while keeping inference memory invariant to loop depth.</li>
 </ul>
-<p>Table 1 summarizes model footprint, active inference compute per token, total cache slots, multi-step reasoning, and world knowledge across native <code>Inkling-2-Mini</code> and <strong>Baby Inkling</strong>:</p>
+<p>Table 1 summarizes model footprint, active inference compute per token, total cache slots, self-contained reasoning, and closed-book factual knowledge across native <code>Inkling-2-Mini</code> and on-policy distilled <strong>Baby Inkling</strong>:</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Model footprint, per-token active compute, cache slots, reasoning, and world knowledge across teacher and student.</caption>
+<caption><strong>Table 1.</strong> Model footprint, per-token active compute, cache slots, self-contained reasoning, and closed-book knowledge across teacher and student.</caption>
 <thead>
 <tr class="header">
 <th rowspan="2" data-quarto-table-cell-role="th">Model</th>
 <th rowspan="2" style="text-align: right;" data-quarto-table-cell-role="th">Passes</th>
 <th colspan="4" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Footprint &amp; Compute</th>
-<th colspan="5" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Reasoning &amp; Code</th>
-<th colspan="2" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">World Knowledge</th>
+<th colspan="6" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Self-Contained Reasoning &amp; Code</th>
+<th colspan="2" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Closed-Book QA</th>
 </tr>
 <tr class="header even">
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Stored / Active</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Weights</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">FLOPs/tok</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">KV Slots</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Zebra Direct</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Zebra CoT</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Reasoning Core</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-2 Cell</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Zebra</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">BBH OOD</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Reas Core</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">GSM8K</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-2</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">HumanEval</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">ARC-C</th>
@@ -471,8 +474,9 @@ div.csl-indent {
 <td style="text-align: right;"><code>5.35 G</code></td>
 <td style="text-align: right;"><code>24</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>40.5%</code></td>
 <td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>2.5%</code></td>
 <td style="text-align: right;"><code>84.5%</code></td>
 <td style="text-align: right;"><code>1.8%</code></td>
 <td class="grp-left" style="text-align: right;"><code>32.0%</code></td>
@@ -485,9 +489,10 @@ div.csl-indent {
 <td style="text-align: right;"><code>48.56 GiB</code></td>
 <td style="text-align: right;"><code>9.77 G</code></td>
 <td style="text-align: right;"><code>48</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>58.3%</code></strong></td>
-<td style="text-align: right;"><strong><code>37.5%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><strong><code>58.3%</code></strong></td>
 <td style="text-align: right;"><strong><code>28.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>83.3%</code></strong></td>
 <td style="text-align: right;"><strong><code>96.5%</code></strong></td>
 <td style="text-align: right;"><strong><code>62.8%</code></strong></td>
 <td class="grp-left" style="text-align: right;"><strong><code>78.8%</code></strong></td>
@@ -501,8 +506,9 @@ div.csl-indent {
 <td style="text-align: right;"><code>11.99 G</code></td>
 <td style="text-align: right;"><code>60</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>46.3%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>84.8%</code></td>
 <td style="text-align: right;"><code>—</code></td>
 <td class="grp-left" style="text-align: right;"><code>66.0%</code></td>
@@ -515,61 +521,87 @@ div.csl-indent {
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
 <td style="text-align: right;"><strong><code>1.19 G</code></strong></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
-<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
-<td style="text-align: right;"><code>8.3%</code></td>
-<td style="text-align: right;"><code>85.7%</code></td>
-<td style="text-align: right;"><code>1.8%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
+<td style="text-align: right;"><code>38.0%</code></td>
+<td style="text-align: right;"><code>13.5%</code></td>
+<td style="text-align: right;"><code>3.3%</code></td>
+<td style="text-align: right;"><code>86.0%</code></td>
+<td style="text-align: right;"><code>0.6%</code></td>
+<td class="grp-left" style="text-align: right;"><code>21.6%</code></td>
 <td style="text-align: right;"><code>23.1%</code></td>
 </tr>
 <tr class="odd">
+<td><strong><code>Baby Inkling</code></strong></td>
+<td style="text-align: right;"><code>4</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>1.22B / 0.74B</code></strong></td>
+<td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
+<td style="text-align: right;"><code>2.84 G</code></td>
+<td style="text-align: right;"><strong><code>10</code></strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>60.0%</code></strong></td>
+<td style="text-align: right;"><code>42.7%</code></td>
+<td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>89.0%</code></td>
+<td style="text-align: right;"><code>7.3%</code></td>
+<td class="grp-left" style="text-align: right;"><code>23.2%</code></td>
+<td style="text-align: right;"><code>24.3%</code></td>
+</tr>
+<tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td style="text-align: right;"><code>8</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>1.22B / 0.74B</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
 <td style="text-align: right;"><code>5.04 G</code></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
-<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
-<td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>11.5%</code></td>
-<td style="text-align: right;"><code>89.2%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>60.0%</code></strong></td>
+<td style="text-align: right;"><code>44.1%</code></td>
+<td style="text-align: right;"><strong><code>19.8%</code></strong></td>
+<td style="text-align: right;"><strong><code>17.5%</code></strong></td>
+<td style="text-align: right;"><strong><code>89.1%</code></strong></td>
 <td style="text-align: right;"><code>7.3%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.4%</code></td>
-<td style="text-align: right;"><code>24.0%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>24.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>25.3%</code></strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td style="text-align: right;"><code>16</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>1.22B / 0.74B</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
 <td style="text-align: right;"><code>9.44 G</code></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
-<td class="grp-left" style="text-align: right;"><code>51.7%</code></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><strong><code>44.2%</code></strong></td>
+<td style="text-align: right;"><code>18.8%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>13.5%</code></td>
-<td style="text-align: right;"><code>88.9%</code></td>
-<td style="text-align: right;"><code>7.9%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.4%</code></td>
-<td style="text-align: right;"><code>23.8%</code></td>
+<td style="text-align: right;"><strong><code>89.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>7.9%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>23.6%</code></td>
+<td style="text-align: right;"><code>24.4%</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
-<td style="text-align: right;"><code>32</code></td>
+<td style="text-align: right;"><code>64</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>1.22B / 0.74B</code></strong></td>
 <td style="text-align: right;"><strong><code>2.27 GiB</code></strong></td>
-<td style="text-align: right;"><code>18.24 G</code></td>
+<td style="text-align: right;"><code>35.84 G</code></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
-<td class="grp-left" style="text-align: right;"><code>48.3%</code></td>
-<td style="text-align: right;"><code>21.7%</code></td>
-<td style="text-align: right;"><code>13.5%</code></td>
-<td style="text-align: right;"><code>88.7%</code></td>
-<td style="text-align: right;"><code>9.2%</code></td>
-<td class="grp-left" style="text-align: right;"><code>23.0%</code></td>
-<td style="text-align: right;"><code>24.6%</code></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><code>43.4%</code></td>
+<td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>89.0%</code></td>
+<td style="text-align: right;"><code>7.3%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>24.0%</code></strong></td>
+<td style="text-align: right;"><code>24.7%</code></td>
 </tr>
 </tbody>
 </table>
+</section>
+<section id="prior-work" class="level2">
+<h2 class="anchored" data-anchor-id="prior-work">Prior Work</h2>
+<p><strong>Stabilizing looped language models and recurrence scaling laws.</strong> Pretraining middle-looped Transformers from scratch scales test-time compute at a fixed parameter footprint <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[4]</a></span>, but early recipes suffered from residual norm blowup and sudden loss spikes. <strong>Parcae</strong> <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> traced that instability to unconstrained carry-over spectral norms and unnormalized Prelude injections, showing that sub-unity state decay, Prelude normalization, and intra-batch per-sequence stochastic depth yield stable pretraining power laws and a saturating exponential test-time decay curve. <strong>Schwethelm et al.</strong> <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> and <strong>Xiong et al.</strong> <span class="citation" data-cites="xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[12]</a></span> measured how much parameter capacity one shared recurrence buys relative to unique physical layers, demonstrating that truncated backpropagation degrades recurrence efficiency whereas multi-lane <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[13]</a></span> substantially increase it. Follow-up architectures further isolated prompt-anchor interference under additive residual injection <span class="citation" data-cites="huang2026doneright2 feng2026recurloop"><a href="#ref-huang2026doneright2" role="doc-biblioref">[14]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[15]</a></span> and converged on unit-hypersphere normalization with interleaved local and global attention <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[16]</a></span> or streaming loop-attention shelves <span class="citation" data-cites="li2026infiloop"><a href="#ref-li2026infiloop" role="doc-biblioref">[17]</a></span>. Across all of these scratch-pretrained designs, however, recurrence still updates a single vector stream or passive shelf without a per-token erasable fast-weight matrix along the loop axis.</p>
+<p><strong>Looped Mixture-of-Experts versus surgical compression.</strong> Scaling studies on sparse looped models show that <strong>MoE layers unlock markedly stronger recurrence gains than dense blocks specifically when routers activate distinct experts on successive passes</strong> <span class="citation" data-cites="lee2026sparselayers he2026loom"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[18]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[19]</a></span>, effectively recovering untied specialization across iterations. At frontier scale, <strong>MiMiMo</strong> <span class="citation" data-cites="zeng2026mimimo"><a href="#ref-zeng2026mimimo" role="doc-biblioref">[20]</a></span> loops a <code>700B</code> MoE twice across agentic software trajectories—demonstrating that shared-expert recurrence self-regularizes against multi-epoch overfitting where untied depth upcycling overfits, while solving more tasks in up to a third fewer generated tokens—by duplicating attention, routers, norms, and <code>mHC</code> mixers per pass (<code>P = 2</code>), which locks the architecture to two compile-time passes with separate per-pass self-decoder KV caches. Conversely, <strong>LoopTitan</strong> <span class="citation" data-cites="tian2026looptitan"><a href="#ref-tian2026looptitan" role="doc-biblioref">[21]</a></span> notes that at a fixed two-pass horizon with multi-pass KV storage, a looped MoE can be matched on single-epoch loss by an unrolled deeper, narrower untied MoE. None of these studies start from a pretrained looped MoE <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a></span> to ask the surgical and elastic converse: if we prune away over ninety percent of sparse routed experts <span class="citation" data-cites="lasby2025reap kim2026moetodense muralidharan2024minitron"><a href="#ref-lasby2025reap" role="doc-biblioref">[22]</a>, <a href="#ref-kim2026moetodense" role="doc-biblioref">[23]</a>, <a href="#ref-muralidharan2024minitron" role="doc-biblioref">[24]</a></span> while keeping every layer weight fully tied across <code>1</code> to <code>64</code> passes via dynamic loop memory (<code>H + S</code>) and a <code>1×</code> settled cache, can we cleanly separate <strong>memorized world knowledge</strong> from <strong>elastic test-time reasoning</strong> inside a two-gigabyte base model?</p>
+<p><strong>Single-slot KV sharing and adaptive loop stopping.</strong> Allocating an independent KV cache on every recurrence causes inference memory to grow linearly with loop depth. <strong>BeNice!</strong> <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[25]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[8]</a></span>, <strong>ELR</strong> <span class="citation" data-cites="ladhak2026elr"><a href="#ref-ladhak2026elr" role="doc-biblioref">[26]</a></span>, <strong>Dory</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[16]</a></span>, and <strong>VLoop</strong> <span class="citation" data-cites="an2026vloop"><a href="#ref-an2026vloop" role="doc-biblioref">[27]</a></span> close this gap by retaining only the final recurrence’s KV cache, with <strong>BeNice!</strong> proving that naive final-KV reuse diverges above one billion parameters unless post-training explicitly injects final-pass keys and values into earlier passes to correct Pass-1 basis shifts. Crucially, <strong>BeNice!</strong> also found that ACT-routed models <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[4]</a></span> lose fixed-point <code>1×</code> KV-shareability, leaving fixed-depth looped models unable to halt early on easy prompts <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> even as excessive loops risk <strong>latent overthinking</strong> that overturns right answers <span class="citation" data-cites="chen2026rethinking an2026vloop le2026survey"><a href="#ref-an2026vloop" role="doc-biblioref">[27]</a>, <a href="#ref-chen2026rethinking" role="doc-biblioref">[28]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[29]</a></span>. Decoupling all-depth backbone supervision from a detached stopping policy <span class="citation" data-cites="popescu2026halting an2026vloop"><a href="#ref-an2026vloop" role="doc-biblioref">[27]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[30]</a></span> provides a clean mechanism to preserve <code>1×</code> cache shareability while allocating deep passes only where further thinking helps.</p>
 </section>
 <section id="surgical-architecture" class="level2">
 <h2 class="anchored" data-anchor-id="surgical-architecture">Surgical Architecture</h2>
@@ -582,14 +614,14 @@ div.csl-indent {
 <section id="teacher-anatomy-and-layer-expert-pruning" class="level3">
 <h3 class="anchored" data-anchor-id="teacher-anatomy-and-layer-expert-pruning">1. Teacher Anatomy and Layer-Expert Pruning</h3>
 <p>Pretrained <code>Inkling-2-Mini</code> organizes its twenty-four layers into four six-layer buckets: Prelude <code>B1</code>, two looped Core buckets <code>B2</code> and <code>B3</code> executed three times together, and Coda <code>B4</code>. Inside every bucket, the first five layers restrict attention to a local sliding window, while <strong>only the final layer of each bucket</strong> runs <strong>full global causal attention</strong> across the entire context. Removing those terminal full-attention anchors blinds the model beyond a thousand tokens.</p>
-<p>Profiling all twenty-four teacher layers across Passes 1 through 3 (<a href="#appendix-anatomy">Appendix A.1</a>) uncovers a sharp functional split between the two core buckets: <strong>Core Bucket <code>B2</code> reuses nearly identical top experts on every pass, whereas Core Bucket <code>B3</code> rotates into completely disjoint expert subsets by Pass 3</strong> (its global anchor <code>L17*</code> shares zero top-eight experts between Pass 1 and Pass 3). Angular layer-turn profiling <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[10]</a></span> likewise shows that Prelude and Coda transformations concentrate in their outer anchor layers. Our <code>2 + 6 + 2</code> cut retains ten physical layers—preserving the entire pass-specialized <code>B3</code> core alongside one local layer and one full-attention anchor (<code>*</code>) in Prelude and Coda:</p>
+<p>Profiling all twenty-four teacher layers across Passes 1 through 3 (<a href="#appendix-anatomy">Appendix A.1</a>) uncovers a sharp functional split between the two core buckets: <strong>Core Bucket <code>B2</code> reuses nearly identical top experts on every pass, whereas Core Bucket <code>B3</code> rotates into completely disjoint expert subsets by Pass 3</strong> (its global anchor <code>L17*</code> shares zero top-eight experts between Pass 1 and Pass 3), matching scratch-pretraining evidence that pass-by-pass routing divergence drives looped-MoE scaling <span class="citation" data-cites="lee2026sparselayers"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[18]</a></span>. Angular layer-turn profiling <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> likewise shows that Prelude and Coda transformations concentrate in their outer anchor layers. Our <code>2 + 6 + 2</code> cut retains ten physical layers—preserving the entire pass-specialized <code>B3</code> core alongside one local layer and one full-attention anchor (<code>*</code>) in Prelude and Coda:</p>
 <pre class="text"><code>Prelude (run 1x):       [ L01 (local 1K)  ──►  L05* (full 64K) ]
 Looped Core (run Px):   [ L12, L13, L14, L15, L16 (local 1K)  ──►  L17* (full 64K) ]
 Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></pre>
-<p>To compress each surviving layer’s routed experts without blurring distinct circuits through weight averaging, we compare two calibrated FFN surgeries alongside a lossless <code>64k</code> BPE vocabulary slice that retains every recursive merge ancestor <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[11]</a></span>:</p>
+<p>To compress each surviving layer’s routed experts without blurring distinct circuits through weight averaging, we compare two calibrated FFN surgeries alongside a lossless <code>64k</code> BPE vocabulary slice that retains every recursive merge ancestor <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[32]</a></span>:</p>
 <ul>
-<li><strong>Pass-max functional-norm <code>MoE-8</code> (<code>top-2</code>).</strong> Following <strong>REAP</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span>, we score experts on each pass by average routed output norm and select the top eight under the <strong>maximum across Passes 1–3</strong> so late-pass reasoning specialists in <code>B3</code> are never dropped, rescaling <code>route_scale</code> once by least-squares to match full-layer output magnitude under <code>top-2</code> routing.</li>
-<li><strong>Diversity-consolidated <code>Dense-3</code> SwiGLU.</strong> Following <strong>Kim et al.</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[13]</a></span>, we select three high-output experts with low pairwise cosine similarity, fit positive regression scales against the unpruned layer output, and concatenate them into one router-free dense FFN.</li>
+<li><strong>Pass-max functional-norm <code>MoE-8</code> (<code>top-2</code>).</strong> Following <strong>REAP</strong> <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[22]</a></span>, we score experts on each pass by average routed output norm and select the top eight under the <strong>maximum across Passes 1–3</strong> so late-pass reasoning specialists in <code>B3</code> are never dropped, rescaling <code>route_scale</code> once by least-squares to match full-layer output magnitude under <code>top-2</code> routing.</li>
+<li><strong>Diversity-consolidated <code>Dense-3</code> SwiGLU.</strong> Following <strong>Kim et al.</strong> <span class="citation" data-cites="kim2026moetodense"><a href="#ref-kim2026moetodense" role="doc-biblioref">[23]</a></span>, we select three high-output experts with low pairwise cosine similarity, fit positive regression scales against the unpruned layer output, and concatenate them into one router-free dense FFN.</li>
 </ul>
 <p>Table 2 compares the resulting per-token active compute breakdown between the unpruned teacher and <strong>Baby Inkling</strong>:</p>
 <table class="caption-top table">
@@ -636,7 +668,7 @@ Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></p
 </section>
 <section id="breaking-the-three-pass-lock-with-highway-h-and-memory-s" class="level3">
 <h3 class="anchored" data-anchor-id="breaking-the-three-pass-lock-with-highway-h-and-memory-s">2. Breaking the Three-Pass Lock With Highway <code>H</code> and Memory <code>S</code></h3>
-<p>Vertically, native <code>Inkling-2-Mini</code> seals each six-layer sum onto a shelf of normalized buckets read via softmax mixtures (<strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[14]</a></span>). At the end of Pass 1 and Pass 2, however, it <strong>discards</strong> the working core buckets <code>[B2, B3]</code> back to the Prelude shelf and forwards <code>[B2, B3]</code> only as a one-pass side <code>bank</code> gated by low-rank <code>MessageController</code> adapters <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[7]</a></span>. Because Pass 3 rotates <code>B3</code> into a terminal Coda-ready coordinate frame that <code>MessageController</code> never received during pretraining, resetting the shelf and running a fourth pass knocks the core out of Coda’s input subspace and triggers immediate perplexity regression (Table 3):</p>
+<p>Vertically, native <code>Inkling-2-Mini</code> seals each six-layer sum onto a shelf of normalized buckets read via softmax mixtures (<strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[33]</a></span>). At the end of Pass 1 and Pass 2, however, it <strong>discards</strong> the working core buckets <code>[B2, B3]</code> back to the Prelude shelf and forwards <code>[B2, B3]</code> only as a one-pass side <code>bank</code> gated by low-rank <code>MessageController</code> adapters <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[7]</a></span>. Because Pass 3 rotates <code>B3</code> into a terminal Coda-ready coordinate frame that <code>MessageController</code> never received during pretraining, resetting the shelf and running a fourth pass knocks the core out of Coda’s input subspace and triggers immediate perplexity regression (Table 3):</p>
 <table class="caption-top table">
 <caption><strong>Table 3.</strong> Held-out validation perplexity of native <code>Inkling-2-Mini</code> across one to four core passes.</caption>
 <thead>
@@ -1167,10 +1199,10 @@ body.quarto-dark .ink-df-wrap {
 
 </div>
 
-<p>We remove the bucket shelf, pass-boundary reset, <code>bank</code>, and all <code>MessageController</code> adapters, replacing them with two lightweight full-precision loop-state modules while projecting pretrained weight rows back onto their step-zero hypersphere norms after each optimizer update:</p>
+<p>We remove the bucket shelf, pass-boundary reset, <code>bank</code>, and all <code>MessageController</code> adapters, replacing them with two lightweight full-precision loop-state modules while projecting pretrained weight rows back onto their step-zero hypersphere norms <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[16]</a></span> after each optimizer update:</p>
 <ul>
-<li><strong>Four-lane residual highway <code>H</code>.</strong> <code>H</code> adapts <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a></span> onto the horizontal loop axis <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[9]</a></span>. Keeping the four-lane mixing matrix unconstrained rather than doubly stochastic <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[16]</a></span> permits signed lane subtraction, while re-pinning <code>Lane 0</code> to the clean Prelude exit at the start of every pass <span class="citation" data-cites="feng2026recurloop"><a href="#ref-feng2026recurloop" role="doc-biblioref">[17]</a></span> keeps prompt clues separate from <code>Lanes 1–3</code>’s evolving scratch work. Matching pretrained <code>Inkling-2-Mini</code>’s input geometry, the seven local layers read one unit-RMS lane mixture, whereas the three full-attention anchors (<code>L05*</code>, <code>L17*</code>, <code>L23*</code>) read separate query, key, and value mixtures.</li>
-<li><strong>Per-token gated-delta memory <code>S</code>.</strong> <code>S</code> adapts <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[18]</a></span> onto the recurrent loop axis as two private per-token fast-weight tables (<code>S_attn</code> and <code>S_mlp</code>) shared across core passes <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[9]</a></span>. Softmax attention continues to handle token-to-token spatial routing, while delta-rule decay and error updates let each token selectively overwrite wrong intermediate hypotheses along the loop axis and expose pass-over-pass table change <code>ΔS</code> as a zero-parameter fixed-point stopping signal <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>:</li>
+<li><strong>Four-lane residual highway <code>H</code>.</strong> <code>H</code> adapts <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[13]</a></span> onto the horizontal loop axis <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[9]</a></span>. Keeping the four-lane mixing matrix unconstrained rather than doubly stochastic <span class="citation" data-cites="deepseek2025mhc"><a href="#ref-deepseek2025mhc" role="doc-biblioref">[34]</a></span> permits signed lane subtraction, while re-pinning <code>Lane 0</code> to the unit-RMS Prelude exit at the start of every pass <span class="citation" data-cites="prairie2026parcae feng2026recurloop huang2026doneright2"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a>, <a href="#ref-huang2026doneright2" role="doc-biblioref">[14]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[15]</a></span> keeps prompt clues isolated from <code>Lanes 1–3</code>’s evolving scratch work without additive cancellation. Matching pretrained <code>Inkling-2-Mini</code>’s input geometry, the seven local layers read one unit-RMS lane mixture, whereas the three full-attention anchors (<code>L05*</code>, <code>L17*</code>, <code>L23*</code>) read separate query, key, and value mixtures.</li>
+<li><strong>Per-token gated-delta memory <code>S</code>.</strong> <code>S</code> adapts <strong>Gated DeltaNet</strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[35]</a></span> onto the recurrent loop axis as two private per-token fast-weight tables (<code>S_attn</code> and <code>S_mlp</code>) shared across core passes <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[9]</a></span>. Softmax attention continues to handle token-to-token spatial routing, while contractive sub-unity decay <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> and delta-rule error updates let each token selectively overwrite wrong intermediate hypotheses along the loop axis and expose pass-over-pass table change <code>ΔS</code> as a zero-parameter fixed-point stopping signal <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[36]</a></span>:</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> hc4_step(H, sublayer_fn, mixer):</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 on local/FFN, R=3 on global L05*, L17*, L23*)</span></span>
@@ -1199,7 +1231,7 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="single-slot-1-settled-cache" class="level3">
 <h3 class="anchored" data-anchor-id="single-slot-1-settled-cache">3. Single-Slot <code>1×</code> Settled Cache</h3>
-<p>In a standard looped Transformer, autoregressive decoding stores a separate KV cache slot for every pass—causing memory to balloon linearly with loop depth and breaking adaptive early exit whenever an earlier token halts before a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span>. Instead, <strong>Baby Inkling</strong> maintains <strong>one <code>1×</code> cache slot per physical layer</strong>: once a token finishes its final core pass, we commit <strong>only its final-pass keys, values, and <code>ShortConv</code> states</strong> and discard all intermediate loop activations <span class="citation" data-cites="licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[8]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a></span>. Table 4 compares total inference cache memory before and after single-slot settled caching, with local layers capped to their sliding window:</p>
+<p>In a standard looped Transformer, autoregressive decoding stores a separate KV cache slot for every pass—causing memory to balloon linearly with loop depth and breaking adaptive early exit whenever an earlier token halts before a later token <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span>. Instead, <strong>Baby Inkling</strong> maintains <strong>one <code>1×</code> cache slot per physical layer</strong>: once a token finishes its final core pass, we commit <strong>only its final-pass keys, values, and <code>ShortConv</code> states</strong> and discard all intermediate loop activations <span class="citation" data-cites="prairie2026benice licakova2026kvreplay ladhak2026elr an2026vloop"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[8]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[25]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[26]</a>, <a href="#ref-an2026vloop" role="doc-biblioref">[27]</a></span>. Table 4 compares total inference cache memory before and after single-slot settled caching, with local layers capped to their sliding window:</p>
 <table class="caption-top table">
 <caption><strong>Table 4.</strong> Inference key-value and <code>ShortConv</code> cache memory before and after single-slot settled caching across context lengths and batch sizes.</caption>
 <thead>
@@ -1273,7 +1305,351 @@ body.quarto-dark .ink-df-wrap {
 </tr>
 </tbody>
 </table>
-<p>To eliminate the train-test mismatch between parallel training and single-slot decoding, we extend <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[8]</a></span> to both relative attention and the three-token lag buffer of <code>Inkling</code>’s four-tap <code>ShortConv</code> layers (<a href="#appendix-replay">Appendix B</a>) in two sweeps:</p>
+<p>Figure 2 visualizes per-token active compute alongside total GPU inference memory (model weights plus KV and <code>ShortConv</code> caches) across loop depths and serving workloads:</p>
+<style>
+.ci-cm-widget {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --cm-stud:  #059669;
+  --cm-multi: #d97706;
+  --cm-teach: #dc2626;
+  --cm-ref:   #0284c7;
+
+  margin: 1.4rem 0 1.8rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 16px 18px 14px;
+  color: var(--r-ink);
+}
+body.quarto-dark .ci-cm-widget {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --cm-stud:  #6ee7b7;
+  --cm-multi: #fbbf24;
+  --cm-teach: #f87171;
+  --cm-ref:   #38bdf8;
+}
+.ci-cm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ci-cm-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.ci-cm-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ci-cm-btn {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ci-cm-btn.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+.ci-cm-svg { width: 100%; margin-bottom: 10px; }
+.ci-cm-svg svg { width: 100%; height: auto; display: block; }
+.ci-cm-board {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+.ci-cm-hdr {
+  font: 700 0.79rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--r-line);
+}
+.ci-cm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 7px;
+}
+.ci-cm-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 5px 9px;
+  font: 0.77rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ci-cm-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.ci-cm-cap {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--r-muted);
+}
+.ci-cm-cap strong { color: var(--r-ink); }
+</style>
+
+<div class="ci-cm-widget" id="ci-cm-root">
+  <div class="ci-cm-bar">
+    <div class="ci-cm-title">Active Compute vs. Inference Memory Footprint Across Loop Depth (1 to 64 Passes)</div>
+    <div class="ci-cm-btns" id="ci-cm-workloads">
+      <button type="button" class="ci-cm-btn active" data-wl="64k_b8">Serving: 64K · Batch 8</button>
+      <button type="button" class="ci-cm-btn" data-wl="64k_b1">Single Stream: 64K · Batch 1</button>
+      <button type="button" class="ci-cm-btn" data-wl="8k_b8">Chat: 8K · Batch 8</button>
+    </div>
+  </div>
+  <div class="ci-cm-svg" id="ci-cm-svg-wrap"></div>
+  <div class="ci-cm-board">
+    <div class="ci-cm-hdr" id="ci-cm-hdr"></div>
+    <div class="ci-cm-grid" id="ci-cm-grid"></div>
+  </div>
+  <div class="ci-cm-cap" id="ci-cm-cap">
+    <strong>Figure 2.</strong> Per-token active compute (Panel A) and total GPU inference memory across one to sixty-four core passes (Panel B).
+  </div>
+</div>
+
+<script>
+(function() {
+  var root = document.getElementById("ci-cm-root");
+  if (!root) return;
+
+  var PASSES = [1, 2, 3, 4, 8, 16, 32, 64];
+  var TEACH_W_GIB = 48.56;
+  var STUD_W_GIB  = 2.27;
+
+  // Exact cache GiB formulas matching Table 4 (bf16 KV: 8 KV heads * 128 dim * 2 * 2 bytes = 4096 B/tok/slot; local capped at 1024)
+  function cacheGiB(isTeacher, passes, settled1x, ctxTokens, batchSize) {
+    var bytesPerTokSlot = 4096;
+    var fullSlots, localSlots;
+    if (isTeacher) {
+      // 6 Prelude (1 full, 5 local) + passes * 12 Core (2 full, 10 local) + 6 Coda (1 full, 5 local)
+      fullSlots  = 2 + 2 * passes;
+      localSlots = 10 + 10 * passes;
+    } else if (settled1x) {
+      fullSlots  = 3;
+      localSlots = 7;
+    } else {
+      // 2 Prelude (1 full, 1 local) + passes * 6 Core (1 full, 5 local) + 2 Coda (1 full, 1 local)
+      fullSlots  = 2 + 1 * passes;
+      localSlots = 2 + 5 * passes;
+    }
+    var locToks = Math.min(ctxTokens, 1024);
+    var perSeqBytes = fullSlots * ctxTokens * bytesPerTokSlot + localSlots * locToks * bytesPerTokSlot + (fullSlots + localSlots) * 28000;
+    return (perSeqBytes * batchSize) / (1024 * 1024 * 1024);
+  }
+
+  var WORKLOADS = {
+    "64k_b8": { label: "64K Context · Batch 8", ctx: 65536, batch: 8, yMax: 155 },
+    "64k_b1": { label: "64K Context · Batch 1", ctx: 65536, batch: 1, yMax: 60 },
+    "8k_b8":  { label: "8K Context · Batch 8",  ctx: 8192,  batch: 8, yMax: 60 }
+  };
+
+  var curWl = "64k_b8";
+  var selPass = 16;
+
+  function xLogPass(p, x0, x1) {
+    var t = Math.log2(p) / 6.0; // log2(1)=0 .. log2(64)=6
+    return x0 + t * (x1 - x0);
+  }
+
+  function render() {
+    var wl = WORKLOADS[curWl];
+    var W = 880, H = 315;
+    var pA = { x0: 54, x1: 412, y0: 36, y1: 266 };
+    var pB = { x0: 486, x1: 856, y0: 36, y1: 266 };
+
+    function yFlops(g) {
+      var fMax = 38.0;
+      return pA.y1 - (Math.min(g, fMax) / fMax) * (pA.y1 - pA.y0);
+    }
+    function yMem(gib) {
+      return pB.y1 - (Math.min(gib, wl.yMax) / wl.yMax) * (pB.y1 - pB.y0);
+    }
+
+    var svg = [];
+    svg.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Active FLOPs and GPU Memory vs Loop Passes">');
+
+    // Panel titles
+    svg.push('<text x="' + pA.x0 + '" y="20" fill="var(--r-ink)" font-size="12.5" font-weight="700">Panel A · Active Compute per Token (GFLOPs)</text>');
+    svg.push('<text x="' + pB.x0 + '" y="20" fill="var(--r-ink)" font-size="12.5" font-weight="700">Panel B · Weights + KV/Conv Cache (GiB, ' + wl.label + ')</text>');
+
+    // Panel A grid
+    var fTicks = [0, 5, 10, 20, 30, 38];
+    fTicks.forEach(function(ft) {
+      var yy = yFlops(ft);
+      svg.push('<line x1="' + pA.x0 + '" y1="' + yy.toFixed(1) + '" x2="' + pA.x1 + '" y2="' + yy.toFixed(1) + '" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="' + (ft === 0 ? 'none' : '3,3') + '"/>');
+      svg.push('<text x="' + (pA.x0 - 7) + '" y="' + (yy + 4).toFixed(1) + '" text-anchor="end" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">' + ft + 'G</text>');
+    });
+
+    // Teacher 3p FLOP reference line across Panel A
+    var yT3F = yFlops(9.77);
+    svg.push('<line x1="' + pA.x0 + '" y1="' + yT3F.toFixed(1) + '" x2="' + pA.x1 + '" y2="' + yT3F.toFixed(1) + '" stroke="var(--cm-teach)" stroke-width="1.2" stroke-dasharray="5,4" opacity="0.7"/>');
+    svg.push('<text x="' + (pA.x1 - 4) + '" y="' + (yT3F - 5).toFixed(1) + '" text-anchor="end" fill="var(--cm-teach)" font-size="10" font-weight="600">Teacher 3p budget (9.77 G)</text>');
+
+    // Panel B grid
+    var mStep = wl.yMax > 100 ? 30 : 15;
+    for (var mt = 0; mt <= wl.yMax; mt += mStep) {
+      var ym = yMem(mt);
+      svg.push('<line x1="' + pB.x0 + '" y1="' + ym.toFixed(1) + '" x2="' + pB.x1 + '" y2="' + ym.toFixed(1) + '" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="' + (mt === 0 ? 'none' : '3,3') + '"/>');
+      svg.push('<text x="' + (pB.x0 - 7) + '" y="' + (ym + 4).toFixed(1) + '" text-anchor="end" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">' + mt + '</text>');
+    }
+    if (wl.yMax >= 80) {
+      var yH100 = yMem(80);
+      svg.push('<line x1="' + pB.x0 + '" y1="' + yH100.toFixed(1) + '" x2="' + pB.x1 + '" y2="' + yH100.toFixed(1) + '" stroke="var(--cm-ref)" stroke-width="1.2" stroke-dasharray="5,4" opacity="0.8"/>');
+      svg.push('<text x="' + (pB.x0 + 6) + '" y="' + (yH100 - 5).toFixed(1) + '" fill="var(--cm-ref)" font-size="10" font-weight="600">1× H100 VRAM ceiling (80 GiB)</text>');
+    }
+
+    // X-axis ticks on both panels
+    [1, 2, 4, 8, 16, 32, 64].forEach(function(p) {
+      var xa = xLogPass(p, pA.x0, pA.x1);
+      var xb = xLogPass(p, pB.x0, pB.x1);
+      svg.push('<text x="' + xa.toFixed(1) + '" y="' + (pA.y1 + 17) + '" text-anchor="middle" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">' + p + 'p</text>');
+      svg.push('<text x="' + xb.toFixed(1) + '" y="' + (pB.y1 + 17) + '" text-anchor="middle" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">' + p + 'p</text>');
+    });
+    svg.push('<text x="' + ((pA.x0 + pA.x1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--r-muted)" font-size="11">Recurrent Core Passes (log₂ scale)</text>');
+    svg.push('<text x="' + ((pB.x0 + pB.x1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--r-muted)" font-size="11">Recurrent Core Passes (log₂ scale)</text>');
+
+    // Selected pass vertical cursor
+    var xSelA = xLogPass(selPass, pA.x0, pA.x1);
+    var xSelB = xLogPass(selPass, pB.x0, pB.x1);
+    svg.push('<line x1="' + xSelA.toFixed(1) + '" y1="' + pA.y0 + '" x2="' + xSelA.toFixed(1) + '" y2="' + pA.y1 + '" stroke="var(--r-ink)" stroke-width="1.2" opacity="0.22"/>');
+    svg.push('<line x1="' + xSelB.toFixed(1) + '" y1="' + pB.y0 + '" x2="' + xSelB.toFixed(1) + '" y2="' + pB.y1 + '" stroke="var(--r-ink)" stroke-width="1.2" opacity="0.22"/>');
+
+    // Build polyline paths
+    var studFlopsPts = [], teachFlopsPts = [];
+    var stud1xMemPts = [], studMultiMemPts = [], teachMemPts = [];
+
+    PASSES.forEach(function(p) {
+      var sf = 0.64 + 0.55 * p;
+      studFlopsPts.push(xLogPass(p, pA.x0, pA.x1).toFixed(1) + "," + yFlops(sf).toFixed(1));
+      var m1x = STUD_W_GIB + cacheGiB(false, p, true, wl.ctx, wl.batch);
+      var mMp = STUD_W_GIB + cacheGiB(false, p, false, wl.ctx, wl.batch);
+      stud1xMemPts.push(xLogPass(p, pB.x0, pB.x1).toFixed(1) + "," + yMem(m1x).toFixed(1));
+      studMultiMemPts.push(xLogPass(p, pB.x0, pB.x1).toFixed(1) + "," + yMem(mMp).toFixed(1));
+      if (p <= 4) {
+        var tf = 3.14 + 2.21 * p;
+        teachFlopsPts.push(xLogPass(p, pA.x0, pA.x1).toFixed(1) + "," + yFlops(tf).toFixed(1));
+        var tm = TEACH_W_GIB + cacheGiB(true, p, false, wl.ctx, wl.batch);
+        teachMemPts.push(xLogPass(p, pB.x0, pB.x1).toFixed(1) + "," + yMem(tm).toFixed(1));
+      }
+    });
+
+    svg.push('<polyline fill="none" stroke="var(--cm-teach)" stroke-width="2.4" points="' + teachFlopsPts.join(" ") + '"/>');
+    svg.push('<polyline fill="none" stroke="var(--cm-stud)" stroke-width="2.7" points="' + studFlopsPts.join(" ") + '"/>');
+
+    svg.push('<polyline fill="none" stroke="var(--cm-multi)" stroke-width="2.2" stroke-dasharray="5,3" points="' + studMultiMemPts.join(" ") + '"/>');
+    svg.push('<polyline fill="none" stroke="var(--cm-teach)" stroke-width="2.4" points="' + teachMemPts.join(" ") + '"/>');
+    svg.push('<polyline fill="none" stroke="var(--cm-stud)" stroke-width="2.8" points="' + stud1xMemPts.join(" ") + '"/>');
+
+    // Interactive points
+    PASSES.forEach(function(p) {
+      var isSel = (p === selPass);
+      var r = isSel ? 5.6 : 4.0;
+      var sf = 0.64 + 0.55 * p;
+      var xa = xLogPass(p, pA.x0, pA.x1), ya = yFlops(sf);
+      svg.push('<circle cx="' + xa.toFixed(1) + '" cy="' + ya.toFixed(1) + '" r="' + r + '" fill="var(--cm-stud)" stroke="var(--r-bg)" stroke-width="1.5" style="cursor:pointer" data-pass="' + p + '"/>');
+
+      var xb = xLogPass(p, pB.x0, pB.x1);
+      var m1x = STUD_W_GIB + cacheGiB(false, p, true, wl.ctx, wl.batch);
+      var mMp = STUD_W_GIB + cacheGiB(false, p, false, wl.ctx, wl.batch);
+      svg.push('<circle cx="' + xb.toFixed(1) + '" cy="' + yMem(mMp).toFixed(1) + '" r="' + (isSel ? 4.8 : 3.4) + '" fill="var(--cm-multi)" stroke="var(--r-bg)" stroke-width="1.3" style="cursor:pointer" data-pass="' + p + '"/>');
+      svg.push('<circle cx="' + xb.toFixed(1) + '" cy="' + yMem(m1x).toFixed(1) + '" r="' + r + '" fill="var(--cm-stud)" stroke="var(--r-bg)" stroke-width="1.5" style="cursor:pointer" data-pass="' + p + '"/>');
+
+      if (p <= 4) {
+        var tf = 3.14 + 2.21 * p;
+        var tm = TEACH_W_GIB + cacheGiB(true, p, false, wl.ctx, wl.batch);
+        svg.push('<circle cx="' + xa.toFixed(1) + '" cy="' + yFlops(tf).toFixed(1) + '" r="' + (p === 3 ? 5.2 : 3.8) + '" fill="var(--cm-teach)" stroke="var(--r-bg)" stroke-width="1.4" style="cursor:pointer" data-pass="' + p + '"/>');
+        svg.push('<circle cx="' + xb.toFixed(1) + '" cy="' + yMem(tm).toFixed(1) + '" r="' + (p === 3 ? 5.2 : 3.8) + '" fill="var(--cm-teach)" stroke="var(--r-bg)" stroke-width="1.4" style="cursor:pointer" data-pass="' + p + '"/>');
+      }
+    });
+
+    // Direct inline curve labels in Panel B
+    var yFlatLbl = yMem(STUD_W_GIB + cacheGiB(false, 16, true, wl.ctx, wl.batch));
+    svg.push('<text x="' + (pB.x1 - 4) + '" y="' + (yFlatLbl - 7).toFixed(1) + '" text-anchor="end" fill="var(--cm-stud)" font-size="10.5" font-weight="700">Baby Inkling 1× Settled (flat ' + (STUD_W_GIB + cacheGiB(false, 16, true, wl.ctx, wl.batch)).toFixed(2) + ' GiB)</text>');
+    svg.push('<text x="' + (pB.x1 - 4) + '" y="' + (yMem(STUD_W_GIB + cacheGiB(false, 64, false, wl.ctx, wl.batch)) + 14).toFixed(1) + '" text-anchor="end" fill="var(--cm-multi)" font-size="10" font-weight="600">Unrolled Multi-Pass Cache</text>');
+
+    svg.push('</svg>');
+    document.getElementById("ci-cm-svg-wrap").innerHTML = svg.join("");
+
+    // Bind hover/click on points
+    root.querySelectorAll("[data-pass]").forEach(function(el) {
+      el.addEventListener("mouseenter", function() {
+        selPass = parseInt(el.getAttribute("data-pass"), 10);
+        render();
+      });
+      el.addEventListener("click", function() {
+        selPass = parseInt(el.getAttribute("data-pass"), 10);
+        render();
+      });
+    });
+
+    // Inspector readout
+    var sfSel = 0.64 + 0.55 * selPass;
+    var c1x = cacheGiB(false, selPass, true, wl.ctx, wl.batch);
+    var cMp = cacheGiB(false, selPass, false, wl.ctx, wl.batch);
+    var tot1x = STUD_W_GIB + c1x;
+    var totMp = STUD_W_GIB + cMp;
+    var t3Mem = TEACH_W_GIB + cacheGiB(true, 3, false, wl.ctx, wl.batch);
+
+    document.getElementById("ci-cm-hdr").textContent =
+      "Pass " + selPass + " Inspector (" + wl.label + ") · Click or hover any point to compare";
+
+    var cells = [
+      { color: "var(--cm-stud)",  name: "Baby Inkling FLOPs (" + selPass + "p)", val: sfSel.toFixed(2) + " G (" + (9.77 / sfSel).toFixed(2) + "× vs 3p Base)" },
+      { color: "var(--cm-teach)", name: "Base Inkling-2-Mini (3p lock)",         val: "9.77 G · " + t3Mem.toFixed(2) + " GiB" },
+      { color: "var(--cm-stud)",  name: "Baby Inkling 1× Settled VRAM",          val: tot1x.toFixed(2) + " GiB (" + (t3Mem / tot1x).toFixed(1) + "× smaller)" },
+      { color: "var(--cm-multi)", name: "Baby Inkling Multi-Pass VRAM",          val: totMp.toFixed(2) + " GiB (" + (totMp / tot1x).toFixed(1) + "× 1× cache)" }
+    ];
+    document.getElementById("ci-cm-grid").innerHTML = cells.map(function(c) {
+      return '<div class="ci-cm-cell"><span><span class="ci-cm-dot" style="background:' + c.color + '"></span>' + c.name + '</span><strong>' + c.val + '</strong></div>';
+    }).join("");
+  }
+
+  root.querySelectorAll("#ci-cm-workloads .ci-cm-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      root.querySelectorAll("#ci-cm-workloads .ci-cm-btn").forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      curWl = btn.getAttribute("data-wl");
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
+<p>To eliminate the Pass-1 basis shift and train-test mismatch that otherwise degrade single-slot KV reuse above one billion parameters <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[25]</a></span>, we extend <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[8]</a></span> to both relative attention and the three-token lag buffer of <code>Inkling</code>’s four-tap <code>ShortConv</code> layers (<a href="#appendix-replay">Appendix B</a>) in two sweeps:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Sweep A (no grad): run sequence to final pass P to record settled KV &amp; ShortConv inputs</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    K_final, V_final, X_final <span class="op">=</span> collect_final_pass_states(tokens, num_passes<span class="op">=</span>P)</span>
@@ -1289,11 +1665,12 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="online-loop-distillation" class="level2">
 <h2 class="anchored" data-anchor-id="online-loop-distillation">Online Loop Distillation</h2>
-<p>Healing surgical layer removal without writing terabytes of teacher activations to disk proceeds in three online stages holding the frozen <code>bf16</code> teacher in GPU memory alongside the unrolled student across a balanced mixture of web prose, mathematics, code, and multi-turn tool dialogues (<a href="#appendix-setup">Appendix C</a>):</p>
+<p>Healing surgical layer removal and unlocking deep sixty-four-pass stability proceeds in four online stages holding the frozen <code>bf16</code> teacher in GPU memory alongside the unrolled student across web prose, mathematics, code, and multi-turn tool dialogues (<a href="#appendix-setup">Appendix C</a>):</p>
 <ol type="1">
 <li><strong>Stage 1 — Nine-arm surgical screen.</strong> Trains all nine depth-and-FFN candidates for an identical token budget against the online teacher to select the Pareto-optimal base architecture before scaling multi-GPU compute.</li>
-<li><strong>Stage 2 — Stage coordinate and top-k logit healing.</strong> Because pruning <code>B2</code> feeds Prelude <code>L05*</code> directly into Core <code>L12</code>, supervising cosine direction alignment at both the Prelude exit and settled Core exit teaches <code>H</code> to bridge <code>Prelude → B3 → Coda</code>, paired with forward KL over the teacher’s top-64 probabilities plus one tail bucket (<strong>Minitron</strong> <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[21]</a></span>).</li>
-<li><strong>Stage 3 — Elastic pass backpropagation (<code>ELR</code>), loop self-distillation (<code>LoOPSD</code>), and on-policy rollouts (<code>GKD</code>).</strong> Sampling mixed pass counts up to twelve loops with full backpropagation through every recurrent call (<strong>ELR</strong> <span class="citation" data-cites="ladhak2026elr xiong2026truncate"><a href="#ref-ladhak2026elr" role="doc-biblioref">[20]</a>, <a href="#ref-xiong2026truncate" role="doc-biblioref">[22]</a></span>) keeps every exit depth readable by Coda; blending the teacher with the student’s own detached deep rollout (<strong>LoOPSD</strong> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[23]</a></span>) pulls multi-pass deductions toward one shared fixed point; and rolling out live student continuations under the <code>1×</code> cache (<strong>GKD</strong> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[24]</a></span>) exposes distillation to student-visited states:</li>
+<li><strong>Stage 2 — Stage coordinate and top-k logit healing.</strong> Because pruning <code>B2</code> feeds Prelude <code>L05*</code> directly into Core <code>L12</code>, supervising cosine direction alignment at both the Prelude exit and settled Core exit teaches <code>H</code> to bridge <code>Prelude → B3 → Coda</code>, paired with forward KL over the teacher’s top-64 probabilities plus one tail bucket (<strong>Minitron</strong> <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[24]</a></span>).</li>
+<li><strong>Stage 3 — Elastic pass backpropagation (<code>ELR</code>), loop self-distillation (<code>LoOPSD</code>), and on-policy rollouts (<code>GKD</code>).</strong> Sampling mixed pass counts up to twelve loops with full backpropagation through every recurrent call (<strong>ELR</strong> <span class="citation" data-cites="ladhak2026elr xiong2026truncate"><a href="#ref-xiong2026truncate" role="doc-biblioref">[12]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[26]</a></span>) keeps shallow and medium exits readable by Coda, while blending teacher probabilities with detached deep rollouts (<strong>LoOPSD</strong> <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[37]</a></span>) and live student continuations (<strong>GKD</strong> <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[38]</a></span>) aligns single-cache trajectories.</li>
+<li><strong>Stage 4 — Sixty-four-pass on-policy reverse-KL distillation (<code>OPD</code>).</strong> Rolling out live student responses under the <code>1×</code> settled cache and backpropagating tiled full-vocabulary reverse KL across all seven exponential exit depths out to Pass 64 sharpens reasoning trajectories onto high-probability teacher modes and eliminates post-horizon drift across sixty-four passes:</li>
 </ol>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Stage 3 online distillation step on packed sequence (tokens, positions)</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> do_gkd:</span>
@@ -1314,9 +1691,9 @@ body.quarto-dark .ink-df-wrap {
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<section id="test-time-compute-scaling-reasoning-climbs-while-world-knowledge-stays-flat" class="level3">
-<h3 class="anchored" data-anchor-id="test-time-compute-scaling-reasoning-climbs-while-world-knowledge-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While World Knowledge Stays Flat</h3>
-<p>Evaluating <strong>Baby Inkling</strong> (<code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>) across seven exponential loop depths from one to sixty-four passes reveals a clean separation between <strong>iterative multi-step reasoning</strong> and <strong>memorized world knowledge</strong>. Figure 2 plots downstream reasoning and coding accuracy directly alongside static world knowledge against active inference FLOPs per token:</p>
+<section id="test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" class="level3">
+<h3 class="anchored" data-anchor-id="test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While Factual Recall Stays Flat</h3>
+<p>Evaluating on-policy distilled <strong>Baby Inkling</strong> (<code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>) across seven exponential loop depths from one to sixty-four passes reveals a sharp separation between <strong>self-contained multi-step reasoning</strong> and <strong>closed-book factual recall</strong>. Figure 3 plots downstream reasoning and coding accuracy—including completely unseen <strong>BIG-Bench Hard</strong> problems with zero training overlap—directly alongside closed-book knowledge against active inference FLOPs per token:</p>
 <style>
 .ci-pass-widget {
   --r-bg: #fcfcfb;
@@ -1458,7 +1835,7 @@ body.quarto-dark .ci-pass-widget {
     <div class="ci-pass-hdr" id="ciPassHdr"></div>
     <div class="ci-pass-rows" id="ciPassRows"></div>
   </div>
-  <div class="ci-pass-cap"><strong>Figure 2.</strong> Active compute scaling across one to sixty-four core passes comparing iterative reasoning and code (Panel A) against static world knowledge (Panel B).</div>
+  <div class="ci-pass-cap"><strong>Figure 3.</strong> Active compute scaling across one to sixty-four core passes comparing self-contained reasoning and code (Panel A) against closed-book factual recall (Panel B).</div>
 </div>
 
 <script>
@@ -1470,24 +1847,24 @@ body.quarto-dark .ci-pass-widget {
   const STUD_PASSES = [1, 2, 4, 8, 16, 32, 64];
   const STUD_FLOPS  = [1.19, 1.74, 2.84, 5.04, 9.44, 18.24, 35.84];
   const STUD = {
-    zebra: [38.33, 45.00, 45.00, 50.00, 51.67, 48.33, 50.00],
-    zcot:  [0.00,  11.67, 18.33, 16.67, 16.67, 21.67, 20.00],
-    rcore: [8.33,  10.42, 10.42, 11.46, 13.54, 13.54, 9.38],
-    heval: [1.83,  6.10,  9.15,  7.32,  7.93,  9.15,  6.10],
-    gsm8k: [1.67,  0.83,  7.50,  6.67,  7.50,  9.17,  6.67],
-    arc2:  [85.72, 88.07, 89.05, 89.22, 88.94, 88.65, 88.03],
-    mmlu:  [22.00, 22.20, 22.20, 22.40, 22.40, 23.00, 22.80],
-    arcc:  [23.12, 23.38, 24.23, 23.98, 23.81, 24.57, 24.32],
-    rkl:   [1.5116, 1.2134, 1.0663, 1.0495, 1.0612, 1.0891, 1.2003],
-    ppl:   [7.868,  7.094,  6.739,  6.688,  6.735,  6.855,  7.202],
-    ds:    [null,   0.6200, 0.2320, 0.0514, 0.0365, 0.0365, 0.0385]
+    zebra: [45.00, 56.67, 60.00, 60.00, 58.33, 56.67, 58.33],
+    bbh:   [38.00, 39.14, 42.69, 44.11, 44.23, 43.31, 43.43],
+    rcore: [13.54, 21.88, 18.75, 19.79, 18.75, 17.71, 18.75],
+    gsm8k: [3.33,  13.33, 15.83, 17.50, 16.67, 17.50, 15.83],
+    heval: [0.61,  6.10,  7.32,  7.32,  7.93,  7.32,  7.32],
+    arc2:  [85.98, 88.01, 88.95, 89.11, 89.08, 89.01, 89.04],
+    mmlu:  [21.60, 22.80, 23.20, 24.00, 23.60, 23.60, 24.00],
+    arcc:  [23.12, 23.29, 24.32, 25.34, 24.40, 24.66, 24.66],
+    rkl:   [1.2528, 1.0254, 0.9164, 0.9002, 0.9064, 0.9127, 0.9204],
+    rkl12: [1.5116, 1.2134, 1.0663, 1.0495, 1.0612, 1.0891, 1.2003],
+    ds:    [null,   0.6546, 0.2408, 0.0547, 0.0357, 0.0355, 0.0362]
   };
 
   const TEACH_PASSES = [1, 2, 3, 4];
   const TEACH_FLOPS  = [5.35, 7.56, 9.77, 11.99];
   const TEACH = {
     zebra: [38.33, 38.33, 58.33, 38.33],
-    zcot:  [0.00,  0.00,  37.50, null],
+    bbh:   [40.46, 54.11, 58.29, 46.34],
     rcore: [18.75, 23.96, 28.12, 16.67],
     heval: [1.83,  0.00,  62.80, null],
     gsm8k: [2.50,  7.50,  83.33, null],
@@ -1497,24 +1874,17 @@ body.quarto-dark .ci-pass-widget {
     ppl:   [6.235, 5.451, 4.726, 5.132]
   };
 
-  const ADAPTIVE_ZEBRA = [
-    { passes: 3.13, flops: 2.36, acc: 43.33 },
-    { passes: 4.30, flops: 3.00, acc: 45.00 },
-    { passes: 7.73, flops: 4.88, acc: 50.00 }
-  ];
-
   const TASK_LIST = [
-    { m: "zebra", lbl: "Zebra Direct",   ymin: 33.0, ymax: 62.0, title: "ZebraLogic Direct (%)" },
-    { m: "zcot",  lbl: "Zebra CoT",      ymin: 0.0,  ymax: 41.0, title: "ZebraLogic Verbal CoT (%)" },
-    { m: "rcore", lbl: "Reasoning Core", ymin: 5.0,  ymax: 31.0, title: "Reasoning Core (%)" },
-    { m: "heval", lbl: "HumanEval",      ymin: 0.0,  ymax: 12.5, title: "HumanEval pass@1 (%)", clipT3: "T:3p = 62.8%" },
-    { m: "gsm8k", lbl: "GSM8K",          ymin: 0.0,  ymax: 12.5, title: "GSM8K CoT (%)",        clipT3: "T:3p = 83.3%" },
+    { m: "zebra", lbl: "Zebra Direct",   ymin: 34.0, ymax: 64.0, title: "ZebraLogic Direct (%)" },
+    { m: "bbh",   lbl: "BBH OOD",        ymin: 34.0, ymax: 62.0, title: "Unseen BIG-Bench Hard (%)" },
+    { m: "rcore", lbl: "Reasoning Core", ymin: 10.0, ymax: 31.0, title: "Reasoning Core (%)" },
+    { m: "gsm8k", lbl: "GSM8K",          ymin: 0.0,  ymax: 21.0, title: "GSM8K CoT (%)",        clipT3: "T:3p = 83.3%" },
+    { m: "heval", lbl: "HumanEval",      ymin: 0.0,  ymax: 11.0, title: "HumanEval pass@1 (%)", clipT3: "T:3p = 62.8%" },
     { m: "arc2",  lbl: "ARC-2 Cell",     ymin: 82.0, ymax: 98.0, title: "ARC-AGI-2 Cell (%)" }
   ];
 
   const CONV_LIST = [
-    { m: "rkl", lbl: "Reverse KL ↓" },
-    { m: "ppl", lbl: "Mean PPL ↓" }
+    { m: "rkl", lbl: "Reverse KL ↓" }
   ];
 
   let curV = "split";
@@ -1569,10 +1939,10 @@ body.quarto-dark .ci-pass-widget {
       svg.appendChild(el("text", { x, y: pT + h + 28, "text-anchor": "middle", style: "font:500 9.4px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)" }, f < 10 ? f.toFixed(1) : f.toFixed(0)));
     });
 
-    // Stage-3 12-pass ceiling (7.24 GFLOPs/tok)
+    // 64p OPD horizon across full plot
     const x12 = xf(7.24);
-    svg.appendChild(el("line", { x1: x12, y1: pT, x2: x12, y2: pT + h, style: "stroke:var(--r-muted);stroke-width:1.15;stroke-dasharray:4 4;opacity:0.65" }));
-    svg.appendChild(el("text", { x: x12 + 4, y: pT + 12, style: "font:600 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)" }, "12p Train"));
+    svg.appendChild(el("line", { x1: x12, y1: pT, x2: x12, y2: pT + h, style: "stroke:var(--r-muted);stroke-width:1.15;stroke-dasharray:4 4;opacity:0.60" }));
+    svg.appendChild(el("text", { x: x12 + 4, y: pT + 12, style: "font:600 9.4px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)" }, "Stage 3 (12p) → 64p OPD"));
 
     return { xf, yp };
   }
@@ -1648,21 +2018,6 @@ body.quarto-dark .ci-pass-widget {
       }));
     });
 
-    if (curTask === "zebra") {
-      svg.appendChild(el("polyline", {
-        points: ADAPTIVE_ZEBRA.map(a => `${axL.xf(a.flops)},${axL.yp(a.acc)}`).join(" "),
-        style: "fill:none;stroke:var(--cp-int);stroke-width:2.2;stroke-dasharray:5 3"
-      }));
-      ADAPTIVE_ZEBRA.forEach(a => svg.appendChild(el("circle", {
-        cx: axL.xf(a.flops), cy: axL.yp(a.acc), r: 4.1,
-        style: "fill:var(--cp-int);stroke:var(--r-bg);stroke-width:1.1"
-      })));
-      const aLast = ADAPTIVE_ZEBRA[2];
-      svg.appendChild(el("text", {
-        x: axL.xf(aLast.flops) - 5, y: axL.yp(aLast.acc) - 9, "text-anchor": "end",
-        style: "font:700 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-int)"
-      }, "★ ΔS Stop"));
-    }
     addHoverZones(xL, wL, pT, h, axL.xf);
 
     // PANEL B: Static World Knowledge (Always visible!)
@@ -1731,25 +2086,22 @@ body.quarto-dark .ci-pass-widget {
     const xR = 508, wR = 394;
     const isRkl = curConv === "rkl";
 
-    // PANEL A: Reverse KL or Mean PPL
-    const ymin = isRkl ? 0.96 : 4.5;
-    const ymax = isRkl ? 1.56 : 8.3;
-    const axL = drawAxes(xL, wL, pT, h, ymin, ymax, v => v.toFixed(isRkl ? 2 : 1), isRkl ? "Panel A · Teacher Reverse KL ↓" : "Panel A · Held-Out Mean Perplexity ↓");
+    // PANEL A: Reverse KL (64p OPD solid vs 12p Stage-3 dashed)
+    const ymin = 0.86;
+    const ymax = 1.56;
+    const axL = drawAxes(xL, wL, pT, h, ymin, ymax, v => v.toFixed(2), "Panel A · Teacher Reverse KL (12p vs. 64p OPD) ↓");
     svg.appendChild(el("line", { x1: axL.xf(STUD_FLOPS[hIdx]), y1: pT, x2: axL.xf(STUD_FLOPS[hIdx]), y2: pT + h, style: "stroke:var(--r-ink);stroke-width:1.3;opacity:0.3" }));
 
-    if (!isRkl) {
-      svg.appendChild(el("polyline", {
-        points: TEACH_FLOPS.map((f, i) => `${axL.xf(f)},${axL.yp(TEACH.ppl[i])}`).join(" "),
-        style: "fill:none;stroke:var(--cp-teach);stroke-width:2.6;stroke-linejoin:round"
-      }));
-      TEACH_FLOPS.forEach((f, i) => svg.appendChild(el("circle", {
-        cx: axL.xf(f), cy: axL.yp(TEACH.ppl[i]), r: 4.1,
-        style: "fill:var(--cp-teach);stroke:var(--r-bg);stroke-width:1.2"
-      })));
-      svg.appendChild(el("text", { x: axL.xf(11.99) + 5, y: axL.yp(5.132) + 4, style: "font:700 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-teach)" }, "4p ↑"));
-    }
+    svg.appendChild(el("polyline", {
+      points: STUD_FLOPS.map((f, i) => `${axL.xf(f)},${axL.yp(STUD.rkl12[i])}`).join(" "),
+      style: "fill:none;stroke:var(--r-muted);stroke-width:2.2;stroke-dasharray:5 3;opacity:0.85"
+    }));
+    svg.appendChild(el("text", {
+      x: axL.xf(35.84) - 6, y: axL.yp(1.2003) - 8, "text-anchor": "end",
+      style: "font:700 9.5px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--r-muted)"
+    }, "Before 64p OPD"));
 
-    const sLeft = STUD[curConv];
+    const sLeft = STUD.rkl;
     svg.appendChild(el("polyline", {
       points: STUD_FLOPS.map((f, i) => `${axL.xf(f)},${axL.yp(sLeft[i])}`).join(" "),
       style: "fill:none;stroke:var(--cp-stud);stroke-width:3.4;stroke-linejoin:round"
@@ -1758,6 +2110,10 @@ body.quarto-dark .ci-pass-widget {
       cx: axL.xf(f), cy: axL.yp(sLeft[i]), r: i === hIdx ? 5.8 : 4.2,
       style: `fill:var(--cp-stud);stroke:var(--r-bg);stroke-width:${i === hIdx ? 1.8 : 1.0}`
     })));
+    svg.appendChild(el("text", {
+      x: axL.xf(35.84) - 6, y: axL.yp(0.9204) + 15, "text-anchor": "end",
+      style: "font:700 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-stud)"
+    }, "After 64p OPD (flat to 64p)"));
     addHoverZones(xL, wL, pT, h, axL.xf);
 
     // PANEL B: Log10 Delta-S Contraction (Passes 2..64)
@@ -1806,10 +2162,10 @@ body.quarto-dark .ci-pass-widget {
     document.getElementById("ciPassHdr").textContent =
       `Selected Student Depth: ${pSel} ${pSel === 1 ? 'Pass' : 'Passes'} (${fSel.toFixed(2)} GFLOPs/tok) · Fixed-Point Minimum at 8p (5.04 GFLOPs/tok)`;
     document.getElementById("ciPassRows").innerHTML = [
-      { l: `Reverse KL (${pSel}p)`, c: "var(--cp-stud)", v: STUD.rkl[hIdx].toFixed(4) },
-      { l: `Mean Perplexity (${pSel}p)`, c: "var(--cp-stud2)", v: STUD.ppl[hIdx].toFixed(3) },
+      { l: `64p OPD Reverse KL (${pSel}p)`, c: "var(--cp-stud)", v: STUD.rkl[hIdx].toFixed(4) },
+      { l: `12p Stage-3 Reverse KL (${pSel}p)`, c: "var(--r-muted)", v: STUD.rkl12[hIdx].toFixed(4) },
       { l: `Memory Change ΔS (${pSel}p)`, c: "var(--cp-int)", v: dsVal !== null ? dsVal.toFixed(4) : "—" },
-      { l: "Contraction vs. Pass 2", c: "var(--cp-int)", v: dsVal !== null ? `${(0.6200 / dsVal).toFixed(1)}×` : "—" }
+      { l: "Contraction vs. Pass 2", c: "var(--cp-int)", v: dsVal !== null ? `${(0.6546 / dsVal).toFixed(1)}×` : "—" }
     ].map(r => `<div class="ci-pass-row"><span class="ci-pass-lbl"><i class="ci-pass-dot" style="background:${r.c}"></i>${r.l}</span><strong>${r.v}</strong></div>`).join("");
   }
 
@@ -1834,16 +2190,15 @@ body.quarto-dark .ci-pass-widget {
 })();
 </script>
 
-<p>Table 5 reports held-out distributional convergence to the three-pass teacher and <code>ΔS</code> memory contraction across one to sixty-four passes (<a href="#appendix-anatomy">Appendix A.2</a> lists per-domain perplexities). Table 6 compares native <code>Inkling-2-Mini</code> and <strong>Baby Inkling</strong> across the same pass depths on <strong>ZebraLogic</strong> (Direct and Verbal CoT), <strong>Reasoning Core</strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[25]</a></span>, <strong>ARC-AGI-2</strong> per-cell grid induction <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[26]</a></span>, <strong>HumanEval</strong>, <strong>GSM8K</strong>, <strong>MMLU</strong>, and <strong>ARC-Challenge</strong>, and Table 7 reports zero-parameter <code>ΔS</code> adaptive halting on <code>ZebraLogic</code>:</p>
+<p>Table 5 reports held-out reverse KL to the three-pass teacher before and after sixty-four-pass on-policy distillation alongside <code>ΔS</code> memory contraction, and Table 6 compares native <code>Inkling-2-Mini</code> against <strong>Baby Inkling</strong> across all benchmarks plus the per-problem seven-depth oracle ceiling:</p>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> Held-out forward and reverse teacher KL, mean validation perplexity, and <code>ΔS</code> contraction across one to sixty-four core passes.</caption>
+<caption><strong>Table 5.</strong> Held-out teacher reverse KL before and after sixty-four-pass on-policy distillation alongside <code>ΔS</code> contraction.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Passes</th>
 <th style="text-align: right;">FLOPs/tok</th>
-<th style="text-align: right;">Forward KL</th>
-<th style="text-align: right;">Reverse KL</th>
-<th style="text-align: right;">Mean PPL</th>
+<th style="text-align: right;">Stage-3 Reverse KL</th>
+<th style="text-align: right;"><code>64p</code> OPD Reverse KL</th>
 <th style="text-align: right;">Mean <code>ΔS</code></th>
 </tr>
 </thead>
@@ -1851,79 +2206,72 @@ body.quarto-dark .ci-pass-widget {
 <tr class="odd">
 <td style="text-align: right;"><code>1</code> Pass</td>
 <td style="text-align: right;"><code>1.19 G</code></td>
-<td style="text-align: right;"><code>0.7368</code></td>
 <td style="text-align: right;"><code>1.5116</code></td>
-<td style="text-align: right;"><code>7.868</code></td>
+<td style="text-align: right;"><code>1.2528</code></td>
 <td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="even">
 <td style="text-align: right;"><code>2</code> Passes</td>
 <td style="text-align: right;"><code>1.74 G</code></td>
-<td style="text-align: right;"><code>0.6301</code></td>
 <td style="text-align: right;"><code>1.2134</code></td>
-<td style="text-align: right;"><code>7.094</code></td>
-<td style="text-align: right;"><code>0.6200</code></td>
+<td style="text-align: right;"><code>1.0254</code></td>
+<td style="text-align: right;"><code>0.6546</code></td>
 </tr>
 <tr class="odd">
 <td style="text-align: right;"><code>4</code> Passes</td>
 <td style="text-align: right;"><code>2.84 G</code></td>
-<td style="text-align: right;"><code>0.5747</code></td>
 <td style="text-align: right;"><code>1.0663</code></td>
-<td style="text-align: right;"><code>6.739</code></td>
-<td style="text-align: right;"><code>0.2320</code></td>
+<td style="text-align: right;"><code>0.9164</code></td>
+<td style="text-align: right;"><code>0.2408</code></td>
 </tr>
 <tr class="even">
 <td style="text-align: right;"><code>8</code> Passes</td>
 <td style="text-align: right;"><code>5.04 G</code></td>
-<td style="text-align: right;"><strong><code>0.5679</code></strong></td>
 <td style="text-align: right;"><strong><code>1.0495</code></strong></td>
-<td style="text-align: right;"><strong><code>6.688</code></strong></td>
-<td style="text-align: right;"><code>0.0514</code></td>
+<td style="text-align: right;"><strong><code>0.9002</code></strong></td>
+<td style="text-align: right;"><code>0.0547</code></td>
 </tr>
 <tr class="odd">
 <td style="text-align: right;"><code>16</code> Passes</td>
 <td style="text-align: right;"><code>9.44 G</code></td>
-<td style="text-align: right;"><code>0.5745</code></td>
 <td style="text-align: right;"><code>1.0612</code></td>
-<td style="text-align: right;"><code>6.735</code></td>
-<td style="text-align: right;"><strong><code>0.0365</code></strong></td>
+<td style="text-align: right;"><code>0.9064</code></td>
+<td style="text-align: right;"><code>0.0357</code></td>
 </tr>
 <tr class="even">
 <td style="text-align: right;"><code>32</code> Passes</td>
 <td style="text-align: right;"><code>18.24 G</code></td>
-<td style="text-align: right;"><code>0.5889</code></td>
 <td style="text-align: right;"><code>1.0891</code></td>
-<td style="text-align: right;"><code>6.855</code></td>
-<td style="text-align: right;"><strong><code>0.0365</code></strong></td>
+<td style="text-align: right;"><code>0.9127</code></td>
+<td style="text-align: right;"><strong><code>0.0355</code></strong></td>
 </tr>
 <tr class="odd">
 <td style="text-align: right;"><code>64</code> Passes</td>
 <td style="text-align: right;"><code>35.84 G</code></td>
-<td style="text-align: right;"><code>0.6349</code></td>
 <td style="text-align: right;"><code>1.2003</code></td>
-<td style="text-align: right;"><code>7.202</code></td>
-<td style="text-align: right;"><code>0.0385</code></td>
+<td style="text-align: right;"><code>0.9204</code></td>
+<td style="text-align: right;"><code>0.0362</code></td>
 </tr>
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Test-time loop scaling across one to sixty-four passes on multi-step reasoning and coding versus memorized world knowledge.</caption>
+<caption><strong>Table 6.</strong> Test-time loop scaling across one to sixty-four passes on self-contained reasoning and coding versus closed-book factual recall.</caption>
 <thead>
 <tr class="header">
 <th rowspan="2" data-quarto-table-cell-role="th">Model</th>
 <th colspan="2" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Compute</th>
-<th colspan="6" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Reasoning &amp; Code</th>
-<th colspan="2" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">World Knowledge</th>
+<th colspan="6" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Self-Contained Reasoning &amp; Code</th>
+<th colspan="2" class="th-group grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Closed-Book QA</th>
 </tr>
 <tr class="header even">
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Passes</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">FLOPs/tok</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Zebra Direct</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Zebra CoT</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Reasoning Core</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-2 Cell</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">HumanEval</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Zebra</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">BBH OOD</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Reas Core</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">GSM8K</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-2</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">HumanEval</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">ARC-C</th>
 </tr>
@@ -1934,11 +2282,11 @@ body.quarto-dark .ci-pass-widget {
 <td class="grp-left" style="text-align: right;"><code>1</code></td>
 <td style="text-align: right;"><code>5.35 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>40.5%</code></td>
 <td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>2.5%</code></td>
 <td style="text-align: right;"><code>84.5%</code></td>
 <td style="text-align: right;"><code>1.8%</code></td>
-<td style="text-align: right;"><code>2.5%</code></td>
 <td class="grp-left" style="text-align: right;"><code>32.0%</code></td>
 <td style="text-align: right;"><code>45.4%</code></td>
 </tr>
@@ -1947,11 +2295,11 @@ body.quarto-dark .ci-pass-widget {
 <td class="grp-left" style="text-align: right;"><code>2</code></td>
 <td style="text-align: right;"><code>7.56 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
+<td style="text-align: right;"><code>54.1%</code></td>
 <td style="text-align: right;"><code>24.0%</code></td>
+<td style="text-align: right;"><code>7.5%</code></td>
 <td style="text-align: right;"><code>89.7%</code></td>
 <td style="text-align: right;"><code>0.0%</code></td>
-<td style="text-align: right;"><code>7.5%</code></td>
 <td class="grp-left" style="text-align: right;"><code>63.4%</code></td>
 <td style="text-align: right;"><code>59.3%</code></td>
 </tr>
@@ -1959,12 +2307,12 @@ body.quarto-dark .ci-pass-widget {
 <td><code>Inkling-2-Mini</code></td>
 <td class="grp-left" style="text-align: right;"><code>3</code></td>
 <td style="text-align: right;"><code>9.77 G</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>58.3%</code></strong></td>
-<td style="text-align: right;"><strong><code>37.5%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><strong><code>58.3%</code></strong></td>
 <td style="text-align: right;"><strong><code>28.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>83.3%</code></strong></td>
 <td style="text-align: right;"><strong><code>96.5%</code></strong></td>
 <td style="text-align: right;"><strong><code>62.8%</code></strong></td>
-<td style="text-align: right;"><strong><code>83.3%</code></strong></td>
 <td class="grp-left" style="text-align: right;"><strong><code>78.8%</code></strong></td>
 <td style="text-align: right;"><strong><code>67.5%</code></strong></td>
 </tr>
@@ -1973,10 +2321,10 @@ body.quarto-dark .ci-pass-widget {
 <td class="grp-left" style="text-align: right;"><code>4</code></td>
 <td style="text-align: right;"><code>11.99 G</code></td>
 <td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>46.3%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>84.8%</code></td>
 <td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>84.8%</code></td>
 <td style="text-align: right;"><code>—</code></td>
 <td class="grp-left" style="text-align: right;"><code>66.0%</code></td>
 <td style="text-align: right;"><code>60.2%</code></td>
@@ -1985,154 +2333,193 @@ body.quarto-dark .ci-pass-widget {
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>1</code></td>
 <td style="text-align: right;"><code>1.19 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>0.0%</code></td>
-<td style="text-align: right;"><code>8.3%</code></td>
-<td style="text-align: right;"><code>85.7%</code></td>
-<td style="text-align: right;"><code>1.8%</code></td>
-<td style="text-align: right;"><code>1.7%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
+<td style="text-align: right;"><code>38.0%</code></td>
+<td style="text-align: right;"><code>13.5%</code></td>
+<td style="text-align: right;"><code>3.3%</code></td>
+<td style="text-align: right;"><code>86.0%</code></td>
+<td style="text-align: right;"><code>0.6%</code></td>
+<td class="grp-left" style="text-align: right;"><code>21.6%</code></td>
 <td style="text-align: right;"><code>23.1%</code></td>
 </tr>
 <tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>2</code></td>
 <td style="text-align: right;"><code>1.74 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
-<td style="text-align: right;"><code>11.7%</code></td>
-<td style="text-align: right;"><code>10.4%</code></td>
-<td style="text-align: right;"><code>88.1%</code></td>
+<td class="grp-left" style="text-align: right;"><code>56.7%</code></td>
+<td style="text-align: right;"><code>39.1%</code></td>
+<td style="text-align: right;"><strong><code>21.9%</code></strong></td>
+<td style="text-align: right;"><code>13.3%</code></td>
+<td style="text-align: right;"><code>88.0%</code></td>
 <td style="text-align: right;"><code>6.1%</code></td>
-<td style="text-align: right;"><code>0.8%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.2%</code></td>
-<td style="text-align: right;"><code>23.4%</code></td>
+<td class="grp-left" style="text-align: right;"><code>22.8%</code></td>
+<td style="text-align: right;"><code>23.3%</code></td>
 </tr>
 <tr class="odd">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>4</code></td>
 <td style="text-align: right;"><code>2.84 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>45.0%</code></td>
-<td style="text-align: right;"><code>18.3%</code></td>
-<td style="text-align: right;"><code>10.4%</code></td>
-<td style="text-align: right;"><code>89.1%</code></td>
-<td style="text-align: right;"><strong><code>9.2%</code></strong></td>
-<td style="text-align: right;"><code>7.5%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.2%</code></td>
-<td style="text-align: right;"><code>24.2%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>60.0%</code></strong></td>
+<td style="text-align: right;"><code>42.7%</code></td>
+<td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>89.0%</code></td>
+<td style="text-align: right;"><code>7.3%</code></td>
+<td class="grp-left" style="text-align: right;"><code>23.2%</code></td>
+<td style="text-align: right;"><code>24.3%</code></td>
 </tr>
 <tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>8</code></td>
 <td style="text-align: right;"><code>5.04 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
-<td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>11.5%</code></td>
-<td style="text-align: right;"><strong><code>89.2%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>60.0%</code></strong></td>
+<td style="text-align: right;"><code>44.1%</code></td>
+<td style="text-align: right;"><code>19.8%</code></td>
+<td style="text-align: right;"><strong><code>17.5%</code></strong></td>
+<td style="text-align: right;"><strong><code>89.1%</code></strong></td>
 <td style="text-align: right;"><code>7.3%</code></td>
-<td style="text-align: right;"><code>6.7%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.4%</code></td>
-<td style="text-align: right;"><code>24.0%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>24.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>25.3%</code></strong></td>
 </tr>
 <tr class="odd">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>16</code></td>
 <td style="text-align: right;"><code>9.44 G</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>51.7%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><strong><code>44.2%</code></strong></td>
+<td style="text-align: right;"><code>18.8%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><strong><code>13.5%</code></strong></td>
-<td style="text-align: right;"><code>88.9%</code></td>
-<td style="text-align: right;"><code>7.9%</code></td>
-<td style="text-align: right;"><code>7.5%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.4%</code></td>
-<td style="text-align: right;"><code>23.8%</code></td>
+<td style="text-align: right;"><strong><code>89.1%</code></strong></td>
+<td style="text-align: right;"><strong><code>7.9%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>23.6%</code></td>
+<td style="text-align: right;"><code>24.4%</code></td>
 </tr>
 <tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>32</code></td>
 <td style="text-align: right;"><code>18.24 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>48.3%</code></td>
-<td style="text-align: right;"><strong><code>21.7%</code></strong></td>
-<td style="text-align: right;"><strong><code>13.5%</code></strong></td>
-<td style="text-align: right;"><code>88.7%</code></td>
-<td style="text-align: right;"><strong><code>9.2%</code></strong></td>
-<td style="text-align: right;"><strong><code>9.2%</code></strong></td>
-<td class="grp-left" style="text-align: right;"><strong><code>23.0%</code></strong></td>
-<td style="text-align: right;"><strong><code>24.6%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>56.7%</code></td>
+<td style="text-align: right;"><code>43.3%</code></td>
+<td style="text-align: right;"><code>17.7%</code></td>
+<td style="text-align: right;"><strong><code>17.5%</code></strong></td>
+<td style="text-align: right;"><code>89.0%</code></td>
+<td style="text-align: right;"><code>7.3%</code></td>
+<td class="grp-left" style="text-align: right;"><code>23.6%</code></td>
+<td style="text-align: right;"><code>24.7%</code></td>
 </tr>
 <tr class="odd">
 <td><strong><code>Baby Inkling</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>64</code></td>
 <td style="text-align: right;"><code>35.84 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
-<td style="text-align: right;"><code>20.0%</code></td>
-<td style="text-align: right;"><code>9.4%</code></td>
-<td style="text-align: right;"><code>88.0%</code></td>
-<td style="text-align: right;"><code>6.1%</code></td>
-<td style="text-align: right;"><code>6.7%</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.8%</code></td>
-<td style="text-align: right;"><code>24.3%</code></td>
+<td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
+<td style="text-align: right;"><code>43.4%</code></td>
+<td style="text-align: right;"><code>18.8%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>89.0%</code></td>
+<td style="text-align: right;"><code>7.3%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>24.0%</code></strong></td>
+<td style="text-align: right;"><code>24.7%</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>Baby Inkling</code> Oracle</strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>2.2</code></strong></td>
+<td style="text-align: right;"><strong><code>1.86 G</code></strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>75.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>64.3%</code></strong></td>
+<td style="text-align: right;"><strong><code>30.2%</code></strong></td>
+<td style="text-align: right;"><strong><code>31.7%</code></strong></td>
+<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><strong><code>11.6%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>—</code></td>
 </tr>
 </tbody>
 </table>
+<p>Three findings stand out across Figure 3 and Tables 5–6:</p>
+<ul>
+<li><strong>Deleted factual recall stays flat across sixty-four passes.</strong> Removing <code>120</code> of <code>128</code> routed experts per layer strips out static encyclopedic facts (<code>MMLU</code> and <code>ARC-Challenge</code> science QA, distinct from <code>ARC-AGI-2</code> visual grid induction), and scaling test-time compute thirty-fold leaves closed-book accuracy flat even after on-policy distillation against the unpruned teacher.</li>
+<li><strong>Self-contained reasoning generalizes out-of-distribution with silent loops.</strong> On <code>1,750</code> unseen <code>BIG-Bench Hard</code> items (<code>0%</code> prompt overlap with any distillation stage), on-policy distilled <code>Baby Inkling</code> starts at the exact same Pass-1 accuracy as the teacher-forced checkpoint—confirming zero factual memorization was added—and climbs steadily through sixteen passes, while surpassing the three-pass unpruned teacher on <code>ZebraLogic</code> in under a third of the per-token FLOPs.</li>
+<li><strong>Sixty-four-pass full-backprop OPD cures late-horizon collapse and exposes large per-problem oracle headroom.</strong> Extending on-policy reverse-KL supervision across all sixty-four passes slashes deep-pass KL drift seven-fold—closely tracking <strong>Parcae</strong>’s saturating exponential test-time decay law <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> rather than an unbounded power law—while the seven-depth per-problem oracle outperforms even the three-pass <code>26.1B</code> teacher on <code>ZebraLogic</code> and <code>BIG-Bench Hard</code> at roughly two passes on average.</li>
+</ul>
+</section>
+<section id="silent-recurrence-vs.-verbal-chain-of-thought" class="level3">
+<h3 class="anchored" data-anchor-id="silent-recurrence-vs.-verbal-chain-of-thought">2. Silent Recurrence vs.&nbsp;Verbal Chain-of-Thought</h3>
+<p>To test when latent recurrence substitutes for generated tokens and when the two axes compound, Table 7 evaluates <strong>Baby Inkling</strong> under silent direct answering (<code>No-CoT</code>) versus open-ended chain-of-thought generation (<code>Verbal CoT</code>) across loop depths, recording total active problem GFLOPs across prompt prefill plus generated tokens:</p>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Zero-parameter early stopping on memory change <code>ΔS</code> versus fixed loop depths on <code>ZebraLogic</code>.</caption>
+<caption><strong>Table 7.</strong> Silent recurrence versus verbal chain-of-thought accuracy and total active problem GFLOPs across loop depths.</caption>
 <thead>
 <tr class="header">
-<th>Stopping Rule</th>
-<th style="text-align: right;">Threshold</th>
-<th style="text-align: right;">Mean Passes</th>
-<th style="text-align: right;">FLOPs/tok</th>
-<th style="text-align: right;">Zebra Direct</th>
+<th style="text-align: right;">Passes</th>
+<th style="text-align: right;">Zebra No-CoT</th>
+<th style="text-align: right;">Zebra CoT</th>
+<th style="text-align: right;">BBH No-CoT</th>
+<th style="text-align: right;">BBH CoT</th>
+<th style="text-align: right;">GSM8K No-CoT</th>
+<th style="text-align: right;">GSM8K CoT</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Fixed <code>4</code> Passes</td>
-<td style="text-align: right;"><code>—</code></td>
-<td style="text-align: right;"><code>4.00</code></td>
-<td style="text-align: right;"><code>2.84 G</code></td>
-<td style="text-align: right;"><code>45.0%</code></td>
+<td style="text-align: right;"><code>1</code> Pass</td>
+<td style="text-align: right;"><code>45.0%</code> · <code>222 G</code></td>
+<td style="text-align: right;"><code>15.0%</code> · <code>1,310 G</code></td>
+<td style="text-align: right;"><code>40.0%</code> · <code>180 G</code></td>
+<td style="text-align: right;"><code>7.6%</code> · <code>942 G</code></td>
+<td style="text-align: right;"><code>1.7%</code> · <code>124 G</code></td>
+<td style="text-align: right;"><code>4.2%</code> · <code>572 G</code></td>
 </tr>
 <tr class="even">
-<td><code>ΔS</code> Fast Halt</td>
-<td style="text-align: right;"><code>0.42</code></td>
-<td style="text-align: right;"><code>3.13</code></td>
-<td style="text-align: right;"><code>2.36 G</code></td>
-<td style="text-align: right;"><code>43.3%</code></td>
+<td style="text-align: right;"><code>2</code> Passes</td>
+<td style="text-align: right;"><code>56.7%</code> · <code>324 G</code></td>
+<td style="text-align: right;"><strong><code>21.7%</code></strong> · <code>1,916 G</code></td>
+<td style="text-align: right;"><code>40.0%</code> · <code>263 G</code></td>
+<td style="text-align: right;"><code>8.6%</code> · <code>1,364 G</code></td>
+<td style="text-align: right;"><code>0.0%</code> · <code>184 G</code></td>
+<td style="text-align: right;"><code>14.2%</code> · <code>602 G</code></td>
 </tr>
 <tr class="odd">
-<td><code>ΔS</code> Balanced Halt</td>
-<td style="text-align: right;"><code>0.22</code></td>
-<td style="text-align: right;"><code>4.30</code></td>
-<td style="text-align: right;"><code>3.00 G</code></td>
-<td style="text-align: right;"><code>45.0%</code></td>
+<td style="text-align: right;"><code>4</code> Passes</td>
+<td style="text-align: right;"><strong><code>60.0%</code></strong> · <code>529 G</code></td>
+<td style="text-align: right;"><code>18.3%</code> · <code>3,127 G</code></td>
+<td style="text-align: right;"><code>46.7%</code> · <code>428 G</code></td>
+<td style="text-align: right;"><code>8.6%</code> · <code>2,234 G</code></td>
+<td style="text-align: right;"><code>0.0%</code> · <code>296 G</code></td>
+<td style="text-align: right;"><code>15.8%</code> · <code>1,132 G</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>ΔS</code> Settled Halt</strong></td>
-<td style="text-align: right;"><strong><code>0.09</code></strong></td>
-<td style="text-align: right;"><strong><code>7.73</code></strong></td>
-<td style="text-align: right;"><strong><code>4.88 G</code></strong></td>
-<td style="text-align: right;"><strong><code>50.0%</code></strong></td>
+<td style="text-align: right;"><code>8</code> Passes</td>
+<td style="text-align: right;"><strong><code>60.0%</code></strong> · <code>938 G</code></td>
+<td style="text-align: right;"><code>18.3%</code> · <code>5,549 G</code></td>
+<td style="text-align: right;"><strong><code>51.4%</code></strong> · <code>759 G</code></td>
+<td style="text-align: right;"><code>8.6%</code> · <code>3,885 G</code></td>
+<td style="text-align: right;"><code>0.0%</code> · <code>526 G</code></td>
+<td style="text-align: right;"><code>16.7%</code> · <code>1,938 G</code></td>
 </tr>
 <tr class="odd">
-<td>Fixed <code>8</code> Passes</td>
-<td style="text-align: right;"><code>—</code></td>
-<td style="text-align: right;"><code>8.00</code></td>
-<td style="text-align: right;"><code>5.04 G</code></td>
-<td style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>16</code> Passes</td>
+<td style="text-align: right;"><code>58.3%</code> · <code>1,758 G</code></td>
+<td style="text-align: right;"><code>11.7%</code> · <code>10,393 G</code></td>
+<td style="text-align: right;"><code>42.9%</code> · <code>1,421 G</code></td>
+<td style="text-align: right;"><code>8.6%</code> · <code>7,346 G</code></td>
+<td style="text-align: right;"><code>0.8%</code> · <code>986 G</code></td>
+<td style="text-align: right;"><code>15.8%</code> · <code>3,696 G</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>32</code> Passes</td>
+<td style="text-align: right;"><code>56.7%</code> · <code>3,398 G</code></td>
+<td style="text-align: right;"><code>15.0%</code> · <code>20,082 G</code></td>
+<td style="text-align: right;"><code>42.9%</code> · <code>2,746 G</code></td>
+<td style="text-align: right;"><strong><code>10.5%</code></strong> · <code>14,209 G</code></td>
+<td style="text-align: right;"><code>0.8%</code> · <code>1,903 G</code></td>
+<td style="text-align: right;"><strong><code>17.5%</code></strong> · <code>7,288 G</code></td>
 </tr>
 </tbody>
 </table>
-<p>Three findings stand out across Figure 2 and Tables 5–7:</p>
-<ul>
-<li><strong>Deleted world knowledge stays flat across sixty-four passes.</strong> Removing <code>120</code> of <code>128</code> routed experts per layer strips out static encyclopedic facts (<code>MMLU</code>, <code>ARC-Challenge</code>, and web-prose perplexity in <a href="#appendix-anatomy">Appendix A.2</a>), and scaling test-time compute thirty-fold leaves world-knowledge accuracy flat because extra loops cannot reconstruct pruned factual weights.</li>
-<li><strong>Reasoning and code climb with test-time FLOPs well past the training horizon.</strong> Because each core visit of <code>Baby Inkling</code> costs one-quarter the active FLOPs of a teacher pass, investing extra passes lifts accuracy across every reasoning and coding suite through sixteen to thirty-two passes—beating one- and two-pass <code>Inkling-2-Mini</code> on <code>ZebraLogic</code> (Direct and CoT), <code>HumanEval</code>, and <code>GSM8K</code> at lower active FLOPs, while <code>ΔS</code> stopping matches eight-pass <code>ZebraLogic</code> accuracy earlier on converged puzzles.</li>
-<li><strong>Damped stability without Pass-4 collapse—and the fixed-horizon boundary at Pass 64.</strong> Whereas native <code>Inkling-2-Mini</code> regresses sharply on Pass 4 across every benchmark, anchoring <code>Lane 0</code> of <code>H</code> and decaying stale fast-weight entries in <code>S</code> keep <code>ΔS</code> bounded all the way to Pass 64 <span class="citation" data-cites="logan2026fixedpoint"><a href="#ref-logan2026fixedpoint" role="doc-biblioref">[19]</a></span>. Pushing more than five-fold beyond the twelve-pass Stage-3 distillation ceiling finally produces a shallow validation U-curve and mild accuracy softening (<strong>latent overthinking</strong> <span class="citation" data-cites="chen2026rethinking le2026survey"><a href="#ref-chen2026rethinking" role="doc-biblioref">[27]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[28]</a></span>), defining a clear target for sixty-four-pass on-policy distillation and learned early exit <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[29]</a></span>.</li>
-</ul>
+<p>On self-contained constraint satisfaction (<code>ZebraLogic</code> and open-ended <code>BIG-Bench Hard</code>), silent loops solve the global constraint graph directly in hidden state—outperforming unguided verbal chains at five-fold lower total problem compute. On multi-step decimal arithmetic (<code>GSM8K</code>), silent loops alone fail without an external token scratchpad, whereas combining concise verbal steps with recurrent passes triples accuracy from Pass 1 to Pass 2 at virtually unchanged total problem FLOPs because deeper passes shorten the generated reasoning trace by over a third.</p>
 </section>
-<section id="nine-arm-surgical-architecture-ablation" class="level3">
-<h3 class="anchored" data-anchor-id="nine-arm-surgical-architecture-ablation">2. Nine-Arm Surgical Architecture Ablation</h3>
-<p>Figure 3 pairs the teacher’s core expert-overlap profile across <code>B2</code> and <code>B3</code> (Panel A) against the equal-token Stage-1 Pareto frontier across all nine surgical depth-and-FFN candidates (Panel B), and Table 8 reports the full Stage-1 comparison:</p>
+<section id="nine-arm-surgical-ablation-and-recurrence-worth" class="level3">
+<h3 class="anchored" data-anchor-id="nine-arm-surgical-ablation-and-recurrence-worth">3. Nine-Arm Surgical Ablation and Recurrence Worth</h3>
+<p>Figure 4 pairs the teacher’s core expert-overlap profile across <code>B2</code> and <code>B3</code> (Panel A) against the equal-token Stage-1 Pareto frontier across all nine surgical depth-and-FFN candidates (Panel B), and Table 8 reports the full Stage-1 comparison:</p>
 <style>
 .ci-abl-widget {
   --r-bg: #fcfcfb;
@@ -2238,7 +2625,7 @@ body.quarto-dark .ci-abl-widget {
     <div class="ci-abl-hdr" id="ciAblHdr"></div>
     <div class="ci-abl-rows" id="ciAblRows"></div>
   </div>
-  <div class="ci-abl-cap"><strong>Figure 3.</strong> Pass-1 versus Pass-3 top-eight expert overlap across teacher core layers (Panel A) alongside the nine-arm Stage-1 compression frontier against active inference compute (Panel B).</div>
+  <div class="ci-abl-cap"><strong>Figure 4.</strong> Pass-1 versus Pass-3 top-eight expert overlap across teacher core layers (Panel A) alongside the nine-arm Stage-1 compression frontier (Panel B).</div>
 </div>
 
 <script>
@@ -2497,9 +2884,415 @@ body.quarto-dark .ci-abl-widget {
 <li><strong>Routed <code>MoE-8</code> (<code>top-2</code>) Pareto-dominates <code>Dense-3</code> at strictly lower FLOPs.</strong> Keeping eight routed specialists preserves pass-by-pass expert rotation while activating only two expert widths per token instead of three.</li>
 <li><strong>Full <code>[5 Local + 1 Full*]</code> bucket structure avoids the micro-cut cliff.</strong> Dropping below one complete six-layer core bucket triggers a steep perplexity jump, whereas <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code> captures the elbow of the curve at half the stored footprint, active FLOPs, and KV slots of the twenty-four-layer <code>6 + 12 + 6</code> cut.</li>
 </ul>
+<p>Fitting <strong>Schwethelm et al.</strong>’s parametric recurrence-worth scaling law <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> across all equal-token Stage-1 depth tiers and recurrence counts (Figure 5) quantifies why <code>B3 + H + S</code> scales asymmetrically across tasks: pass-specialized <code>B3</code> routing substantially lifts effective parameter gain per recurrence over static-expert <code>B2</code>, and decomposing by domain reveals near-zero effective depth gain on pruned closed-book facts alongside strong effective depth multiplication on mathematics and symbolic code—allowing the ten-layer core at eight passes to match the code modeling capacity of nearly twenty-eight unique layers.</p>
+<style>
+.ci-phi-widget {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --ph-stud: #059669;
+  --ph-c1:   #d97706;
+  --ph-c2:   #0284c7;
+  --ph-c3:   #059669;
+  --ph-c4:   #7c3aed;
+  --ph-ref:  #6b7280;
+  --ph-bad:  #dc2626;
+
+  margin: 1.4rem 0 1.8rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 16px 18px 14px;
+  color: var(--r-ink);
+}
+body.quarto-dark .ci-phi-widget {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --ph-stud: #6ee7b7;
+  --ph-c1:   #fbbf24;
+  --ph-c2:   #38bdf8;
+  --ph-c3:   #6ee7b7;
+  --ph-c4:   #c084fc;
+  --ph-ref:  #9ca3af;
+  --ph-bad:  #f87171;
+}
+.ci-phi-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ci-phi-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ci-phi-btn {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ci-phi-btn.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+.ci-phi-svg { width: 100%; margin-bottom: 10px; }
+.ci-phi-svg svg { width: 100%; height: auto; display: block; }
+.ci-phi-board {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+.ci-phi-hdr {
+  font: 700 0.79rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--r-line);
+}
+.ci-phi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 7px;
+}
+.ci-phi-cell {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 5px 9px;
+  font: 0.77rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ci-phi-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+.ci-phi-cap {
+  margin-top: 10px;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  color: var(--r-muted);
+}
+.ci-phi-cap strong { color: var(--r-ink); }
+</style>
+
+<div class="ci-phi-widget" id="ci-phi-root">
+  <div class="ci-phi-bar">
+    <div class="ci-phi-btns" id="ci-phi-domains">
+      <button type="button" class="ci-phi-btn active" data-dom="mean">Overall Mixture</button>
+      <button type="button" class="ci-phi-btn" data-dom="code">Code &amp; Logic</button>
+      <button type="button" class="ci-phi-btn" data-dom="math">Mathematics</button>
+      <button type="button" class="ci-phi-btn" data-dom="prose">Web Prose</button>
+    </div>
+    <div class="ci-phi-btns" id="ci-phi-ffns">
+      <button type="button" class="ci-phi-btn active" data-ffn="moe">MoE-8 Family</button>
+      <button type="button" class="ci-phi-btn" data-ffn="dense">Dense-3 Family</button>
+    </div>
+  </div>
+  <div class="ci-phi-svg" id="ci-phi-svg-wrap"></div>
+  <div class="ci-phi-board">
+    <div class="ci-phi-hdr" id="ci-phi-hdr"></div>
+    <div class="ci-phi-grid" id="ci-phi-grid"></div>
+  </div>
+  <div class="ci-phi-cap" id="ci-phi-cap">
+    <strong>Figure 5.</strong> Effective parameter collapse across physical depths and loop counts (Panel A) alongside recurrence equivalence across surgical anatomy and domains (Panel B).
+  </div>
+</div>
+
+<script>
+(function() {
+  var root = document.getElementById("ci-phi-root");
+  if (!root) return;
+
+  var DATA = {
+    moe: {
+      label: "MoE-8 + B3 Family",
+      b2_phi: { mean: 0.390, code: 0.650, math: 0.500, prose: 0.310 },
+      fits: {
+        mean:  { phi: 0.520, alpha: 0.73, E: 1.6828, A: 0.7881, r2: 0.969, name: "Overall 4-Domain" },
+        code:  { phi: 0.665, alpha: 1.38, E: 1.3970, A: 0.2773, r2: 0.963, name: "Code & Symbolic Logic" },
+        math:  { phi: 0.577, alpha: 0.66, E: 0.6822, A: 0.8504, r2: 0.973, name: "Mathematics" },
+        prose: { phi: 0.442, alpha: 0.47, E: 2.2757, A: 1.4205, r2: 0.971, name: "Web Prose" }
+      },
+      cuts: [
+        { name: "1+2+1 (4L)",    color: "var(--ph-c2)", No: 0.4791, Nr: 0.1842, pts: [
+          { r: 1, mean: 2.7999, prose: 4.0734, math: 1.8290, code: 1.9116 },
+          { r: 2, mean: 2.6452, prose: 3.9251, math: 1.6905, code: 1.7649 },
+          { r: 4, mean: 2.5073, prose: 3.7687, math: 1.5523, code: 1.6646 },
+          { r: 6, mean: 2.4587, prose: 3.7122, math: 1.4996, code: 1.6338 },
+          { r: 8, mean: 2.4444, prose: 3.6943, math: 1.4820, code: 1.6297 }
+        ]},
+        { name: "2+6+2 B3 (10L)", color: "var(--ph-c3)", No: 0.6640, Nr: 0.5535, pts: [
+          { r: 1, mean: 2.4030, prose: 3.6139, math: 1.4748, code: 1.6320 },
+          { r: 2, mean: 2.3342, prose: 3.5457, math: 1.4043, code: 1.5740 },
+          { r: 4, mean: 2.1995, prose: 3.3888, math: 1.2273, code: 1.5025 },
+          { r: 6, mean: 2.1797, prose: 3.3655, math: 1.1988, code: 1.4962 },
+          { r: 8, mean: 2.1844, prose: 3.3700, math: 1.2054, code: 1.5017 }
+        ]},
+        { name: "6+12+6 (24L)",  color: "var(--ph-c4)", No: 1.3988, Nr: 1.1038, pts: [
+          { r: 1, mean: 2.0216, prose: 3.1256, math: 1.1003, code: 1.4348 },
+          { r: 2, mean: 1.9634, prose: 3.0515, math: 1.0131, code: 1.4094 },
+          { r: 4, mean: 1.9562, prose: 3.0357, math: 0.9948, code: 1.4156 },
+          { r: 6, mean: 1.9670, prose: 3.0440, math: 1.0052, code: 1.4279 },
+          { r: 8, mean: 1.9801, prose: 3.0561, math: 1.0189, code: 1.4410 }
+        ]}
+      ]
+    },
+    dense: {
+      label: "Dense-3 + B3 Family",
+      b2_phi: { mean: 0.507, code: 0.665, math: 0.530, prose: 0.377 },
+      fits: {
+        mean:  { phi: 0.567, alpha: 1.04, E: 1.9019, A: 0.4358, r2: 0.979, name: "Overall 4-Domain" },
+        code:  { phi: 0.682, alpha: 1.49, E: 1.4092, A: 0.1734, r2: 0.972, name: "Code & Symbolic Logic" },
+        math:  { phi: 0.567, alpha: 0.78, E: 0.8293, A: 0.5790, r2: 0.980, name: "Mathematics" },
+        prose: { phi: 0.517, alpha: 0.95, E: 2.9456, A: 0.5869, r2: 0.981, name: "Web Prose" }
+      },
+      cuts: [
+        { name: "1+1+1 (3L)",    color: "var(--ph-c1)", No: 0.3987, Nr: 0.0519, pts: [
+          { r: 1, mean: 2.9162, prose: 4.2147, math: 1.9282, code: 1.9834 },
+          { r: 2, mean: 2.8243, prose: 4.1387, math: 1.8427, code: 1.8825 },
+          { r: 4, mean: 2.7449, prose: 4.0568, math: 1.7689, code: 1.8127 },
+          { r: 6, mean: 2.7191, prose: 4.0237, math: 1.7443, code: 1.7956 },
+          { r: 8, mean: 2.7114, prose: 4.0118, math: 1.7371, code: 1.7932 }
+        ]},
+        { name: "1+2+1 (4L)",    color: "var(--ph-c2)", No: 0.3994, Nr: 0.1045, pts: [
+          { r: 1, mean: 2.8587, prose: 4.1233, math: 1.8851, code: 1.9641 },
+          { r: 2, mean: 2.6982, prose: 3.9620, math: 1.7515, code: 1.8130 },
+          { r: 4, mean: 2.5486, prose: 3.7997, math: 1.6135, code: 1.6950 },
+          { r: 6, mean: 2.5006, prose: 3.7445, math: 1.5672, code: 1.6629 },
+          { r: 8, mean: 2.4875, prose: 3.7279, math: 1.5533, code: 1.6572 }
+        ]},
+        { name: "2+6+2 B3 (10L)", color: "var(--ph-c3)", No: 0.5047, Nr: 0.3145, pts: [
+          { r: 1, mean: 2.4781, prose: 3.7081, math: 1.5440, code: 1.6565 },
+          { r: 2, mean: 2.3782, prose: 3.5915, math: 1.4552, code: 1.5812 },
+          { r: 4, mean: 2.2771, prose: 3.4782, math: 1.3355, code: 1.5279 },
+          { r: 6, mean: 2.2596, prose: 3.4582, math: 1.3150, code: 1.5215 },
+          { r: 8, mean: 2.2649, prose: 3.4640, math: 1.3220, code: 1.5262 }
+        ]},
+        { name: "6+12+6 (24L)",  color: "var(--ph-c4)", No: 0.9208, Nr: 0.6258, pts: [
+          { r: 1, mean: 2.1182, prose: 3.2697, math: 1.1958, code: 1.4575 },
+          { r: 2, mean: 2.0621, prose: 3.1999, math: 1.1139, code: 1.4348 },
+          { r: 4, mean: 2.0535, prose: 3.1853, math: 1.0958, code: 1.4360 },
+          { r: 6, mean: 2.0611, prose: 3.1912, math: 1.1029, code: 1.4435 },
+          { r: 8, mean: 2.0709, prose: 3.2004, math: 1.1136, code: 1.4520 }
+        ]}
+      ]
+    }
+  };
+
+  var curDom = "mean";
+  var curFfn = "moe";
+  var hoverInfo = null;
+
+  function render() {
+    var fam = DATA[curFfn];
+    var fit = fam.fits[curDom];
+    var W = 880, H = 322;
+    var pA = { x0: 56, x1: 424, y0: 38, y1: 270 };
+    var pB = { x0: 576, x1: 852, y0: 44, y1: 274 };
+
+    // Collect all PPL & N_eff ranges for Panel A
+    var allPts = [];
+    fam.cuts.forEach(function(c) {
+      c.pts.forEach(function(pt) {
+        var neff = c.No + Math.pow(pt.r, fit.phi) * c.Nr;
+        var ppl = Math.exp(pt[curDom]);
+        allPts.push({ cut: c.name, color: c.color, r: pt.r, neff: neff, ppl: ppl, stored: c.No + c.Nr });
+      });
+    });
+
+    var xMin = Math.min.apply(null, allPts.map(function(p) { return p.neff; })) * 0.92;
+    var xMax = Math.max.apply(null, allPts.map(function(p) { return p.neff; })) * 1.05;
+    var yMinPpl = Math.min.apply(null, allPts.map(function(p) { return p.ppl; })) * 0.92;
+    var yMaxPpl = Math.max.apply(null, allPts.map(function(p) { return p.ppl; })) * 1.06;
+
+    function xNeff(n) {
+      var t = (Math.log(n) - Math.log(xMin)) / (Math.log(xMax) - Math.log(xMin));
+      return pA.x0 + t * (pA.x1 - pA.x0);
+    }
+    function yPpl(ppl) {
+      var t = (Math.log(ppl) - Math.log(yMinPpl)) / (Math.log(yMaxPpl) - Math.log(yMinPpl));
+      return pA.y1 - t * (pA.y1 - pA.y0);
+    }
+
+    var svg = [];
+    svg.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Iso-Depth Recurrence Equivalence Scaling Law">');
+
+    svg.push('<text x="' + pA.x0 + '" y="20" fill="var(--r-ink)" font-size="12.5" font-weight="700">Panel A · PPL vs. Effective Parameters N_eff(r) (φ = ' + fit.phi.toFixed(2) + ', R² = ' + fit.r2.toFixed(3) + ')</text>');
+    svg.push('<text x="458" y="20" fill="var(--r-ink)" font-size="12.5" font-weight="700">Panel B · Recurrence Exponent φ by Anatomy &amp; Domain</text>');
+
+    // Panel A horizontal grid
+    for (var gi = 0; gi <= 4; gi++) {
+      var frac = gi / 4.0;
+      var pplVal = Math.exp(Math.log(yMinPpl) + frac * (Math.log(yMaxPpl) - Math.log(yMinPpl)));
+      var yy = yPpl(pplVal);
+      svg.push('<line x1="' + pA.x0 + '" y1="' + yy.toFixed(1) + '" x2="' + pA.x1 + '" y2="' + yy.toFixed(1) + '" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="' + (gi === 0 ? 'none' : '3,3') + '"/>');
+      svg.push('<text x="' + (pA.x0 - 7) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" fill="var(--r-muted)" font-size="10" font-family="ui-monospace, monospace">' + pplVal.toFixed(pplVal >= 15 ? 0 : 1) + '</text>');
+    }
+
+    // Panel A x-axis ticks
+    var xTickCandidates = [0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.5];
+    xTickCandidates.forEach(function(xt) {
+      if (xt >= xMin && xt <= xMax) {
+        var xx = xNeff(xt);
+        svg.push('<text x="' + xx.toFixed(1) + '" y="' + (pA.y1 + 16) + '" text-anchor="middle" fill="var(--r-muted)" font-size="10" font-family="ui-monospace, monospace">' + xt + 'B</text>');
+      }
+    });
+    svg.push('<text x="' + ((pA.x0 + pA.x1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--r-muted)" font-size="11">Effective Stored Capacity N_once + r^φ · N_rec (log scale)</text>');
+
+    // Smooth fitted power-law curve PPL(N_eff) = exp(E + A * N_eff^(-alpha))
+    var curvePts = [];
+    for (var si = 0; si <= 50; si++) {
+      var nCur = Math.exp(Math.log(xMin) + (si / 50.0) * (Math.log(xMax) - Math.log(xMin)));
+      var pCur = Math.exp(fit.E + fit.A * Math.pow(nCur, -fit.alpha));
+      if (pCur >= yMinPpl * 0.95 && pCur <= yMaxPpl * 1.05) {
+        curvePts.push(xNeff(nCur).toFixed(1) + "," + yPpl(pCur).toFixed(1));
+      }
+    }
+    svg.push('<polyline fill="none" stroke="var(--r-ink)" stroke-width="2.0" stroke-dasharray="5,4" opacity="0.65" points="' + curvePts.join(" ") + '"/>');
+
+    // Connect each physical cut across r = 1..8
+    fam.cuts.forEach(function(c) {
+      var cLine = c.pts.map(function(pt) {
+        var neff = c.No + Math.pow(pt.r, fit.phi) * c.Nr;
+        return xNeff(neff).toFixed(1) + "," + yPpl(Math.exp(pt[curDom])).toFixed(1);
+      });
+      svg.push('<polyline fill="none" stroke="' + c.color + '" stroke-width="2.2" points="' + cLine.join(" ") + '"/>');
+    });
+
+    allPts.forEach(function(p, idx) {
+      var isB3 = p.cut.indexOf("2+6+2") === 0;
+      var rad = isB3 ? 5.0 : 4.0;
+      svg.push('<circle cx="' + xNeff(p.neff).toFixed(1) + '" cy="' + yPpl(p.ppl).toFixed(1) + '" r="' + rad + '" fill="' + p.color + '" stroke="var(--r-bg)" stroke-width="1.4" style="cursor:pointer" data-pt="' + idx + '"/>');
+    });
+
+    // Cut legend inside Panel A top-right
+    fam.cuts.forEach(function(c, ci) {
+      var lx = pA.x1 - 112, ly = pA.y0 + 12 + ci * 16;
+      svg.push('<circle cx="' + lx + '" cy="' + (ly - 3.5) + '" r="4" fill="' + c.color + '"/>');
+      svg.push('<text x="' + (lx + 9) + '" y="' + ly + '" fill="var(--r-ink)" font-size="10.2" font-weight="600">' + c.name + '</text>');
+    });
+
+    // Panel B: Horizontal bars for phi in [0, 0.85]
+    var bars = [
+      { lbl: "Factual QA (MMLU / ARC-C)", phi: 0.02, disp: "≈0.00", color: "var(--ph-bad)" },
+      { lbl: "Truncated BPTT (Schwethelm)", phi: 0.38, disp: "0.38", color: "var(--ph-ref)" },
+      { lbl: "Static Core B2 (" + curFfn.toUpperCase() + ")", phi: fam.b2_phi.mean, disp: fam.b2_phi.mean.toFixed(2), color: "var(--ph-c1)" },
+      { lbl: "Vanilla Looped (Schwethelm)", phi: 0.46, disp: "0.46", color: "var(--ph-ref)" },
+      { lbl: "B3 + H + S · Web Prose", phi: fam.fits.prose.phi, disp: fam.fits.prose.phi.toFixed(2), color: "var(--ph-c2)" },
+      { lbl: "B3 + H + S · Mathematics", phi: fam.fits.math.phi, disp: fam.fits.math.phi.toFixed(2), color: "var(--ph-stud)" },
+      { lbl: "Scratch HC (Schwethelm)", phi: 0.65, disp: "0.65", color: "var(--ph-ref)" },
+      { lbl: "B3 + H + S · Code & Logic", phi: fam.fits.code.phi, disp: fam.fits.code.phi.toFixed(2), color: "var(--ph-c4)" }
+    ];
+    var phiMax = 0.80;
+    function xPhi(v) { return pB.x0 + (Math.min(v, phiMax) / phiMax) * (pB.x1 - pB.x0); }
+
+    [0.0, 0.2, 0.4, 0.6, 0.8].forEach(function(pt) {
+      var xp = xPhi(pt);
+      svg.push('<line x1="' + xp.toFixed(1) + '" y1="' + (pB.y0 - 6) + '" x2="' + xp.toFixed(1) + '" y2="' + pB.y1 + '" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="' + (pt === 0 ? 'none' : '3,3') + '"/>');
+      svg.push('<text x="' + xp.toFixed(1) + '" y="' + (pB.y1 + 15) + '" text-anchor="middle" fill="var(--r-muted)" font-size="10" font-family="ui-monospace, monospace">' + pt.toFixed(1) + '</text>');
+    });
+    svg.push('<text x="' + ((pB.x0 + pB.x1) / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--r-muted)" font-size="11">Recurrence-Equivalence Exponent φ (1.0 = full unique layers)</text>');
+
+    var rowH = (pB.y1 - pB.y0) / bars.length;
+    bars.forEach(function(b, bi) {
+      var cy = pB.y0 + bi * rowH + rowH * 0.5;
+      var bw = Math.max(3, xPhi(b.phi) - pB.x0);
+      svg.push('<text x="' + (pB.x0 - 6) + '" y="' + (cy + 3.5).toFixed(1) + '" text-anchor="end" fill="var(--r-ink)" font-size="10" font-weight="' + (b.lbl.indexOf("B3") === 0 ? '700' : '500') + '">' + b.lbl + '</text>');
+      svg.push('<rect x="' + pB.x0 + '" y="' + (cy - 7).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="14" rx="3.5" fill="' + b.color + '" opacity="0.88"/>');
+      svg.push('<text x="' + (pB.x0 + bw + 5).toFixed(1) + '" y="' + (cy + 3.5).toFixed(1) + '" fill="var(--r-ink)" font-size="10" font-weight="700" font-family="ui-monospace, monospace">' + b.disp + '</text>');
+    });
+
+    svg.push('</svg>');
+    document.getElementById("ci-phi-svg-wrap").innerHTML = svg.join("");
+
+    root.querySelectorAll("[data-pt]").forEach(function(el) {
+      el.addEventListener("mouseenter", function() {
+        hoverInfo = allPts[parseInt(el.getAttribute("data-pt"), 10)];
+        updateBoard(fam, fit);
+      });
+    });
+
+    if (!hoverInfo) {
+      // Default to Baby Inkling (2+6+2 B3) at r = 8
+      hoverInfo = allPts.filter(function(p) { return p.cut.indexOf("2+6+2") === 0 && p.r === 8; })[0] || allPts[0];
+    }
+    updateBoard(fam, fit);
+  }
+
+  function updateBoard(fam, fit) {
+    var eqLayersAt8 = 4.0 + Math.pow(8, fit.phi) * 6.0;
+    var b3Cut = fam.cuts.filter(function(c) { return c.name.indexOf("2+6+2") === 0; })[0];
+    var neffAt8 = b3Cut.No + Math.pow(8, fit.phi) * b3Cut.Nr;
+    var baseStored = b3Cut.No + b3Cut.Nr;
+
+    document.getElementById("ci-phi-hdr").textContent =
+      fam.label + " · " + fit.name + " (φ = " + fit.phi.toFixed(3) + ", R² = " + fit.r2.toFixed(3) + ") — Hover any point in Panel A";
+
+    var pt = hoverInfo;
+    var cells = [
+      { color: pt.color,        name: "Inspected Point (" + pt.cut + ", r=" + pt.r + ")", val: "N_eff " + pt.neff.toFixed(2) + "B · PPL " + pt.ppl.toFixed(2) },
+      { color: "var(--ph-c3)",  name: "10L Baby Inkling @ r=8 Equiv Depth",               val: eqLayersAt8.toFixed(1) + " unique layers" },
+      { color: "var(--ph-c3)",  name: "10L Baby Inkling @ r=8 Equiv Size",                val: neffAt8.toFixed(2) + "B (" + (neffAt8 / baseStored).toFixed(2) + "× stored)" },
+      { color: "var(--ph-c1)",  name: "B3 vs Static B2 Gain (Δφ)",                        val: "+" + (fit.phi - fam.b2_phi[curDom]).toFixed(3) + " exponent lift" }
+    ];
+    document.getElementById("ci-phi-grid").innerHTML = cells.map(function(c) {
+      return '<div class="ci-phi-cell"><span><span class="ci-phi-dot" style="background:' + c.color + '"></span>' + c.name + '</span><strong>' + c.val + '</strong></div>';
+    }).join("");
+  }
+
+  root.querySelectorAll("#ci-phi-domains .ci-phi-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      root.querySelectorAll("#ci-phi-domains .ci-phi-btn").forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      curDom = btn.getAttribute("data-dom");
+      hoverInfo = null;
+      render();
+    });
+  });
+
+  root.querySelectorAll("#ci-phi-ffns .ci-phi-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      root.querySelectorAll("#ci-phi-ffns .ci-phi-btn").forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      curFfn = btn.getAttribute("data-ffn");
+      hoverInfo = null;
+      render();
+    });
+  });
+
+  render();
+})();
+</script>
+
 </section>
 <section id="single-slot-1-cache-parity" class="level3">
-<h3 class="anchored" data-anchor-id="single-slot-1-cache-parity">3. Single-Slot <code>1×</code> Cache Parity</h3>
+<h3 class="anchored" data-anchor-id="single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</h3>
 <p>Table 9 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, mathematics, and code:</p>
 <table class="caption-top table">
 <caption><strong>Table 9.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
@@ -2546,15 +3339,15 @@ body.quarto-dark .ci-abl-widget {
 <section id="next-directions" class="level2">
 <h2 class="anchored" data-anchor-id="next-directions">Next Directions</h2>
 <ol type="1">
-<li><strong>Sixty-four-pass on-policy distillation and learned adaptive early exit.</strong> Extending full-backpropagation on-policy reverse-KL distillation from twelve passes out to sixty-four passes directly targets the late-horizon softening observed at Pass 64, while pairing the core with a lightweight sequence halting gate <span class="citation" data-cites="popescu2026halting chen2026rethinking"><a href="#ref-chen2026rethinking" role="doc-biblioref">[27]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[29]</a></span> can allocate one or two passes to factual prompts and thirty-two to sixty-four passes to multi-hop constraints automatically.</li>
-<li><strong>Single-GPU multi-turn reinforcement learning and long-context healing.</strong> Because <strong>Baby Inkling</strong> fits in <code>2.27 GiB</code> of weights with a constant ten-slot <code>1×</code> cache, downstream post-training can run verifiable multi-turn tool, code, and math reinforcement learning directly on single GPUs to eliminate open-ended verbal chain drift, alongside long-sequence replay healing beyond our short distillation window.</li>
+<li><strong>Trajectory-delta adaptive halting and self-speculative loop decoding.</strong> Because the seven-depth oracle outperforms any single fixed pass count by fifteen to twenty points on <code>ZebraLogic</code> and <code>BIG-Bench Hard</code> at roughly two passes on average (Table 6), training a pre-Coda halting head directly on highway and <code>ΔS</code> trajectory features against verifiable task accuracy <span class="citation" data-cites="an2026vloop popescu2026halting"><a href="#ref-an2026vloop" role="doc-biblioref">[27]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[30]</a></span>—paired with two-pass drafting and sixteen-pass parallel verification on the same <code>1×</code> settled cache—can unlock deep-loop accuracy at shallow-loop latency.</li>
+<li><strong>Non-recurrent Prelude factual cartridges and single-GPU RLVR.</strong> Because static facts gain zero effective capacity from recurrent loops while consuming active FLOPs whenever stored inside the core, attaching a sparse lookup cartridge executed once per token in the Prelude and pinned into <code>Lane 0</code> can scale closed-book factual breadth independently of loop compute, alongside verifiable multi-turn reinforcement learning on a single <code>2.27 GiB</code> GPU footprint.</li>
 </ol>
 </section>
 <section id="appendix-anatomy" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-anatomy">Appendix A: Teacher Layer Anatomy and Per-Domain Perplexity</h2>
 <section id="twenty-four-layer-teacher-profile" class="level3">
 <h3 class="anchored" data-anchor-id="twenty-four-layer-teacher-profile">1. Twenty-Four-Layer Teacher Profile</h3>
-<p>Table 10 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[10]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
+<p>Table 10 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
 <table class="caption-top table">
 <caption><strong>Table 10.</strong> Directional layer turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
 <thead>
@@ -2767,15 +3560,16 @@ body.quarto-dark .ci-abl-widget {
 </section>
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Distillation Setup, Evaluation Protocol, and Compute Footprint</h2>
-<p>Table 12 lists the three-stage online distillation hyperparameters, Table 13 specifies the held-out benchmark evaluation protocol, and Table 14 reports total GPU hours across stages:</p>
+<p>Table 12 lists the four-stage online distillation hyperparameters, Table 13 specifies the held-out benchmark evaluation protocol, and Table 14 reports total GPU hours across stages:</p>
 <table class="caption-top table">
-<caption><strong>Table 12.</strong> Three-stage online distillation corpus mixture and optimization schedule.</caption>
+<caption><strong>Table 12.</strong> Four-stage online distillation corpus mixture and optimization schedule.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
 <th>Stage 1 Screen</th>
 <th>Stage 2 Heal</th>
 <th>Stage 3 Elastic</th>
+<th>Stage 4 <code>64p</code> OPD</th>
 </tr>
 </thead>
 <tbody>
@@ -2784,47 +3578,55 @@ body.quarto-dark .ci-abl-widget {
 <td><code>25/30/25/20%</code> <code>4</code>-mix</td>
 <td><code>25/30/25/20%</code> <code>4</code>-mix</td>
 <td><code>25/30/25/20%</code> <code>4</code>-mix</td>
+<td>Math, Code &amp; Logic</td>
 </tr>
 <tr class="even">
 <td>Packed Length</td>
 <td><code>2,048</code> tokens</td>
 <td><code>4,096</code> tokens</td>
 <td><code>4,096</code> / <code>8,192</code></td>
+<td><code>2,048</code> on-policy</td>
 </tr>
 <tr class="odd">
 <td>Token Budget</td>
 <td><code>12.0M</code> / arm</td>
 <td><code>91.75M</code> tokens</td>
 <td><code>22.59M</code> tokens</td>
+<td><code>3.3M</code> active rollout</td>
 </tr>
 <tr class="even">
 <td>Optimizer Steps</td>
 <td><code>2,930</code> steps</td>
 <td><code>2,249</code> steps</td>
 <td><code>668</code> steps</td>
+<td><code>320</code> steps</td>
 </tr>
 <tr class="odd">
 <td>Pass Schedule</td>
 <td>Fixed default <code>P</code></td>
 <td><code>65%</code> <code>6p</code>, <code>35%</code> <code>1..10p</code></td>
 <td>Uniform <code>1..12p</code></td>
+<td>All <code>7</code> exits <code>1..64p</code></td>
 </tr>
 <tr class="even">
 <td><code>1×</code> Replay Share</td>
 <td><code>30%</code> batches</td>
 <td><code>30%</code> batches</td>
 <td><code>60%</code> batches</td>
+<td><code>50%</code> batches</td>
 </tr>
 <tr class="odd">
-<td><code>LoOPSD</code> &amp; <code>GKD</code></td>
-<td>Off</td>
-<td>Off</td>
-<td><code>50%</code> <code>10p</code> + <code>20%</code> <code>GKD</code></td>
+<td>Objective</td>
+<td>Forward top-64 KL</td>
+<td>Forward KL + Cosine</td>
+<td><code>LoOPSD</code> + <code>GKD</code></td>
+<td>Full-vocab Reverse KL</td>
 </tr>
 <tr class="even">
 <td>Backbone Peak LR</td>
 <td><code>2.0e-4</code> AdamW</td>
 <td><code>1.8e-4</code> AdamW</td>
+<td><code>6.0e-5</code> cosine</td>
 <td><code>6.0e-5</code> cosine</td>
 </tr>
 <tr class="odd">
@@ -2832,9 +3634,11 @@ body.quarto-dark .ci-abl-widget {
 <td><code>6.0e-4</code> AdamW</td>
 <td><code>5.4e-4</code> AdamW</td>
 <td><code>1.8e-4</code> cosine</td>
+<td><code>1.8e-4</code> cosine</td>
 </tr>
 <tr class="even">
 <td>Norm Constraint</td>
+<td><code>project_row_norms</code></td>
 <td><code>project_row_norms</code></td>
 <td><code>project_row_norms</code></td>
 <td><code>project_row_norms</code></td>
@@ -2859,10 +3663,10 @@ body.quarto-dark .ci-abl-widget {
 <td>Exact puzzle answer</td>
 </tr>
 <tr class="even">
-<td><code>ZebraLogic</code> CoT</td>
-<td style="text-align: right;"><code>60</code> puzzles</td>
-<td>Greedy <code>384</code>-tok CoT</td>
-<td>Exact <code>\boxed{</code> answer</td>
+<td><code>BIG-Bench Hard</code> OOD</td>
+<td style="text-align: right;"><code>1,750</code> items</td>
+<td>Boxed choice log-prob &amp; greedy</td>
+<td><code>7</code>-task exact match</td>
 </tr>
 <tr class="odd">
 <td><code>Reasoning Core</code></td>
@@ -2936,17 +3740,24 @@ body.quarto-dark .ci-abl-widget {
 <td style="text-align: right;"><code>86.33 GiB</code></td>
 </tr>
 <tr class="even">
-<td><code>1..64</code> Pass &amp; <code>64K</code> Cache Eval</td>
-<td><code>Parallel H100 / H200</code></td>
-<td style="text-align: right;"><code>6.65 hr</code></td>
-<td style="text-align: right;"><code>11.94</code></td>
-<td style="text-align: right;"><code>75.08 GiB</code></td>
+<td>Stage 4 <code>64p</code> On-Policy OPD</td>
+<td><code>4× H100</code> DDP</td>
+<td style="text-align: right;"><code>5.10 hr</code></td>
+<td style="text-align: right;"><code>20.40</code></td>
+<td style="text-align: right;"><code>75.02 GiB</code></td>
 </tr>
 <tr class="odd">
+<td><code>1..64</code> Pass &amp; OOD Eval Suites</td>
+<td><code>Parallel H100 / H200</code></td>
+<td style="text-align: right;"><code>8.40 hr</code></td>
+<td style="text-align: right;"><code>17.80</code></td>
+<td style="text-align: right;"><code>75.08 GiB</code></td>
+</tr>
+<tr class="even">
 <td><strong>Total</strong></td>
 <td><strong><code>H200</code> + <code>H100</code></strong></td>
-<td style="text-align: right;"><strong><code>13.35 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>59.38</code></strong></td>
+<td style="text-align: right;"><strong><code>20.20 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>85.64</code></strong></td>
 <td style="text-align: right;"><strong><code>97.61 GiB</code></strong></td>
 </tr>
 </tbody>
@@ -2993,65 +3804,92 @@ body.quarto-dark .ci-abl-widget {
 <div id="ref-zorlu2026corecognition" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[9] </div><div class="csl-right-inline">D. Zorlu, <span>“Core cognition and looped transformers.”</span> Tinkerings, Dec. 2026. Available: <a href="https://tinkerings.dev/posts/core-cognition/">https://tinkerings.dev/posts/core-cognition/</a></div>
 </div>
-<div id="ref-men2024shortgpt" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">X. Men <em>et al.</em>, <span>“<span>ShortGPT</span>: Layers in large language models are more redundant than you expect,”</span> <em>arXiv preprint arXiv:2403.03853</em>, 2024, Available: <a href="https://arxiv.org/abs/2403.03853">https://arxiv.org/abs/2403.03853</a></div>
+<div id="ref-prairie2026parcae" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">H. Prairie, Z. Novack, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“Parcae: Scaling laws for stable looped language models,”</span> in <em>Conference on language modeling (COLM)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.12946">https://arxiv.org/abs/2604.12946</a></div>
 </div>
-<div id="ref-chijiwa2025vocab" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">D. Chijiwa <em>et al.</em>, <span>“Lossless vocabulary reduction for auto-regressive language models,”</span> <em>arXiv preprint arXiv:2510.08102</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.08102">https://arxiv.org/abs/2510.08102</a></div>
-</div>
-<div id="ref-lasby2025reap" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">M. Lasby, I. Lazarevich, N. Sinnadurai, S. Lie, Y. Ioannou, and V. Thangarasa, <span>“<span>REAP</span> the experts: Why pruning prevails for one-shot <span>MoE</span> compression,”</span> <em>arXiv preprint arXiv:2510.13999</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.13999">https://arxiv.org/abs/2510.13999</a></div>
-</div>
-<div id="ref-kim2026moetodense" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">J. Kim, J. Yun, H. Kim, G. Kim, J. Bae, and J. Cho, <span>“Pruning and distilling mixture-of-experts into dense language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2605.28207">https://arxiv.org/abs/2605.28207</a></div>
-</div>
-<div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
-</div>
-<div id="ref-zhu2025hc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[15] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
-</div>
-<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[16] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
-</div>
-<div id="ref-feng2026recurloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[17] </div><div class="csl-right-inline">W. Feng <em>et al.</em>, <span>“Recurloop <span>Transformer</span>: Superposition across depth and tokens,”</span> <em>arXiv preprint arXiv:2612.03907</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03907">https://arxiv.org/abs/2612.03907</a></div>
-</div>
-<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[18] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
-</div>
-<div id="ref-logan2026fixedpoint" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[19] </div><div class="csl-right-inline">J. Logan, <span>“Per-token fixed-point convergence in depth-recurrent transformers,”</span> <em>arXiv preprint arXiv:2607.14427</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.14427">https://arxiv.org/abs/2607.14427</a></div>
-</div>
-<div id="ref-ladhak2026elr" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
-</div>
-<div id="ref-muralidharan2024minitron" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[21] </div><div class="csl-right-inline">S. Muralidharan <em>et al.</em>, <span>“Compact language models via pruning and knowledge distillation,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2407.14679">https://arxiv.org/abs/2407.14679</a></div>
+<div id="ref-schwethelm2026isodepth" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“How much is one recurrence worth? Iso-depth scaling laws for looped language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.21106">https://arxiv.org/abs/2604.21106</a></div>
 </div>
 <div id="ref-xiong2026truncate" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[22] </div><div class="csl-right-inline">X. Xiong <em>et al.</em>, <span>“Truncate or not? A scaling study of looped transformers with truncated backpropagation,”</span> <em>arXiv preprint arXiv:2610.26030</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.26030">https://arxiv.org/abs/2610.26030</a></div>
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">X. Xiong <em>et al.</em>, <span>“Truncate or not? A scaling study of looped transformers with truncated backpropagation,”</span> <em>arXiv preprint arXiv:2610.26030</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.26030">https://arxiv.org/abs/2610.26030</a></div>
 </div>
-<div id="ref-fan2026loopsd" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[23] </div><div class="csl-right-inline">W. Fan <em>et al.</em>, <span>“<span>LoOPSD</span>: On-policy self-distillation with looped teachers,”</span> <em>arXiv preprint arXiv:2610.18162</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.18162">https://arxiv.org/abs/2610.18162</a></div>
+<div id="ref-zhu2025hc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
 </div>
-<div id="ref-agarwal2024gkd" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[24] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
+<div id="ref-huang2026doneright2" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>II</span>: Rethinking at fixed points,”</span> <em>arXiv preprint arXiv:2610.06833</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06833">https://arxiv.org/abs/2610.06833</a></div>
 </div>
-<div id="ref-sileo2026reasoningcore" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">D. Sileo, V. Lacombe, and D. Kachler, <span>“Reasoning core: Designing broad procedural data for completion-supervised reasoning training,”</span> <em>arXiv preprint arXiv:2608.05148</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.05148">https://arxiv.org/abs/2608.05148</a></div>
+<div id="ref-feng2026recurloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">W. Feng <em>et al.</em>, <span>“Recurloop <span>Transformer</span>: Superposition across depth and tokens,”</span> <em>arXiv preprint arXiv:2612.03907</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03907">https://arxiv.org/abs/2612.03907</a></div>
 </div>
-<div id="ref-chollet2025arcagi2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">F. Chollet, M. Knoop, G. Kamradt, B. Landers, and H. Pinkard, <span>“<span>ARC-AGI-2</span>: A new challenge for frontier <span>AI</span> reasoning systems,”</span> <em>arXiv preprint arXiv:2505.11831</em>, 2025, Available: <a href="https://arxiv.org/abs/2505.11831">https://arxiv.org/abs/2505.11831</a></div>
+<div id="ref-fishman2026dory" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
+</div>
+<div id="ref-li2026infiloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">P. Li, D. Muhtar, D. He, G. Su, L. Yin, and S. Liu, <span>“Scaling to tens of thousands of test-time iterations with loop-native attention residuals,”</span> <em>arXiv preprint arXiv:2610.11570</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.11570">https://arxiv.org/abs/2610.11570</a></div>
+</div>
+<div id="ref-lee2026sparselayers" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">R. Lee, J. Biloki, E. J. Hu, and J. May, <span>“Sparse layers are critical to scaling looped language models,”</span> <em>arXiv preprint arXiv:2605.09165</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.09165">https://arxiv.org/abs/2605.09165</a></div>
+</div>
+<div id="ref-he2026loom" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
+</div>
+<div id="ref-zeng2026mimimo" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">B. Zeng <em>et al.</em>, <span>“Scaling looped language models: Regularization and efficiency in depth,”</span> <em>arXiv preprint arXiv:2612.13385</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.13385">https://arxiv.org/abs/2612.13385</a></div>
+</div>
+<div id="ref-tian2026looptitan" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">Z. Tian <em>et al.</em>, <span>“<span>LoopTitan</span>: What does parameter revisit buy a mixture-of-experts?”</span> <em>arXiv preprint arXiv:2611.34821</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.34821">https://arxiv.org/abs/2611.34821</a></div>
+</div>
+<div id="ref-lasby2025reap" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">M. Lasby, I. Lazarevich, N. Sinnadurai, S. Lie, Y. Ioannou, and V. Thangarasa, <span>“<span>REAP</span> the experts: Why pruning prevails for one-shot <span>MoE</span> compression,”</span> <em>arXiv preprint arXiv:2510.13999</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.13999">https://arxiv.org/abs/2510.13999</a></div>
+</div>
+<div id="ref-kim2026moetodense" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">J. Kim, J. Yun, H. Kim, G. Kim, J. Bae, and J. Cho, <span>“Pruning and distilling mixture-of-experts into dense language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2605.28207">https://arxiv.org/abs/2605.28207</a></div>
+</div>
+<div id="ref-muralidharan2024minitron" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">S. Muralidharan <em>et al.</em>, <span>“Compact language models via pruning and knowledge distillation,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2407.14679">https://arxiv.org/abs/2407.14679</a></div>
+</div>
+<div id="ref-prairie2026benice" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
+</div>
+<div id="ref-ladhak2026elr" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
+</div>
+<div id="ref-an2026vloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">J. An, M. Luo, and K. Grauman, <span>“Thinking deeper, not longer: Adaptive looped latent reasoning for video,”</span> <em>arXiv preprint arXiv:2611.40542</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40542">https://arxiv.org/abs/2611.40542</a></div>
 </div>
 <div id="ref-chen2026rethinking" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">T. Chen, J. Zhou, W. Yang, and K. Yang, <span>“Rethinking fixed-horizon latent reasoning,”</span> <em>arXiv preprint arXiv:2611.24001</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.24001">https://arxiv.org/abs/2611.24001</a></div>
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">T. Chen, J. Zhou, W. Yang, and K. Yang, <span>“Rethinking fixed-horizon latent reasoning,”</span> <em>arXiv preprint arXiv:2611.24001</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.24001">https://arxiv.org/abs/2611.24001</a></div>
 </div>
 <div id="ref-le2026survey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
 </div>
 <div id="ref-popescu2026halting" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
+</div>
+<div id="ref-men2024shortgpt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">X. Men <em>et al.</em>, <span>“<span>ShortGPT</span>: Layers in large language models are more redundant than you expect,”</span> <em>arXiv preprint arXiv:2403.03853</em>, 2024, Available: <a href="https://arxiv.org/abs/2403.03853">https://arxiv.org/abs/2403.03853</a></div>
+</div>
+<div id="ref-chijiwa2025vocab" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[32] </div><div class="csl-right-inline">D. Chijiwa <em>et al.</em>, <span>“Lossless vocabulary reduction for auto-regressive language models,”</span> <em>arXiv preprint arXiv:2510.08102</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.08102">https://arxiv.org/abs/2510.08102</a></div>
+</div>
+<div id="ref-kimi2026attnres" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[33] </div><div class="csl-right-inline">Kimi Team, G. Chen, Y. Zhang, J. Su, <em>et al.</em>, <span>“Attention residuals,”</span> <em>arXiv preprint arXiv:2603.15031</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></div>
+</div>
+<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[34] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+</div>
+<div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[35] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
+</div>
+<div id="ref-logan2026fixedpoint" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[36] </div><div class="csl-right-inline">J. Logan, <span>“Per-token fixed-point convergence in depth-recurrent transformers,”</span> <em>arXiv preprint arXiv:2607.14427</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.14427">https://arxiv.org/abs/2607.14427</a></div>
+</div>
+<div id="ref-fan2026loopsd" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[37] </div><div class="csl-right-inline">W. Fan <em>et al.</em>, <span>“<span>LoOPSD</span>: On-policy self-distillation with looped teachers,”</span> <em>arXiv preprint arXiv:2610.18162</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.18162">https://arxiv.org/abs/2610.18162</a></div>
+</div>
+<div id="ref-agarwal2024gkd" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[38] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
 </div>
 </div>
 
