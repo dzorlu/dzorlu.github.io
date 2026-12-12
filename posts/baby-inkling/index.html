@@ -360,7 +360,7 @@ div.csl-indent {
   <ul class="collapse">
   <li><a href="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" id="toc-test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" class="nav-link" data-scroll-target="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While Factual Recall Stays Flat</a></li>
   <li><a href="#silent-recurrence-vs.-verbal-chain-of-thought" id="toc-silent-recurrence-vs.-verbal-chain-of-thought" class="nav-link" data-scroll-target="#silent-recurrence-vs.-verbal-chain-of-thought">2. Silent Recurrence vs.&nbsp;Verbal Chain-of-Thought</a></li>
-  <li><a href="#nine-arm-surgical-ablation-and-recurrence-worth" id="toc-nine-arm-surgical-ablation-and-recurrence-worth" class="nav-link" data-scroll-target="#nine-arm-surgical-ablation-and-recurrence-worth">3. Nine-Arm Surgical Ablation and Recurrence Worth</a></li>
+  <li><a href="#surgical-architecture-and-2-2-loop-state-ablations" id="toc-surgical-architecture-and-2-2-loop-state-ablations" class="nav-link" data-scroll-target="#surgical-architecture-and-2-2-loop-state-ablations">3. Surgical Architecture and <code>2 × 2</code> Loop-State Ablations</a></li>
   <li><a href="#single-slot-1-cache-parity" id="toc-single-slot-1-cache-parity" class="nav-link" data-scroll-target="#single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</a></li>
   </ul></li>
   <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
@@ -2670,8 +2670,8 @@ body.quarto-dark .ci-pass-widget {
 </table>
 <p>On self-contained constraint satisfaction (<code>ZebraLogic</code> and open-ended <code>BIG-Bench Hard</code>), silent loops solve the global constraint graph directly in hidden state—outperforming unguided verbal chains at five-fold lower total problem compute. On multi-step decimal arithmetic (<code>GSM8K</code>), silent loops alone fail without an external token scratchpad, whereas combining concise verbal steps with recurrent passes triples accuracy from Pass 1 to Pass 2 at virtually unchanged total problem FLOPs because deeper passes shorten the generated reasoning trace by over a third.</p>
 </section>
-<section id="nine-arm-surgical-ablation-and-recurrence-worth" class="level3">
-<h3 class="anchored" data-anchor-id="nine-arm-surgical-ablation-and-recurrence-worth">3. Nine-Arm Surgical Ablation and Recurrence Worth</h3>
+<section id="surgical-architecture-and-2-2-loop-state-ablations" class="level3">
+<h3 class="anchored" data-anchor-id="surgical-architecture-and-2-2-loop-state-ablations">3. Surgical Architecture and <code>2 × 2</code> Loop-State Ablations</h3>
 <p>Figure 4 pairs the teacher’s core expert-overlap profile across <code>B2</code> and <code>B3</code> (Panel A) against the equal-token Stage-1 Pareto frontier across all nine surgical depth-and-FFN candidates (Panel B), and Table 8 reports the full Stage-1 comparison:</p>
 <style>
 .ci-abl-widget {
@@ -3443,12 +3443,91 @@ body.quarto-dark .ci-phi-widget {
 })();
 </script>
 
+<p>To verify that both loop-state incisions earn their keep on top of <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>, Table 9 evaluates a controlled <code>2 × 2</code> ablation across highway <code>H</code> (four-lane unconstrained highway versus a <strong>Parcae</strong>-style contractive one-lane Prelude-anchored stream <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> initialized at identical step-zero residual scale) and memory <code>S</code> (loop-axis <code>fp32</code> gated-delta table versus no fast-weight table) under an identical <code>12.0M</code>-token six-pass healing budget:</p>
+<table class="caption-top table">
+<caption><strong>Table 9.</strong> Controlled <code>2 × 2</code> ablation of four-lane highway <code>H</code> and loop-axis gated-delta memory <code>S</code> after equal-token online healing.</caption>
+<thead>
+<tr class="header">
+<th>Incision</th>
+<th>Loop Carry</th>
+<th style="text-align: right;">Loop Params</th>
+<th style="text-align: right;"><code>6p</code> KL</th>
+<th style="text-align: right;"><code>16p</code> KL</th>
+<th style="text-align: right;">Math PPL</th>
+<th style="text-align: right;">Code PPL</th>
+<th style="text-align: right;"><code>1×</code> Replay Gap</th>
+<th style="text-align: right;">Zebra <code>2p</code></th>
+<th style="text-align: right;">Zebra <code>4p</code></th>
+<th style="text-align: right;">Zebra <code>8p</code></th>
+<th style="text-align: right;">BBH Oracle</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>-H -S</code></td>
+<td><code>1</code>-Lane Anchor</td>
+<td style="text-align: right;"><code>0.15M</code></td>
+<td style="text-align: right;"><code>0.9830</code></td>
+<td style="text-align: right;"><code>1.0423</code></td>
+<td style="text-align: right;"><code>3.660</code></td>
+<td style="text-align: right;"><code>4.697</code></td>
+<td style="text-align: right;"><code>+0.0083</code></td>
+<td style="text-align: right;"><code>31.7%</code></td>
+<td style="text-align: right;"><code>43.3%</code></td>
+<td style="text-align: right;"><code>35.0%</code></td>
+<td style="text-align: right;"><code>45.1%</code></td>
+</tr>
+<tr class="even">
+<td><code>-H +S</code></td>
+<td><code>1</code>-Lane + <code>S</code></td>
+<td style="text-align: right;"><code>15.03M</code></td>
+<td style="text-align: right;"><code>0.9758</code></td>
+<td style="text-align: right;"><code>1.0560</code></td>
+<td style="text-align: right;"><code>3.640</code></td>
+<td style="text-align: right;"><code>4.661</code></td>
+<td style="text-align: right;"><strong><code>+0.0044</code></strong></td>
+<td style="text-align: right;"><code>28.3%</code></td>
+<td style="text-align: right;"><code>38.3%</code></td>
+<td style="text-align: right;"><code>35.0%</code></td>
+<td style="text-align: right;"><code>44.2%</code></td>
+</tr>
+<tr class="odd">
+<td><code>+H -S</code></td>
+<td><code>4</code>-Lane <code>H</code></td>
+<td style="text-align: right;"><code>0.61M</code></td>
+<td style="text-align: right;"><code>0.8717</code></td>
+<td style="text-align: right;"><code>0.9036</code></td>
+<td style="text-align: right;"><strong><code>3.316</code></strong></td>
+<td style="text-align: right;"><code>4.466</code></td>
+<td style="text-align: right;"><code>+0.0072</code></td>
+<td style="text-align: right;"><code>36.7%</code></td>
+<td style="text-align: right;"><code>48.3%</code></td>
+<td style="text-align: right;"><code>38.3%</code></td>
+<td style="text-align: right;"><code>42.3%</code></td>
+</tr>
+<tr class="even">
+<td><strong><code>+H +S</code></strong></td>
+<td><strong><code>4</code>-Lane <code>H + S</code></strong></td>
+<td style="text-align: right;"><strong><code>15.48M</code></strong></td>
+<td style="text-align: right;"><strong><code>0.8708</code></strong></td>
+<td style="text-align: right;"><strong><code>0.9014</code></strong></td>
+<td style="text-align: right;"><code>3.318</code></td>
+<td style="text-align: right;"><strong><code>4.461</code></strong></td>
+<td style="text-align: right;"><code>+0.0046</code></td>
+<td style="text-align: right;"><strong><code>41.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>51.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>45.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>46.5%</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>The four arms separate a clear division of labor across both incisions and the loop training schedule: <strong>four-lane <code>H</code> does the heavy coordinate-bridging work across the pruned <code>Prelude → B3 → Coda</code> seam</strong> (preventing single-lane prompt overwriting and accounting for the overwhelming drop in teacher KL and math/code perplexity across passes), while <strong>adding <code>S</code> on top of <code>H</code> sharpens early-pass constraint deduction on <code>ZebraLogic</code>, cuts the six-pass <code>1×</code> settled-replay KL gap by over a third, lifts seven-depth <code>BIG-Bench Hard</code> oracle headroom, and supplies the zero-parameter <code>ΔS</code> convergence signal</strong>. At the same time, fixed-depth unseen <code>BIG-Bench Hard</code> accuracy stays flat across passes on all four six-pass teacher-forced arms, confirming that <code>H + S</code> provides the multi-lane recurrent workspace whereas full <code>1..64p</code> on-policy distillation (Table 6) is what teaches the loop to generalize across deep test-time horizons.</p>
 </section>
 <section id="single-slot-1-cache-parity" class="level3">
 <h3 class="anchored" data-anchor-id="single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</h3>
-<p>Table 9 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, mathematics, and code:</p>
+<p>Table 10 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, mathematics, and code:</p>
 <table class="caption-top table">
-<caption><strong>Table 9.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
+<caption><strong>Table 10.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
 <thead>
 <tr class="header">
 <th>Domain</th>
@@ -3500,9 +3579,9 @@ body.quarto-dark .ci-phi-widget {
 <h2 class="anchored" data-anchor-id="appendix-anatomy">Appendix A: Teacher Layer Anatomy and Per-Domain Perplexity</h2>
 <section id="twenty-four-layer-teacher-profile" class="level3">
 <h3 class="anchored" data-anchor-id="twenty-four-layer-teacher-profile">1. Twenty-Four-Layer Teacher Profile</h3>
-<p>Table 10 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
+<p>Table 11 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
 <table class="caption-top table">
-<caption><strong>Table 10.</strong> Directional layer turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
+<caption><strong>Table 11.</strong> Directional layer turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Layer</th>
@@ -3611,9 +3690,9 @@ body.quarto-dark .ci-phi-widget {
 </section>
 <section id="unified-per-domain-validation-perplexity" class="level3">
 <h3 class="anchored" data-anchor-id="unified-per-domain-validation-perplexity">2. Unified Per-Domain Validation Perplexity</h3>
-<p>Table 11 reports held-out validation perplexity across all four evaluation domains over the shared <code>64k</code> vocabulary slice for <strong>Baby Inkling</strong> across one to sixty-four passes:</p>
+<p>Table 12 reports held-out validation perplexity across all four evaluation domains over the shared <code>64k</code> vocabulary slice for <strong>Baby Inkling</strong> across one to sixty-four passes:</p>
 <table class="caption-top table">
-<caption><strong>Table 11.</strong> Per-domain validation perplexity of <code>Baby Inkling</code> across one to sixty-four core passes.</caption>
+<caption><strong>Table 12.</strong> Per-domain validation perplexity of <code>Baby Inkling</code> across one to sixty-four core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Passes</th>
@@ -3691,7 +3770,7 @@ body.quarto-dark .ci-phi-widget {
 </tr>
 </tbody>
 </table>
-<p>Comparing Table 11 against the teacher in Table 3 reinforces the benchmark split: pruning sparse experts raises open-ended web-prose perplexity more than two-fold while keeping mathematical and code modeling perplexity close to the unpruned model.</p>
+<p>Comparing Table 12 against the teacher in Table 3 reinforces the benchmark split: pruning sparse experts raises open-ended web-prose perplexity more than two-fold while keeping mathematical and code modeling perplexity close to the unpruned model.</p>
 </section>
 </section>
 <section id="appendix-replay" class="level2">
@@ -3713,9 +3792,9 @@ body.quarto-dark .ci-phi-widget {
 </section>
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Distillation Setup, Evaluation Protocol, and Compute Footprint</h2>
-<p>Table 12 lists the four-stage online distillation hyperparameters, Table 13 specifies the held-out benchmark evaluation protocol, and Table 14 reports total GPU hours across stages:</p>
+<p>Table 13 lists the four-stage online distillation hyperparameters, Table 14 specifies the held-out benchmark evaluation protocol, and Table 15 reports total GPU hours across stages:</p>
 <table class="caption-top table">
-<caption><strong>Table 12.</strong> Four-stage online distillation corpus mixture and optimization schedule.</caption>
+<caption><strong>Table 13.</strong> Four-stage online distillation corpus mixture and optimization schedule.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
@@ -3799,7 +3878,7 @@ body.quarto-dark .ci-phi-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 13.</strong> Held-out benchmark splits, decoding protocols, and scoring metrics.</caption>
+<caption><strong>Table 14.</strong> Held-out benchmark splits, decoding protocols, and scoring metrics.</caption>
 <thead>
 <tr class="header">
 <th>Benchmark</th>
@@ -3860,7 +3939,7 @@ body.quarto-dark .ci-phi-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 14.</strong> Measured wall-clock runtime, total GPU-hours, and peak co-resident teacher-student memory.</caption>
+<caption><strong>Table 15.</strong> Measured wall-clock runtime, total GPU-hours, and peak co-resident teacher-student memory.</caption>
 <thead>
 <tr class="header">
 <th>Stage</th>
@@ -3879,10 +3958,10 @@ body.quarto-dark .ci-phi-widget {
 <td style="text-align: right;"><code>48.56 GiB</code></td>
 </tr>
 <tr class="even">
-<td>Stage 1 <code>9</code>-Arm Screen</td>
-<td><code>9× H200</code> Parallel</td>
-<td style="text-align: right;"><code>2.26 hr</code></td>
-<td style="text-align: right;"><code>15.36</code></td>
+<td>Stage 1 <code>9</code>-Arm &amp; <code>2 × 2</code> Screens</td>
+<td><code>Parallel H200</code></td>
+<td style="text-align: right;"><code>5.39 hr</code></td>
+<td style="text-align: right;"><code>26.75</code></td>
 <td style="text-align: right;"><code>97.61 GiB</code></td>
 </tr>
 <tr class="odd">
@@ -3909,8 +3988,8 @@ body.quarto-dark .ci-phi-widget {
 <tr class="even">
 <td><strong>Total</strong></td>
 <td><strong><code>H200</code> + <code>H100</code></strong></td>
-<td style="text-align: right;"><strong><code>20.20 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>85.64</code></strong></td>
+<td style="text-align: right;"><strong><code>23.33 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>97.03</code></strong></td>
 <td style="text-align: right;"><strong><code>97.61 GiB</code></strong></td>
 </tr>
 </tbody>
