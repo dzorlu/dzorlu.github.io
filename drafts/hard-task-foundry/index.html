@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-11">
-<meta name="description" content="Notes and live evaluation results from building an autonomous task foundry that mines real LLM research and GPU kernel sessions into calibrated, non-prescriptive environments.">
+<meta name="description" content="How we turn active LLM architecture, RL, and GPU kernel sessions into clean, air-gapped evaluation environments.">
 
 <title>Turning Research Workflows Into Open-Ended Agent Benchmarks – Tinkerings</title>
 <style>
@@ -348,11 +348,8 @@ div.csl-indent {
    
   <ul>
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#mining-self-accelerating-research-workflows" id="toc-mining-self-accelerating-research-workflows" class="nav-link" data-scroll-target="#mining-self-accelerating-research-workflows">1. Mining Self-Accelerating Research Workflows</a></li>
-  <li><a href="#open-ended-directives-over-prescribed-recipes" id="toc-open-ended-directives-over-prescribed-recipes" class="nav-link" data-scroll-target="#open-ended-directives-over-prescribed-recipes">2. Open-Ended Directives Over Prescribed Recipes</a></li>
-  <li><a href="#dual-calibration-and-air-gapped-anti-hacking" id="toc-dual-calibration-and-air-gapped-anti-hacking" class="nav-link" data-scroll-target="#dual-calibration-and-air-gapped-anti-hacking">3. Dual Calibration and Air-Gapped Anti-Hacking</a></li>
-  <li><a href="#continuous-progress-scoring" id="toc-continuous-progress-scoring" class="nav-link" data-scroll-target="#continuous-progress-scoring">4. Continuous Progress Scoring</a></li>
-  <li><a href="#live-empirical-results-on-inkling-2-mini" id="toc-live-empirical-results-on-inkling-2-mini" class="nav-link" data-scroll-target="#live-empirical-results-on-inkling-2-mini">5. Live Empirical Results on <code>Inkling 2 Mini</code></a></li>
+  <li><a href="#how-the-pipeline-works" id="toc-how-the-pipeline-works" class="nav-link" data-scroll-target="#how-the-pipeline-works">How the Pipeline Works</a></li>
+  <li><a href="#results-on-inkling-2-mini" id="toc-results-on-inkling-2-mini" class="nav-link" data-scroll-target="#results-on-inkling-2-mini">Results on <code>Inkling 2 Mini</code></a></li>
   <li><a href="#takeaway" id="toc-takeaway" class="nav-link" data-scroll-target="#takeaway">Takeaway</a></li>
   </ul>
 </nav>
@@ -362,7 +359,7 @@ div.csl-indent {
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
     </div>
 <!-- main -->
-<main class="content page-columns page-full" id="quarto-document-content">
+<main class="content" id="quarto-document-content">
 
 
 <header id="title-block-header" class="quarto-title-block default">
@@ -379,7 +376,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Notes and live evaluation results from building an autonomous task foundry that mines real LLM research and GPU kernel sessions into calibrated, non-prescriptive environments.
+    How we turn active LLM architecture, RL, and GPU kernel sessions into clean, air-gapped evaluation environments.
   </div>
 </div>
 
@@ -403,20 +400,14 @@ div.csl-indent {
 
 
 <div class="paper-abstract">
-  <span class="paper-abstract-label">Working Notes</span>
-  <p>Good agent evaluations are scarce for the exact same reason good RL training environments are scarce: static issue trackers saturate quickly and often ship broken hidden tests, while single-paper replication tasks reward following a recipe rather than doing research. These notes describe a closed-loop pipeline that mines our own day-to-day LLM architecture, post-training harness, serving, and GPU kernel sessions into self-contained, air-gapped tasks—combining open-ended research directives, fresh-container dual calibration, continuous progress scoring, and live evaluation results on <code>Inkling 2 Mini</code>.</p>
-</div>
-<div class="column-screen-inset-right">
-<div style="width:100%;margin:0.6rem 0 2.2rem;border:1px solid rgba(128,128,128,0.28);border-radius:12px;overflow:hidden;box-shadow:0 8px 28px rgba(0,0,0,0.12);">
-  <iframe src="explorer.html?embed=1&amp;v=6" width="100%" height="840" style="display:block;width:100% !important;min-width:100%;height:840px !important;min-height:760px;border:0;margin:0;padding:0;" title="Hard-Task Foundry Explorer — Tasks, Environments, Verifiers, Traces &amp; Score Distribution" loading="eager"></iframe>
-</div>
+  <span class="paper-abstract-label">Interactive App</span>
+  <p>Browse all 26 calibrated tasks, starter and reference workspace files, verifier code, clean model traces, and suite score distributions in the standalone explorer: <a href="explorer.html" style="font-weight:700">Open Hard-Task Foundry Explorer →</a></p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>When you want to test or post-train a coding and research model on genuinely hard problems, off-the-shelf benchmarks fail in two opposite directions. Repository issue suites such as <strong><a href="https://arxiv.org/abs/2310.06770">SWE-bench</a></strong> <span class="citation" data-cites="jimenez2024swebench"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a></span> and <strong><a href="https://arxiv.org/abs/2504.07164">R2E-Gym</a></strong> <span class="citation" data-cites="jain2025r2egym"><a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> give clean containerized execution, yet small open-weight models already clear most standard Python bug fixes—and when you filter specifically for the problems a model fails, a painful share turn out to have hidden tests that check unstated error strings or contradict the prompt. At the other extreme, full-paper replication suites such as <strong><a href="https://arxiv.org/abs/2504.01848">PaperBench</a></strong> <span class="citation" data-cites="starace2025paperbench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a></span> or Kaggle tuning suites such as <strong><a href="https://arxiv.org/abs/2410.07095">MLE-bench</a></strong> <span class="citation" data-cites="chan2025mlebench"><a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> and <strong><a href="https://arxiv.org/abs/2502.14499">MLGym</a></strong> <span class="citation" data-cites="nathani2025mlgym"><a href="#ref-nathani2025mlgym" role="doc-biblioref">[5]</a></span> either test whether an agent can re-type a known paper from its text or reward ensembling boilerplate on fixed tabular splits.</p>
-<p>Meanwhile, our own active research repositories are full of problems that sit right at the capability edge: fusing backward passes for gated-delta fast weights in Triton, keeping distributed weight shards and rollout engines bit-aligned across context and tensor parallelism, preventing catastrophic forgetting in continual updates, or reusing settled states across passes of a looped Transformer. Every day of real research produces broken baselines, subtle hardware bottlenecks, and clean working fixes—raw material that rarely makes it into a benchmark because packaging, isolating, and verifying an environment by hand is tedious.</p>
-<p><strong><a href="https://arxiv.org/abs/2612.03329">FantasticML</a></strong> <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span> lays out clear structural rules for turning open research problems into honest evaluations: pose <strong>one open question</strong> with working competing baselines already inside the workspace, open <strong>only the exact component stage</strong> where methods differ under strict parameter and state budgets, evaluate generalization across a hidden <strong>multi-setting scaling ladder</strong>, and grade partial progress continuously with a reference-free log-gap score. Equally important in practice is <strong>keeping prompts non-prescriptive</strong>—stating an unbounded optimization goal rather than naming a paper recipe or disclosing a target cutoff that invites models to stop at good-enough baselines.</p>
-<p>This post walks through how our <strong>Hard-Task Foundry</strong> puts those principles into an autonomous loop over our local research repositories, and reports live calibration, adversarial task-hardening, and trajectory-forensics results on <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>.</p>
+<p>Good benchmarks for coding and research agents are hard to find for the same reason good RL environments are hard to find. Repository issue benchmarks such as <strong><a href="https://arxiv.org/abs/2310.06770">SWE-bench</a></strong> <span class="citation" data-cites="jimenez2024swebench"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a></span> and <strong><a href="https://arxiv.org/abs/2504.07164">R2E-Gym</a></strong> <span class="citation" data-cites="jain2025r2egym"><a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> saturate quickly on routine Python bug fixes, and many of the problems models still miss turn out to have brittle or underspecified hidden tests. At the other extreme, paper-replication benchmarks like <strong><a href="https://arxiv.org/abs/2504.01848">PaperBench</a></strong> <span class="citation" data-cites="starace2025paperbench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a></span> or competition suites like <strong><a href="https://arxiv.org/abs/2410.07095">MLE-bench</a></strong> <span class="citation" data-cites="chan2025mlebench"><a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> and <strong><a href="https://arxiv.org/abs/2502.14499">MLGym</a></strong> <span class="citation" data-cites="nathani2025mlgym"><a href="#ref-nathani2025mlgym" role="doc-biblioref">[5]</a></span> mostly test whether an agent can follow a published recipe or stack standard tabular baselines.</p>
+<p>Meanwhile, day-to-day LLM research produces genuinely hard problems every week: fusing backward passes in Triton under tight memory limits, keeping distributed weight shards aligned across parallel meshes, compressing and distilling looped models without losing reasoning accuracy, or stabilizing off-policy multi-turn RL. That raw work rarely becomes a benchmark because isolating a repository, stripping away hints, and verifying a clean grader by hand is tedious.</p>
+<p><strong><a href="https://arxiv.org/abs/2612.03329">FantasticML</a></strong> <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span> and <strong><a href="https://www.tbench.ai/">Terminal-Bench</a></strong> <span class="citation" data-cites="merrill2025terminalbench"><a href="#ref-merrill2025terminalbench" role="doc-biblioref">[7]</a></span> lay out simple, practical rules for turning real engineering and research bottlenecks into honest evaluations. We built an automated <strong>Hard-Task Foundry</strong> around those rules to package active local research workflows into self-contained <code>Harbor</code> environments and evaluate <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[8]</a></span> on them.</p>
 <div class="pipeline-fig">
   <svg viewbox="0 0 980 280" width="980" height="280" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif">
     <defs>
@@ -455,18 +446,18 @@ div.csl-indent {
     <text x="518" y="95" fill="#94a3b8" font-size="11.5">Offline workspace · Zero leaks</text>
     <text x="518" y="112" fill="#94a3b8" font-size="11.5">Editable files extracted to clean box</text>
     <rect x="516" y="130" width="186" height="54" rx="7" fill="#131720" stroke="#fbbf24"></rect>
-    <text x="609" y="152" text-anchor="middle" fill="#fcd34d" font-size="11.5" font-weight="600">Grace-Commit Guard</text>
-    <text x="609" y="170" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Rescues unshipped scratch work</text>
+    <text x="609" y="152" text-anchor="middle" fill="#fcd34d" font-size="11.5" font-weight="600">Explicit Submit &amp; Timer</text>
+    <text x="609" y="170" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Countdowns · Strict trace QC</text>
 
     <!-- Stage 4 -->
     <rect x="746" y="24" width="220" height="176" rx="10" fill="#1e232e" stroke="#334155" stroke-width="1.4"></rect>
     <text x="762" y="48" fill="#c084fc" font-size="11" font-weight="700">4. SCORE &amp; HARDEN</text>
-    <text x="762" y="74" fill="#f1f5f9" font-size="13" font-weight="600">Continuous Progress &amp; Traces</text>
-    <text x="762" y="95" fill="#94a3b8" font-size="11.5">Log-Gap UoP + Reference Ratio</text>
-    <text x="762" y="112" fill="#94a3b8" font-size="11.5">Early stop vs timeout forensics</text>
+    <text x="762" y="74" fill="#f1f5f9" font-size="13" font-weight="600">Continuous Progress &amp; QC</text>
+    <text x="762" y="95" fill="#94a3b8" font-size="11.5">0.00 Starter → 1.00 Reference</text>
+    <text x="762" y="112" fill="#94a3b8" font-size="11.5">Model-failure-only ledger</text>
     <rect x="760" y="130" width="192" height="54" rx="7" fill="#131720" stroke="#c084fc"></rect>
-    <text x="856" y="152" text-anchor="middle" fill="#d8b4fe" font-size="11.5" font-weight="600">Adversarial Evolution</text>
-    <text x="856" y="170" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Tighten budgets when saturated</text>
+    <text x="856" y="152" text-anchor="middle" fill="#d8b4fe" font-size="11.5" font-weight="600">Task Hardening</text>
+    <text x="856" y="170" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Tighten constraints when solved</text>
 
     <!-- Forward connectors -->
     <line x1="228" y1="112" x2="256" y2="112" stroke="#0f766e" stroke-width="2" marker-end="url(#pf-arr)"></line>
@@ -480,143 +471,40 @@ div.csl-indent {
   <div class="pipeline-caption"><strong>Figure 1.</strong> Closed-loop task foundry turning real research and GPU systems workflows into open-ended, calibrated evaluation environments.</div>
 </div>
 
-<hr>
 </section>
-<section id="mining-self-accelerating-research-workflows" class="level2">
-<h2 class="anchored" data-anchor-id="mining-self-accelerating-research-workflows">1. Mining Self-Accelerating Research Workflows</h2>
-<p>Rather than scraping external domain problems where improvements stop at a downstream application, our harvesters focus on four internal tracks where any better method directly accelerates how we pre-train, post-train, or serve language models themselves:</p>
-<table class="caption-top table">
-<caption><strong>Table 1.</strong> Research tracks harvested from active local repositories.</caption>
-<thead>
-<tr class="header">
-<th>Research Track</th>
-<th>Core Bottleneck</th>
-<th>Representative Tasks</th>
-<th>Direct Payoff</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong>Looped &amp; Hybrid Cores</strong></td>
-<td>Cross-pass state &amp; early halting</td>
-<td>Residual highways, multi-token draft heads</td>
-<td>Higher accuracy per FLOP</td>
-</tr>
-<tr class="even">
-<td><strong>Continual &amp; Fast Weights</strong></td>
-<td>Plasticity without interference</td>
-<td>Gated-delta updates, mid-layer rank-1 edits</td>
-<td>Online adaptation without drift</td>
-</tr>
-<tr class="odd">
-<td><strong>Post-Training Harnesses</strong></td>
-<td>Off-policy drift &amp; credit assignment</td>
-<td>Async RL packing, stateful trajectory verifiers</td>
-<td>Cleaner multi-turn RL signal</td>
-</tr>
-<tr class="even">
-<td><strong>GPU Kernels &amp; 3D Mesh</strong></td>
-<td>Memory traffic &amp; shard sync</td>
-<td>Fused Triton backward kernels, 3D resharding</td>
-<td>Faster training &amp; rollout steps</td>
-</tr>
-</tbody>
-</table>
-<p>Parallel harvester agents scan active sessions and repositories in read-only mode to extract self-contained bottlenecks across the four tracks in Table 1. Each harvester produces a portable task bundle with five pieces: a metadata spec declaring the editable file boundary and hardware budget, an agent-facing prompt, a starter workspace containing clean competing baselines and a fast local profiler, a held-out reference solution drawn from the working research commit, and an isolated verifier script with unseen seeds and scaling regimes.</p>
-<hr>
-</section>
-<section id="open-ended-directives-over-prescribed-recipes" class="level2">
-<h2 class="anchored" data-anchor-id="open-ended-directives-over-prescribed-recipes">2. Open-Ended Directives Over Prescribed Recipes</h2>
-<p>Early versions of our scraper made a classic mistake: because the harvester could see our reference commit, it wrote detailed specification sheets telling the evaluated agent which internal helper structure to build and which numerical hurdle it needed to clear.</p>
-<p>Over-specific prompts undermine research evaluation in two ways:</p>
-<ul>
-<li><strong>Naming the mechanism turns discovery into code completion.</strong> Telling a researcher to minimize training step latency or maximize held-out retention invites closed-form initializations, custom kernel fusions, or new gating rules; dictating the exact algorithm reduces the task to implementing someone else’s checklist. In FantasticML, opening the exact component boundary alongside working competing baselines lets strong agents synthesize better designs while exposing weak agents that stack ad-hoc parts without ablations <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>.</li>
-<li><strong>Disclosing target cutoffs invites premature stopping.</strong> Whenever a prompt states a fixed speedup or accuracy threshold to pass, agents tend to halt as soon as their local proxy clears that number instead of pushing toward the hardware or algorithmic frontier.</li>
-</ul>
-<table class="caption-top table">
-<caption><strong>Table 2.</strong> Contrast between prescriptive specification sheets and open-ended research directives.</caption>
-<thead>
-<tr class="header">
-<th>Prompt Axis</th>
-<th>Over-Specified Sheet</th>
-<th>Open-Ended Directive</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong>Goal Framing</strong></td>
-<td>Fixed speedup or accuracy hurdle</td>
-<td>Unbounded minimize-cost or maximize-quality goal</td>
-</tr>
-<tr class="even">
-<td><strong>Method Freedom</strong></td>
-<td>Prescribes named kernel or pruning rule</td>
-<td>Leaves mechanism choice completely open</td>
-</tr>
-<tr class="odd">
-<td><strong>Editable Scope</strong></td>
-<td>Whole-repo free-for-all or tiny blank</td>
-<td>Exact component stage where methods differ</td>
-</tr>
-<tr class="even">
-<td><strong>Stated Bounds</strong></td>
-<td>Leaks hidden grader split counts</td>
-<td>Hard numerical parity &amp; resource caps only</td>
-</tr>
-</tbody>
-</table>
-<p>To enforce Table 2 automatically, every candidate task passes through a <strong>prompt specificity linter</strong> before calibration. The linter compares the prompt against the ASTs of both the starter workspace and the reference solution, rejecting any prompt that leaks reference-only helper names, states a target pass cutoff, prescribes a step-by-step recipe, or grows into a verbose specification dump. What remains is short and direct: the unbounded objective, the editable files and public interfaces, the local benchmark command, and the hard mathematical or resource invariants required of any valid solution.</p>
-<hr>
-</section>
-<section id="dual-calibration-and-air-gapped-anti-hacking" class="level2">
-<h2 class="anchored" data-anchor-id="dual-calibration-and-air-gapped-anti-hacking">3. Dual Calibration and Air-Gapped Anti-Hacking</h2>
-<p>Scraping real repositories without automated verification guarantees broken tasks. A dependency might be missing offline, a baseline might already pass by accident, or an unconstrained environment might let an agent win by inflating hidden state or reading test answers off disk.</p>
-<p>Following <strong><a href="https://www.tbench.ai/">Terminal-Bench</a></strong> <span class="citation" data-cites="merrill2025terminalbench"><a href="#ref-merrill2025terminalbench" role="doc-biblioref">[8]</a></span> container isolation and the passive-and-active security model in <strong><a href="https://arxiv.org/abs/2612.03329">FantasticML</a></strong> <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>, no task enters evaluation until it clears a fresh-container calibration gate and runs behind strict two-container separation:</p>
+<section id="how-the-pipeline-works" class="level2">
+<h2 class="anchored" data-anchor-id="how-the-pipeline-works">How the Pipeline Works</h2>
+<p>Harvester agents scan our local research repositories across four tracks—<strong>Looped &amp; Hybrid Cores</strong>, <strong>Continual &amp; Fast Weights</strong>, <strong>Post-Training Harnesses</strong>, and <strong>Kernels &amp; 3D Mesh</strong>—and package each bottleneck into a self-contained workspace, a frozen reference solution from the working commit, and an isolated verifier. Every task must clear four gates before entering the suite:</p>
 <ol type="1">
-<li><strong>Dual baseline-and-reference calibration.</strong> A fresh GPU container runs the verifier twice: once on the untouched starter workspace (<strong><code>nop</code></strong>) and once with the reference files overlaid (<strong><code>oracle</code></strong>). The starter workspace must score zero while the reference solution passes every hidden regime and invariant cleanly, catching missing packages, flaky timings, and contradictory hidden checks before spending model tokens.</li>
-<li><strong>Air-gapped workspace and clean-room grading.</strong> During an evaluation rollout, the agent works inside an offline GPU container that mounts <em>only</em> the starter workspace—never the verifier script, hidden scaling splits, or reference code. When the rollout ends, only the declared editable files are extracted as raw bytes into a brand-new verifier container that loads all scoring modules before importing user code.</li>
-<li><strong>Active runtime and control-dataset checks.</strong> Passive file isolation alone cannot stop subtle shortcuts inside an editable module. Following Appendix D of FantasticML <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>, verifiers pair hidden multi-scale test ladders with active runtime hooks: counting carried recurrent state bytes and parameters on the executed model, verifying initial weights before step one, blocking silent fallbacks to copies of the starter model, and running fast <strong>no-signal control checks</strong> so hand-wired rules that bypass learning fail immediately.</li>
+<li><strong>State the goal, not the recipe.</strong> Early versions of our scraper could see the reference commit, so they accidentally wrote checklist prompts naming internal helpers and target pass thresholds. Following FantasticML <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>, each task now poses one open optimization goal alongside clean competing baselines already inside the workspace, restricts edits to the exact component files under study, and passes an automated prompt linter that rejects leaked helper names or disclosed score cutoffs.</li>
+<li><strong>Calibrate both ends in fresh GPU containers.</strong> Before spending any model tokens, a fresh Modal L4 container runs the verifier twice: once on the untouched starter workspace (anchored at <strong><code>0.00</code></strong>) and once with our frozen reference solution overlaid (anchored at <strong><code>1.00</code></strong>). If the starter passes by accident, a package is missing offline, or the reference fails any invariant, the task is fixed before evaluation begins.</li>
+<li><strong>Grade in an air-gapped clean room.</strong> During a rollout, the model works inside an offline container mounting only the starter workspace and a visible sanity-check script (<code>val.sh</code>)—never the hidden grader or reference files <span class="citation" data-cites="merrill2025terminalbench"><a href="#ref-merrill2025terminalbench" role="doc-biblioref">[7]</a></span>. Afterward, only the declared editable files are copied into a brand-new container and tested across unseen seeds, larger problem regimes, strict memory/parameter caps, and no-signal control checks <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>.</li>
+<li><strong>Score partial progress continuously.</strong> Binary pass/fail treats a near-reference kernel the same as an immediate syntax crash, and saturates when an agent beats our reference. Each verifier pairs its pass check with FantasticML’s log-gap progress score <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span> and normalizes attempts from the starter baseline (<code>0.00</code>) to our reference solution (<code>1.00</code>, uncapped above <code>1.00</code> when a rollout outperforms the reference):</li>
 </ol>
-<hr>
-</section>
-<section id="continuous-progress-scoring" class="level2">
-<h2 class="anchored" data-anchor-id="continuous-progress-scoring">4. Continuous Progress Scoring</h2>
-<p>Binary pass-or-fail grading discards almost everything informative about a hard research task. If an agent doubles kernel throughput or closes most of the forgetting gap while falling just short of a reference commit, a binary reward records the exact same zero as a syntax crash—and once a stronger method beats the reference, a binary bit saturates completely.</p>
-<p>Our harness pairs FantasticML’s reference-free <strong>Unit of Progress</strong> score <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span> with a tight <strong>Reference Frontier</strong> window alongside binary pass rate:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> unit_of_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_f: <span class="bu">float</span>, penalty: <span class="bu">float</span> <span class="op">=</span> <span class="fl">1.0</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="co"># FantasticML reference-free log-gap rule: constant credit for each fraction of remaining gap closed above noise</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    gap_init <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x_zero)</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    gap_now  <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x)</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    closed   <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_f) <span class="op">/</span> (gap_now <span class="op">+</span> noise_f))</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    ceiling  <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_f) <span class="op">/</span> noise_f)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> penalty <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, closed <span class="op">/</span> ceiling))</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> near_reference_window(raw: <span class="bu">float</span>, frozen_ref: <span class="bu">float</span>, higher_is_better: <span class="bu">bool</span> <span class="op">=</span> <span class="va">True</span>, valid: <span class="bu">bool</span> <span class="op">=</span> <span class="va">True</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Tight 10% window around the frozen reference: concentrates credit on near-reference or better valid runs</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> <span class="kw">not</span> valid:</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> <span class="fl">0.0</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    rel <span class="op">=</span> (raw <span class="op">-</span> <span class="fl">0.9</span> <span class="op">*</span> frozen_ref) <span class="op">/</span> (<span class="fl">0.1</span> <span class="op">*</span> frozen_ref) <span class="cf">if</span> higher_is_better <span class="cf">else</span> (frozen_ref <span class="op">-</span> <span class="fl">0.9</span> <span class="op">*</span> raw) <span class="op">/</span> (<span class="fl">0.1</span> <span class="op">*</span> frozen_ref)</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, rel))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p><strong>Unit of Progress</strong>—derived from hundreds of empirical SOTA histories where successive breakthroughs close a roughly constant fraction of the remaining log-gap—is completely independent of any reference solution, anchored only by zero-skill performance, the theoretical or exact numerical limit, and the paired-seed measurement noise floor <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>. Pairing it with a tight window near the frozen reference highlights both incremental partial progress on unsolved tasks and genuine frontier breakthroughs when an agent surpasses our own research code.</p>
-<hr>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    gap_init <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x_zero)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    gap_now  <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    closed   <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> (gap_now <span class="op">+</span> noise_floor))</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    ceiling  <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> noise_floor)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, closed <span class="op">/</span> ceiling))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="live-empirical-results-on-inkling-2-mini" class="level2">
-<h2 class="anchored" data-anchor-id="live-empirical-results-on-inkling-2-mini">5. Live Empirical Results on <code>Inkling 2 Mini</code></h2>
-<p>We run the foundry autonomously under a hard sixty-four-dollar compute cap by decoupling hosted <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> sampling over Thinking Machines’ Tinker API from air-gapped Modal L4 GPU containers. The tables below track live results synced directly from the foundry ledger.</p>
+<section id="results-on-inkling-2-mini" class="level2">
+<h2 class="anchored" data-anchor-id="results-on-inkling-2-mini">Results on <code>Inkling 2 Mini</code></h2>
+<p>We sample <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[8]</a></span> over Thinking Machines’ Tinker API against air-gapped Modal L4 containers. Only clean rollouts ending in an explicit model submission—or an informed turn/time limit miss with live budget warnings—count toward the ledger; any run interrupted by harness or token-limit truncation is automatically quarantined.</p>
 <!-- BEGIN_LIVE_RESULTS -->
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> QC-verified active suite results on <code>Inkling 2 Mini</code> (<code>0.00</code> starter baseline to <code>1.00</code> frozen reference).</caption>
+<caption><strong>Table 1.</strong> Active suite evaluation results on <code>Inkling 2 Mini</code> (<code>0.00</code> starter baseline to <code>1.00</code> reference solution).</caption>
 <thead>
 <tr class="header">
 <th>Track</th>
-<th style="text-align: right;">Active Tasks</th>
+<th style="text-align: right;">Tasks</th>
 <th style="text-align: right;">Evaluated</th>
-<th style="text-align: right;">Clean Runs</th>
+<th style="text-align: right;">Runs</th>
 <th style="text-align: right;">Hard Tasks</th>
 <th style="text-align: right;">Solve Rate</th>
-<th style="text-align: right;">Mean Best / Ref</th>
+<th style="text-align: right;">Best / Ref</th>
 </tr>
 </thead>
 <tbody>
@@ -668,15 +556,14 @@ div.csl-indent {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Retirement of lenient <code>v0</code> seed tasks into hardened active tasks anchored to <code>1.00</code> reference solutions.</caption>
+<caption><strong>Table 2.</strong> Hardening early solved seeds into deeper multi-constraint tasks. <!-- END_LIVE_RESULTS --></caption>
 <thead>
 <tr class="header">
-<th>Retired Seed</th>
+<th>Early Seed</th>
 <th style="text-align: right;">Seed Pass</th>
-<th>Hardened Active Task</th>
+<th>Hardened Task</th>
 <th style="text-align: right;">Clean Solve</th>
-<th style="text-align: right;">Best / Ref</th>
-<th>Hardening Constraint</th>
+<th>Added Constraint</th>
 </tr>
 </thead>
 <tbody>
@@ -684,8 +571,7 @@ div.csl-indent {
 <td><code>routed-moe-lora-kernel-v0</code></td>
 <td style="text-align: right;"><code>3/3</code></td>
 <td><code>routed-moe-lora-bwd-v1</code></td>
-<td style="text-align: right;"><code>queued</code></td>
-<td style="text-align: right;"><code>— / 1.00</code></td>
+<td style="text-align: right;"><code>calibrated</code></td>
 <td>Fused backward &amp; memory cap</td>
 </tr>
 <tr class="even">
@@ -693,7 +579,6 @@ div.csl-indent {
 <td style="text-align: right;"><code>3/3</code></td>
 <td><code>deltattt-triton-bwd-v1</code></td>
 <td style="text-align: right;"><code>1/1</code></td>
-<td style="text-align: right;"><code>1.00 / 1.00</code></td>
 <td>Custom Triton autograd &amp; memory cap</td>
 </tr>
 <tr class="odd">
@@ -701,73 +586,27 @@ div.csl-indent {
 <td style="text-align: right;"><code>2/3</code></td>
 <td><code>inkling2-cp-tp-fsdp2-v1</code></td>
 <td style="text-align: right;"><code>0/1</code></td>
-<td style="text-align: right;"><code>0.15 / 1.00</code></td>
 <td>3D CP halo &amp; cross-mesh reshard</td>
 </tr>
 <tr class="even">
 <td><code>weight-edit-rank1-ttt-v0</code></td>
 <td style="text-align: right;"><code>1/4</code></td>
 <td><code>weight-edit-midlayer-ttt-v1</code></td>
-<td style="text-align: right;"><code>queued</code></td>
-<td style="text-align: right;"><code>— / 1.00</code></td>
+<td style="text-align: right;"><code>calibrated</code></td>
 <td>Mid-layer compositional updates</td>
 </tr>
 </tbody>
 </table>
-<table class="caption-top table">
-<caption><strong>Table 5.</strong> Historical rollout exit audit driving our strict QC quarantine and explicit <code>submit()</code> harness upgrade. <!-- END_LIVE_RESULTS --></caption>
-<thead>
-<tr class="header">
-<th>Historical Exit Mode</th>
-<th style="text-align: right;">Pre-QC Runs</th>
-<th style="text-align: right;">Share</th>
-<th>QC Disposition &amp; Harness Upgrade</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><strong>Model Submitted</strong></td>
-<td style="text-align: right;"><code>5</code></td>
-<td style="text-align: right;"><code>5.9%</code></td>
-<td>Retained in QC-clean ledger</td>
-</tr>
-<tr class="even">
-<td><strong>Informed Turn Limit</strong></td>
-<td style="text-align: right;"><code>28</code></td>
-<td style="text-align: right;"><code>32.9%</code></td>
-<td>Countdown + explicit submit() tool</td>
-</tr>
-<tr class="odd">
-<td><strong>Unverified Final Edit</strong></td>
-<td style="text-align: right;"><code>9</code></td>
-<td style="text-align: right;"><code>10.6%</code></td>
-<td>Dedicated final commit/submit turn</td>
-</tr>
-<tr class="even">
-<td><strong>Token Ceiling Clip</strong></td>
-<td style="text-align: right;"><code>30</code></td>
-<td style="text-align: right;"><code>35.3%</code></td>
-<td>Quarantined + 24k output recovery</td>
-</tr>
-<tr class="odd">
-<td><strong>Unwarned Wall-Clock</strong></td>
-<td style="text-align: right;"><code>13</code></td>
-<td style="text-align: right;"><code>15.3%</code></td>
-<td>Quarantined + live time-left warning</td>
-</tr>
-</tbody>
-</table>
-<p>Three concrete findings stand out from the live trajectories:</p>
+<p>Three clear patterns stand out across the trajectories (all inspectable in the <a href="explorer.html">Explorer App</a>):</p>
 <ul>
-<li><strong>Closing shallow shortcuts turns saturated seeds into genuine frontier tasks.</strong> Early forward-only kernel and final-layer weight-editing seeds were solved cleanly by <code>Inkling 2 Mini</code>. Requiring custom backward autograd under strict saved-activation caps, full three-dimensional mesh resharding across variable-length packed sequences, or mid-layer compositional updates immediately separated superficial pattern matching from deep systems and mathematical reasoning—and on the hardened <code>deltattt-triton-bwd-v1</code> task, the model’s lone winning trajectory fused a custom Triton forward-backward kernel that outperformed our own reference implementation.</li>
-<li><strong>Submission hygiene and token ceilings account for a large share of raw misses.</strong> Auditing every trajectory exit revealed that many failed runs did not stop out of exhaustion of ideas: instead, the model either hit the turn cap right after running a scratch diagnostic probe without committing its patch to the target file, or clipped its chain-of-thought mid-derivation on long GPU kernels. Raising the per-turn output ceiling and granting <strong>one commit-only grace turn</strong> when the turn cap arrives mid-probe cleanly separates time-management misses from true capability boundaries.</li>
-<li><strong>Multi-file cross-module tasks expose local-proxy tunnel vision.</strong> On multi-module looped-cache and async-RL tasks where subtle invariants span attention caches, recurrent memory tables, and optimizer projections simultaneously, <code>Inkling 2 Mini</code> frequently patches one module against a simplified local check while leaving cross-module interactions broken—mirroring the oversimplified-proxy failure mode documented on human-curated frontier tasks <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>.</li>
+<li><strong>Adding backward, memory, and multi-stage constraints turns easy seeds into hard tasks.</strong> Forward-only kernels and single-layer weight edits were solved quickly by <code>Inkling 2 Mini</code> (Table 2). Requiring custom backward autograd under saved-memory caps, three-dimensional parallel shard synchronization, or end-to-end surgical compression plus distillation (<code>baby-inkling-surgery-distill-v0</code>) immediately separated recipe matching from real systems work—and on <code>deltattt-triton-bwd-v1</code>, the model’s winning Triton kernel outperformed our own reference.</li>
+<li><strong>Multi-file tasks expose local-proxy tunnel vision.</strong> When constraints span several modules at once, <code>Inkling 2 Mini</code> often optimizes one local metric while breaking cross-module invariants. On <code>baby-inkling-surgery-distill-v0</code>, for example, both runs met the compressed parameter budget and improved generic code perplexity over the teacher, yet wiped out structured math, logic, and long-context recall during layer surgery.</li>
+<li><strong>Harness hygiene matters as much as task difficulty.</strong> Early runs showed that silent output-token cutoffs and unwarned turn caps masquerade as capability failures. Giving the agent live turn and clock countdowns, an explicit <code>submit()</code> tool, and automatic truncation recovery keeps the evaluation focused strictly on model reasoning.</li>
 </ul>
-<hr>
 </section>
 <section id="takeaway" class="level2">
 <h2 class="anchored" data-anchor-id="takeaway">Takeaway</h2>
-<p>Treating benchmark construction as an <strong>autonomous, continuously calibrated loop over live research code</strong> solves two problems at once. Grounding tasks in active LLM architecture, post-training, serving, and kernel workflows—with open-ended directives, working workspace baselines <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>, and fresh-container dual calibration—yields defect-free environments where improvements directly pay back into our own stack. At the same time, pairing reference-free log-gap scoring with automated trace forensics gives both an honest capability readout today and a scalable environment foundry for training research agents tomorrow.</p>
+<p>Building benchmarks directly out of live research sessions solves two problems at once: every environment stays grounded in real bottlenecks where better solutions pay back into our own stack, and fresh-container dual calibration plus continuous reference-normalized scoring gives a clean signal for both evaluating and training research agents.</p>
 
 
 
@@ -792,11 +631,11 @@ div.csl-indent {
 <div id="ref-lyu2026fantasticml" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[6] </div><div class="csl-right-inline">K. Lyu and collaborators, <span>“Fantastic ML discoveries and where to find them: Expert-verified evaluation of agents at the frontier of ML research,”</span> <em>arXiv preprint arXiv:2612.03329</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03329">https://arxiv.org/abs/2612.03329</a></div>
 </div>
-<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Inkling 2 mini and the tinker <span>API</span>.”</span> Thinking Machines Technical Release, 2026. Available: <a href="https://thinkingmachines.ai/">https://thinkingmachines.ai/</a></div>
-</div>
 <div id="ref-merrill2025terminalbench" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">M. A. Merrill <em>et al.</em>, <span>“Terminal-bench: A benchmark for <span>AI</span> agents in terminal environments.”</span> Stanford &amp; Laude Institute, 2025. Available: <a href="https://www.tbench.ai/">https://www.tbench.ai/</a></div>
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">M. A. Merrill <em>et al.</em>, <span>“Terminal-bench: A benchmark for <span>AI</span> agents in terminal environments.”</span> Stanford &amp; Laude Institute, 2025. Available: <a href="https://www.tbench.ai/">https://www.tbench.ai/</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Inkling 2 mini and the tinker <span>API</span>.”</span> Thinking Machines Technical Release, 2026. Available: <a href="https://thinkingmachines.ai/">https://thinkingmachines.ai/</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
