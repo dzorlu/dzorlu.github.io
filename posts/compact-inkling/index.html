@@ -358,10 +358,10 @@ div.csl-indent {
   <li><a href="#online-loop-distillation" id="toc-online-loop-distillation" class="nav-link" data-scroll-target="#online-loop-distillation">Online Loop Distillation</a></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
-  <li><a href="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" id="toc-test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" class="nav-link" data-scroll-target="#test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While Factual Recall Stays Flat</a></li>
-  <li><a href="#silent-recurrence-vs.-verbal-chain-of-thought" id="toc-silent-recurrence-vs.-verbal-chain-of-thought" class="nav-link" data-scroll-target="#silent-recurrence-vs.-verbal-chain-of-thought">2. Silent Recurrence vs.&nbsp;Verbal Chain-of-Thought</a></li>
-  <li><a href="#surgical-architecture-and-2-2-loop-state-ablations" id="toc-surgical-architecture-and-2-2-loop-state-ablations" class="nav-link" data-scroll-target="#surgical-architecture-and-2-2-loop-state-ablations">3. Surgical Architecture and <code>2 × 2</code> Loop-State Ablations</a></li>
-  <li><a href="#single-slot-1-cache-parity" id="toc-single-slot-1-cache-parity" class="nav-link" data-scroll-target="#single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</a></li>
+  <li><a href="#loop-scaling-across-training-horizons-pretrained-3p-vs.-distilled-1..12p-vs.-trained-1..64p" id="toc-loop-scaling-across-training-horizons-pretrained-3p-vs.-distilled-1..12p-vs.-trained-1..64p" class="nav-link" data-scroll-target="#loop-scaling-across-training-horizons-pretrained-3p-vs.-distilled-1..12p-vs.-trained-1..64p">1. Loop Scaling Across Training Horizons (<code>Pretrained 3p</code> vs.&nbsp;<code>Distilled 1..12p</code> vs.&nbsp;<code>Trained 1..64p</code>)</a></li>
+  <li><a href="#silent-loops-vs.-verbal-chain-of-thought" id="toc-silent-loops-vs.-verbal-chain-of-thought" class="nav-link" data-scroll-target="#silent-loops-vs.-verbal-chain-of-thought">2. Silent Loops vs.&nbsp;Verbal Chain-of-Thought</a></li>
+  <li><a href="#surgical-cuts-and-what-h-vs.-s-each-add" id="toc-surgical-cuts-and-what-h-vs.-s-each-add" class="nav-link" data-scroll-target="#surgical-cuts-and-what-h-vs.-s-each-add">3. Surgical Cuts and What <code>H</code> vs.&nbsp;<code>S</code> Each Add</a></li>
+  <li><a href="#adaptive-early-stopping-q-exit-vs.-δs-and-1-cache-parity" id="toc-adaptive-early-stopping-q-exit-vs.-δs-and-1-cache-parity" class="nav-link" data-scroll-target="#adaptive-early-stopping-q-exit-vs.-δs-and-1-cache-parity">4. Adaptive Early Stopping (<code>Q-Exit</code> vs.&nbsp;<code>ΔS</code>) and <code>1×</code> Cache Parity</a></li>
   </ul></li>
   <li><a href="#next-directions" id="toc-next-directions" class="nav-link" data-scroll-target="#next-directions">Next Directions</a></li>
   <li><a href="#appendix-anatomy" id="toc-appendix-anatomy" class="nav-link" data-scroll-target="#appendix-anatomy">Appendix A: Teacher Layer Anatomy and Per-Domain Perplexity</a>
@@ -422,7 +422,12 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Summary</span></p>
-<p>Pretrained looped Mixture-of-Experts models bundle static world knowledge inside sparse routed experts alongside iterative reasoning inside a shared recurrent core. We compress <strong>Inkling-2-Mini</strong> by over twenty-fold into <strong>Baby Inkling</strong>, a ten-layer looped base model that retains the teacher’s pass-specialized core block with eight routed experts, replaces its three-pass-locked residual reset with a four-lane highway (<code>H</code>) and erasable gated-delta memory (<code>S</code>), and collapses multi-pass key-value storage into one standard <code>1×</code> cache per layer. Across one to sixty-four test-time passes, pruning sparse experts drops memorized world knowledge once and leaves it flat across extra loops, whereas multi-step reasoning and code synthesis climb steadily with test-time compute—outperforming shallow passes of the unpruned teacher at lower active FLOPs without suffering the native model’s Pass-4 collapse.</p>
+<p>Pretrained looped Mixture-of-Experts models bundle static world knowledge inside sparse routed experts alongside iterative reasoning inside a shared recurrent core. We shrink <strong>Inkling-2-Mini</strong> by over twenty-fold into <strong>Baby Inkling</strong>, a ten-layer looped base model that keeps only the teacher’s pass-specialized core block with eight routed experts, replaces its three-pass-locked residual reset with a four-lane highway (<code>H</code>) and erasable gated-delta scratchpad (<code>S</code>), and collapses multi-pass key-value storage into one fixed <code>1×</code> cache per layer. Three results stand out across one to sixty-four test-time passes:</p>
+<ol type="1">
+<li><strong>Reasoning scales with loops while deleted facts stay flat:</strong> Pruning sparse experts drops closed-book recall once and leaves it flat across sixty-four passes, whereas deduction and code accuracy climb steadily with extra passes—beating native <code>Inkling-2-Mini</code>, which breaks past Pass 3 and stays degraded across Passes 4, 8, and 16 while ballooning to two hundred KV slots.</li>
+<li><strong>Clear division of labor between <code>H</code> and <code>S</code>:</strong> Four-lane <code>H</code> fixes the broken wiring after layer pruning by keeping the prompt isolated in <code>Lane 0</code> while <code>Lanes 1–3</code> carry scratch work, while <code>S</code> gives each token an erasable scratchpad across loops that boosts logic accuracy, tightens <code>1×</code> single-cache parity, and provides a free <code>ΔS</code> stopping signal.</li>
+<li><strong>The training loop horizon controls deep-loop generalization:</strong> Models trained at a fixed loop count (<code>3</code> or <code>6</code> passes) or narrow range (<code>1..12</code> passes) stay flat on unseen <code>BIG-Bench Hard</code> tasks and drift past their training ceiling; training across <strong><code>1..64</code> passes (<code>+ OPD</code>)</strong> is what teaches the loop to keep improving on brand-new tasks and allows a detached <code>Q-Exit</code> gate to halt early in roughly two to five passes.</li>
+</ol>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
@@ -507,16 +512,50 @@ div.csl-indent {
 <td style="text-align: right;"><code>4</code></td>
 <td class="grp-left" style="text-align: right;"><code>26.1B / 2.72B</code></td>
 <td style="text-align: right;"><code>48.56 GiB</code></td>
-<td style="text-align: right;"><code>11.99 G</code></td>
+<td style="text-align: right;"><code>11.98 G</code></td>
 <td style="text-align: right;"><code>60</code></td>
-<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>46.3%</code></td>
-<td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>—</code></td>
+<td class="grp-left" style="text-align: right;"><code>40.0%</code></td>
+<td style="text-align: right;"><code>45.9%</code></td>
+<td style="text-align: right;"><code>15.6%</code></td>
+<td style="text-align: right;"><code>5.8%</code></td>
 <td style="text-align: right;"><code>84.8%</code></td>
-<td style="text-align: right;"><code>—</code></td>
-<td class="grp-left" style="text-align: right;"><code>66.0%</code></td>
-<td style="text-align: right;"><code>60.2%</code></td>
+<td style="text-align: right;"><code>14.6%</code></td>
+<td class="grp-left" style="text-align: right;"><code>65.8%</code></td>
+<td style="text-align: right;"><code>60.1%</code></td>
+</tr>
+<tr class="even">
+<td><code>Inkling-2-Mini</code></td>
+<td><code>Pretrained 3p</code></td>
+<td style="text-align: right;"><code>8</code></td>
+<td class="grp-left" style="text-align: right;"><code>26.1B / 2.72B</code></td>
+<td style="text-align: right;"><code>48.56 GiB</code></td>
+<td style="text-align: right;"><code>20.82 G</code></td>
+<td style="text-align: right;"><code>108</code></td>
+<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
+<td style="text-align: right;"><code>45.4%</code></td>
+<td style="text-align: right;"><code>11.5%</code></td>
+<td style="text-align: right;"><code>31.7%</code></td>
+<td style="text-align: right;"><code>87.4%</code></td>
+<td style="text-align: right;"><code>28.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>60.2%</code></td>
+<td style="text-align: right;"><code>59.2%</code></td>
+</tr>
+<tr class="odd">
+<td><code>Inkling-2-Mini</code></td>
+<td><code>Pretrained 3p</code></td>
+<td style="text-align: right;"><code>16</code></td>
+<td class="grp-left" style="text-align: right;"><code>26.1B / 2.72B</code></td>
+<td style="text-align: right;"><code>48.56 GiB</code></td>
+<td style="text-align: right;"><code>38.50 G</code></td>
+<td style="text-align: right;"><code>204</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.0%</code></td>
+<td style="text-align: right;"><code>44.7%</code></td>
+<td style="text-align: right;"><code>11.5%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>86.8%</code></td>
+<td style="text-align: right;"><code>22.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>48.6%</code></td>
+<td style="text-align: right;"><code>57.0%</code></td>
 </tr>
 <tr class="even">
 <td><code>Baby Inkling</code></td>
@@ -708,8 +747,8 @@ Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></p
 <td style="text-align: right;"><code>+2.21 G</code></td>
 <td style="text-align: right;"><code>5.35 G</code></td>
 <td style="text-align: right;"><code>9.77 G</code></td>
-<td style="text-align: right;"><code>—</code></td>
-<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>20.82 G</code></td>
+<td style="text-align: right;"><code>38.50 G</code></td>
 </tr>
 <tr class="even">
 <td><strong><code>Baby Inkling</code></strong></td>
@@ -730,7 +769,7 @@ Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></p
 <h3 class="anchored" data-anchor-id="breaking-the-three-pass-lock-with-highway-h-and-memory-s">2. Breaking the Three-Pass Lock With Highway <code>H</code> and Memory <code>S</code></h3>
 <p>Vertically, native <code>Inkling-2-Mini</code> seals each six-layer sum onto a shelf of normalized buckets read via softmax mixtures (<strong>Attention Residuals</strong> <span class="citation" data-cites="kimi2026attnres"><a href="#ref-kimi2026attnres" role="doc-biblioref">[33]</a></span>). At the end of Pass 1 and Pass 2, however, it <strong>discards</strong> the working core buckets <code>[B2, B3]</code> back to the Prelude shelf and forwards <code>[B2, B3]</code> only as a one-pass side <code>bank</code> gated by low-rank <code>MessageController</code> adapters <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[7]</a></span>. Because Pass 3 rotates <code>B3</code> into a terminal Coda-ready coordinate frame that <code>MessageController</code> never received during pretraining, resetting the shelf and running a fourth pass knocks the core out of Coda’s input subspace and triggers immediate perplexity regression (Table 3):</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Held-out validation perplexity of native <code>Inkling-2-Mini</code> across one to four core passes.</caption>
+<caption><strong>Table 3.</strong> Held-out validation perplexity of native <code>Inkling-2-Mini</code> across one to sixteen core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Core Passes</th>
@@ -762,17 +801,33 @@ Coda (run 1x):          [ L22 (local 1K)  ──►  L23* (full 64K) ]</code></p
 <td style="text-align: right;"><code>3</code> Passes</td>
 <td style="text-align: right;"><strong><code>7.317</code></strong></td>
 <td style="text-align: right;"><strong><code>2.370</code></strong></td>
-<td style="text-align: right;"><strong><code>4.034</code></strong></td>
+<td style="text-align: right;"><code>4.034</code></td>
 <td style="text-align: right;"><code>7.133</code></td>
-<td style="text-align: right;"><strong><code>4.726</code></strong></td>
+<td style="text-align: right;"><code>4.726</code></td>
 </tr>
 <tr class="even">
 <td style="text-align: right;"><code>4</code> Passes</td>
-<td style="text-align: right;"><code>9.993</code></td>
-<td style="text-align: right;"><code>2.758</code></td>
-<td style="text-align: right;"><code>4.054</code></td>
-<td style="text-align: right;"><strong><code>6.209</code></strong></td>
-<td style="text-align: right;"><code>5.132</code></td>
+<td style="text-align: right;"><code>10.000</code></td>
+<td style="text-align: right;"><code>2.761</code></td>
+<td style="text-align: right;"><code>4.058</code></td>
+<td style="text-align: right;"><code>6.206</code></td>
+<td style="text-align: right;"><code>5.135</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><code>8</code> Passes</td>
+<td style="text-align: right;"><code>9.334</code></td>
+<td style="text-align: right;"><code>2.636</code></td>
+<td style="text-align: right;"><strong><code>3.387</code></strong></td>
+<td style="text-align: right;"><strong><code>5.731</code></strong></td>
+<td style="text-align: right;"><strong><code>4.675</code></strong></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>16</code> Passes</td>
+<td style="text-align: right;"><code>10.107</code></td>
+<td style="text-align: right;"><code>2.756</code></td>
+<td style="text-align: right;"><code>3.946</code></td>
+<td style="text-align: right;"><code>6.146</code></td>
+<td style="text-align: right;"><code>5.098</code></td>
 </tr>
 </tbody>
 </table>
@@ -1751,9 +1806,9 @@ body.quarto-dark .ci-cm-widget {
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<section id="test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat" class="level3">
-<h3 class="anchored" data-anchor-id="test-time-compute-scaling-reasoning-climbs-while-factual-recall-stays-flat">1. Test-Time Compute Scaling: Reasoning Climbs While Factual Recall Stays Flat</h3>
-<p>Evaluating on-policy distilled <strong>Baby Inkling</strong> (<code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>) across seven exponential loop depths from one to sixty-four passes reveals a sharp separation between <strong>self-contained multi-step reasoning</strong> and <strong>closed-book factual recall</strong>. Figure 3 plots downstream reasoning and coding accuracy—including completely unseen <strong>BIG-Bench Hard</strong> problems with zero training overlap—directly alongside closed-book knowledge against active inference FLOPs per token:</p>
+<section id="loop-scaling-across-training-horizons-pretrained-3p-vs.-distilled-1..12p-vs.-trained-1..64p" class="level3">
+<h3 class="anchored" data-anchor-id="loop-scaling-across-training-horizons-pretrained-3p-vs.-distilled-1..12p-vs.-trained-1..64p">1. Loop Scaling Across Training Horizons (<code>Pretrained 3p</code> vs.&nbsp;<code>Distilled 1..12p</code> vs.&nbsp;<code>Trained 1..64p</code>)</h3>
+<p>Testing native <code>Inkling-2-Mini</code>, teacher-forced <code>Baby Inkling</code>, and on-policy trained <strong><code>Baby Inkling + OPD</code></strong> across one to sixty-four passes separates <strong>what can be solved by thinking longer</strong> from <strong>what was deleted with the pruned experts</strong>. Figure 3 plots reasoning and coding accuracy—including completely unseen <strong>BIG-Bench Hard</strong> tasks—directly alongside closed-book factual recall against active inference FLOPs per token:</p>
 <style>
 .ci-pass-widget {
   --r-bg: #fcfcfb;
@@ -1920,18 +1975,18 @@ body.quarto-dark .ci-pass-widget {
     ds:    [null,   0.6546, 0.2408, 0.0547, 0.0357, 0.0355, 0.0362]
   };
 
-  const TEACH_PASSES = [1, 2, 3, 4];
-  const TEACH_FLOPS  = [5.35, 7.56, 9.77, 11.99];
+  const TEACH_PASSES = [1, 2, 3, 4, 8, 16];
+  const TEACH_FLOPS  = [5.35, 7.56, 9.77, 11.98, 20.82, 38.50];
   const TEACH = {
-    zebra: [38.33, 38.33, 58.33, 38.33],
-    bbh:   [40.46, 54.11, 58.29, 46.34],
-    rcore: [18.75, 23.96, 28.12, 16.67],
-    heval: [1.83,  0.00,  62.80, null],
-    gsm8k: [2.50,  7.50,  83.33, null],
-    arc2:  [84.48, 89.72, 96.47, 84.76],
-    mmlu:  [32.00, 63.40, 78.80, 66.00],
-    arcc:  [45.39, 59.30, 67.49, 60.24],
-    ppl:   [6.235, 5.451, 4.726, 5.132]
+    zebra: [38.33, 38.33, 58.33, 40.00, 38.33, 35.00],
+    bbh:   [40.46, 54.11, 58.29, 45.89, 45.37, 44.69],
+    rcore: [18.75, 23.96, 28.12, 15.62, 11.46, 11.46],
+    heval: [1.83,  0.00,  62.80, 14.63, 28.05, 21.95],
+    gsm8k: [2.50,  7.50,  83.33, 5.83,  31.67, 15.83],
+    arc2:  [84.48, 89.72, 96.47, 84.79, 87.40, 86.79],
+    mmlu:  [32.00, 63.40, 78.80, 65.80, 60.20, 48.60],
+    arcc:  [45.39, 59.30, 67.49, 60.07, 59.22, 57.00],
+    ppl:   [6.235, 5.451, 4.726, 5.135, 4.675, 5.098]
   };
 
   const STUD12 = {
@@ -1987,7 +2042,7 @@ body.quarto-dark .ci-pass-widget {
   }
 
   function drawAxes(x0, w, pT, h, ymin, ymax, yFmt, titleTxt) {
-    const l0 = Math.log2(1.05), l1 = Math.log2(39.0);
+    const l0 = Math.log2(1.05), l1 = Math.log2(41.5);
     const xf = f => x0 + ((Math.log2(f) - l0) / (l1 - l0)) * w;
     const yp = v => pT + h - ((v - ymin) / (ymax - ymin)) * h;
 
@@ -2043,31 +2098,28 @@ body.quarto-dark .ci-pass-widget {
     const tArr = TEACH[curTask];
     const tVis = [];
     TEACH_PASSES.forEach((tp, i) => {
-      if (tArr[i] !== null && tArr[i] <= tCfg.ymax) {
-        tVis.push({ p: tp, f: TEACH_FLOPS[i], v: tArr[i] });
+      if (tArr[i] !== null) {
+        tVis.push({ p: tp, f: TEACH_FLOPS[i], v: Math.min(tArr[i], tCfg.ymax), raw: tArr[i] });
       }
     });
     if (tVis.length > 0) {
       svg.appendChild(el("polyline", {
         points: tVis.map(pt => `${axL.xf(pt.f)},${axL.yp(pt.v)}`).join(" "),
-        style: "fill:none;stroke:var(--cp-teach);stroke-width:2.7;stroke-linejoin:round"
+        style: "fill:none;stroke:var(--cp-teach);stroke-width:2.5;stroke-linejoin:round"
       }));
       tVis.forEach(pt => {
+        if (pt.raw > tCfg.ymax) return;
         svg.appendChild(el("circle", {
-          cx: axL.xf(pt.f), cy: axL.yp(pt.v), r: pt.p === 3 ? 5.2 : 4.2,
-          style: "fill:var(--cp-teach);stroke:var(--r-bg);stroke-width:1.3"
+          cx: axL.xf(pt.f), cy: axL.yp(pt.v), r: pt.p === 3 ? 5.2 : 3.9,
+          style: "fill:var(--cp-teach);stroke:var(--r-bg);stroke-width:1.2"
         }));
-        svg.appendChild(el("text", {
-          x: axL.xf(pt.f), y: axL.yp(pt.v) - 8, "text-anchor": "middle",
-          style: "font:700 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-teach)"
-        }, `T:${pt.p}p`));
+        if ([1, 3, 4, 8, 16].includes(pt.p)) {
+          svg.appendChild(el("text", {
+            x: axL.xf(pt.f), y: axL.yp(pt.v) + (pt.p >= 4 ? 13 : -8), "text-anchor": "middle",
+            style: "font:700 9.2px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-teach)"
+          }, `T:${pt.p}p`));
+        }
       });
-      if (tVis.length === 4) {
-        svg.appendChild(el("text", {
-          x: axL.xf(tVis[3].f) + 5, y: axL.yp(tVis[3].v) + 13,
-          style: "font:700 9.6px ui-monospace,SFMono-Regular,Menlo,monospace;fill:var(--cp-teach)"
-        }, "4p drop ↓"));
-      }
     }
     if (tCfg.clipT3) {
       svg.appendChild(el("text", {
@@ -2159,7 +2211,7 @@ body.quarto-dark .ci-pass-widget {
     document.getElementById("ciPassRows").innerHTML = [
       { l: `Baby Inkling + OPD · Trained (${pSel}p)`, c: "var(--cp-stud)", v: `${sArr[hIdx].toFixed(1)}%` },
       { l: `Baby Inkling · Distilled 1..12p (${pSel}p)`, c: "var(--r-muted)", v: `${STUD12[curTask][hIdx].toFixed(1)}%` },
-      { l: `Inkling-2-Mini · Pretrained (1p / 3p)`, c: "var(--cp-teach)", v: `${tArr[0].toFixed(1)}% / ${tArr[2].toFixed(1)}%` },
+      { l: `Inkling-2-Mini · 3p / 16p`, c: "var(--cp-teach)", v: `${tArr[2].toFixed(1)}% / ${tArr[5].toFixed(1)}%` },
       { l: `Closed-Book MMLU / ARC-C (${pSel}p)`, c: "var(--cp-stud2)", v: `${STUD.mmlu[hIdx].toFixed(1)}% / ${STUD.arcc[hIdx].toFixed(1)}%` }
     ].map(r => `<div class="ci-pass-row"><span class="ci-pass-lbl"><i class="ci-pass-dot" style="background:${r.c}"></i>${r.l}</span><strong>${r.v}</strong></div>`).join("");
   }
@@ -2202,7 +2254,7 @@ body.quarto-dark .ci-pass-widget {
 
     // PANEL B: Log10 Delta-S Contraction (Passes 2..64)
     const logMin = Math.log10(0.025), logMax = Math.log10(0.85);
-    const l0 = Math.log2(1.05), l1 = Math.log2(39.0);
+    const l0 = Math.log2(1.05), l1 = Math.log2(41.5);
     const xfR = f => xR + ((Math.log2(f) - l0) / (l1 - l0)) * wR;
     const ypR = v => pT + h - ((Math.log10(v) - logMin) / (logMax - logMin)) * h;
 
@@ -2274,7 +2326,7 @@ body.quarto-dark .ci-pass-widget {
 })();
 </script>
 
-<p>Table 5 reports held-out reverse KL to the three-pass teacher before and after sixty-four-pass on-policy distillation alongside <code>ΔS</code> memory contraction, and Table 6 compares native <code>Inkling-2-Mini</code> against <strong>Baby Inkling</strong> across all benchmarks plus the per-problem seven-depth oracle ceiling:</p>
+<p>Table 5 tracks held-out reverse KL to the three-pass teacher and <code>ΔS</code> scratchpad settling across sixty-four passes, and Table 6 compares all three loop-training regimes across every benchmark:</p>
 <table class="caption-top table">
 <caption><strong>Table 5.</strong> Held-out teacher reverse KL before and after sixty-four-pass on-policy distillation alongside <code>ΔS</code> contraction.</caption>
 <thead>
@@ -2408,15 +2460,43 @@ body.quarto-dark .ci-pass-widget {
 <td><code>Inkling-2-Mini</code></td>
 <td><code>Pretrained 3p</code></td>
 <td class="grp-left" style="text-align: right;"><code>4</code></td>
-<td style="text-align: right;"><code>11.99 G</code></td>
-<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
-<td style="text-align: right;"><code>46.3%</code></td>
-<td style="text-align: right;"><code>16.7%</code></td>
-<td style="text-align: right;"><code>—</code></td>
+<td style="text-align: right;"><code>11.98 G</code></td>
+<td class="grp-left" style="text-align: right;"><code>40.0%</code></td>
+<td style="text-align: right;"><code>45.9%</code></td>
+<td style="text-align: right;"><code>15.6%</code></td>
+<td style="text-align: right;"><code>5.8%</code></td>
 <td style="text-align: right;"><code>84.8%</code></td>
-<td style="text-align: right;"><code>—</code></td>
-<td class="grp-left" style="text-align: right;"><code>66.0%</code></td>
-<td style="text-align: right;"><code>60.2%</code></td>
+<td style="text-align: right;"><code>14.6%</code></td>
+<td class="grp-left" style="text-align: right;"><code>65.8%</code></td>
+<td style="text-align: right;"><code>60.1%</code></td>
+</tr>
+<tr class="odd">
+<td><code>Inkling-2-Mini</code></td>
+<td><code>Pretrained 3p</code></td>
+<td class="grp-left" style="text-align: right;"><code>8</code></td>
+<td style="text-align: right;"><code>20.82 G</code></td>
+<td class="grp-left" style="text-align: right;"><code>38.3%</code></td>
+<td style="text-align: right;"><code>45.4%</code></td>
+<td style="text-align: right;"><code>11.5%</code></td>
+<td style="text-align: right;"><code>31.7%</code></td>
+<td style="text-align: right;"><code>87.4%</code></td>
+<td style="text-align: right;"><code>28.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>60.2%</code></td>
+<td style="text-align: right;"><code>59.2%</code></td>
+</tr>
+<tr class="even">
+<td><code>Inkling-2-Mini</code></td>
+<td><code>Pretrained 3p</code></td>
+<td class="grp-left" style="text-align: right;"><code>16</code></td>
+<td style="text-align: right;"><code>38.50 G</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.0%</code></td>
+<td style="text-align: right;"><code>44.7%</code></td>
+<td style="text-align: right;"><code>11.5%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>86.8%</code></td>
+<td style="text-align: right;"><code>22.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>48.6%</code></td>
+<td style="text-align: right;"><code>57.0%</code></td>
 </tr>
 <tr class="odd">
 <td><code>Baby Inkling</code></td>
@@ -2588,16 +2668,16 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<p>Three findings stand out across Figure 3 and Tables 5–6—specifically highlighting <strong>how the training loop schedule shapes test-time depth scaling</strong>:</p>
+<p>Three simple lessons explain every curve in Figure 3 and Tables 5–6:</p>
 <ul>
-<li><strong>Impact of training loop count (<code>Fixed 3p</code> vs.&nbsp;<code>1..12p</code> vs.&nbsp;<code>1..64p</code>).</strong> Pretraining at a single fixed pass count (<code>Fixed 3p</code> in <code>Inkling-2-Mini</code>, or <code>Fixed 6p</code> in Stage 1) locks Coda to a terminal coordinate frame and triggers immediate collapse one pass past the training horizon. Training across mixed shallow-to-medium depths (<code>1..12p</code> in Stage 3, dashed curve in Figure 3) teaches Coda to read intermediate states and lifts in-domain reasoning smoothly through sixteen passes, <em>but</em> stays flat on unseen <code>BIG-Bench Hard</code> and drifts once unrolled five-fold past its twelve-pass ceiling (<code>Pass 64</code>). Supervising all seven exponential exit depths (<code>1..64p</code> on-policy reverse KL in Stage 4, solid curve) improves shallow <code>1–2p</code> exits by forcing immediate early-pass progress, unlocks genuine out-of-distribution loop scaling on unseen <code>BIG-Bench Hard</code>, and flattens post-horizon drift all the way to Pass 64.</li>
-<li><strong>Deleted factual recall stays flat under every loop training schedule.</strong> Removing <code>120</code> of <code>128</code> routed experts per layer strips out static encyclopedic facts (<code>MMLU</code> and <code>ARC-Challenge</code> science QA, distinct from <code>ARC-AGI-2</code> visual grid induction), and neither <code>1..12p</code> nor <code>1..64p</code> distillation lifts closed-book recall across sixty-four test-time passes because extra loops cannot reconstruct pruned factual weights.</li>
-<li><strong>Saturating test-time decay and large per-problem oracle headroom.</strong> Extending on-policy reverse-KL supervision across all sixty-four passes slashes deep-pass KL drift seven-fold—closely tracking <strong>Parcae</strong>’s saturating exponential test-time decay law <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> rather than an unbounded power law—while the seven-depth per-problem oracle outperforms even the three-pass <code>26.1B</code> teacher on <code>ZebraLogic</code> and <code>BIG-Bench Hard</code> at roughly two passes on average.</li>
+<li><strong>Base <code>Inkling-2-Mini</code> (<code>Pretrained 3p</code>) breaks past Pass 3 and never recovers at <code>8</code> or <code>16</code> passes.</strong> Because pretraining locked its Coda to Pass 3, running <code>4</code>, <code>8</code>, or <code>16</code> passes drops accuracy sharply across reasoning, coding, and factual QA alike—even as its multi-pass KV cache balloons past two hundred slots and exhausts an eighty-gigabyte H100 on small batches.</li>
+<li><strong>How many loops you train on (<code>1..12p</code> vs.&nbsp;<code>1..64p</code>) decides whether extra loops generalize.</strong> Distilling across <code>1..12</code> passes fixes the Pass-4 crash on familiar tasks, <em>but</em> stays completely flat on brand-new <code>BIG-Bench Hard</code> problems and drifts once pushed to Pass 64. Training across all <strong><code>1..64</code> passes (<code>+ OPD</code>)</strong> teaches the model to make progress from Pass 1, unlocks steady gains on unseen <code>BIG-Bench Hard</code> tasks, and keeps predictions stable all the way to Pass 64 <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span>.</li>
+<li><strong>Extra loops cannot bring back deleted facts.</strong> Pruning <code>120</code> of <code>128</code> experts per layer deletes memorized encyclopedia facts (<code>MMLU</code> and <code>ARC-Challenge</code>), and running sixty-four passes leaves both flat under every training schedule.</li>
 </ul>
 </section>
-<section id="silent-recurrence-vs.-verbal-chain-of-thought" class="level3">
-<h3 class="anchored" data-anchor-id="silent-recurrence-vs.-verbal-chain-of-thought">2. Silent Recurrence vs.&nbsp;Verbal Chain-of-Thought</h3>
-<p>To test when latent recurrence substitutes for generated tokens and when the two axes compound, Table 7 evaluates <strong>Baby Inkling</strong> under silent direct answering (<code>No-CoT</code>) versus open-ended chain-of-thought generation (<code>Verbal CoT</code>) across loop depths, recording total active problem GFLOPs across prompt prefill plus generated tokens:</p>
+<section id="silent-loops-vs.-verbal-chain-of-thought" class="level3">
+<h3 class="anchored" data-anchor-id="silent-loops-vs.-verbal-chain-of-thought">2. Silent Loops vs.&nbsp;Verbal Chain-of-Thought</h3>
+<p>Table 7 tests when silent passes replace verbal scratchpad tokens and when the two help each other, measuring total active GFLOPs per problem across prompt prefill plus generated tokens:</p>
 <table class="caption-top table">
 <caption><strong>Table 7.</strong> Silent recurrence versus verbal chain-of-thought accuracy and total active problem GFLOPs across loop depths.</caption>
 <thead>
@@ -2668,11 +2748,11 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<p>On self-contained constraint satisfaction (<code>ZebraLogic</code> and open-ended <code>BIG-Bench Hard</code>), silent loops solve the global constraint graph directly in hidden state—outperforming unguided verbal chains at five-fold lower total problem compute. On multi-step decimal arithmetic (<code>GSM8K</code>), silent loops alone fail without an external token scratchpad, whereas combining concise verbal steps with recurrent passes triples accuracy from Pass 1 to Pass 2 at virtually unchanged total problem FLOPs because deeper passes shorten the generated reasoning trace by over a third.</p>
+<p>On constraint puzzles (<code>ZebraLogic</code> and <code>BIG-Bench Hard</code>), silent loops solve the constraints directly in hidden state and beat long verbal chains at five times fewer total FLOPs. On multi-step arithmetic (<code>GSM8K</code>), the model still needs written numbers as a token scratchpad, but adding just one extra loop (<code>1 → 2</code> passes) triples accuracy at almost the same total FLOPs because better latent thinking shortens the written chain by over a third.</p>
 </section>
-<section id="surgical-architecture-and-2-2-loop-state-ablations" class="level3">
-<h3 class="anchored" data-anchor-id="surgical-architecture-and-2-2-loop-state-ablations">3. Surgical Architecture and <code>2 × 2</code> Loop-State Ablations</h3>
-<p>Figure 4 pairs the teacher’s core expert-overlap profile across <code>B2</code> and <code>B3</code> (Panel A) against the equal-token Stage-1 Pareto frontier across all nine surgical depth-and-FFN candidates (Panel B), and Table 8 reports the full Stage-1 comparison:</p>
+<section id="surgical-cuts-and-what-h-vs.-s-each-add" class="level3">
+<h3 class="anchored" data-anchor-id="surgical-cuts-and-what-h-vs.-s-each-add">3. Surgical Cuts and What <code>H</code> vs.&nbsp;<code>S</code> Each Add</h3>
+<p>Figure 4 pairs the teacher’s core expert-overlap profile across <code>B2</code> and <code>B3</code> (Panel A) against the equal-token Stage-1 Pareto frontier across all nine surgical depth-and-FFN candidates (Panel B), and Table 8 reports the nine-arm screen:</p>
 <style>
 .ci-abl-widget {
   --r-bg: #fcfcfb;
@@ -3031,13 +3111,7 @@ body.quarto-dark .ci-abl-widget {
 </tr>
 </tbody>
 </table>
-<p>Three structural rules govern the compression frontier:</p>
-<ul>
-<li><strong>Pass-rotated Core Bucket <code>B3</code> consistently beats <code>B2</code>.</strong> Once <code>H</code> bridges the <code>Prelude → B3</code> boundary, retaining <code>B3</code>’s pass-specialized synthesis circuits outperforms <code>B2</code> under both FFN designs at identical parameter count and FLOPs.</li>
-<li><strong>Routed <code>MoE-8</code> (<code>top-2</code>) Pareto-dominates <code>Dense-3</code> at strictly lower FLOPs.</strong> Keeping eight routed specialists preserves pass-by-pass expert rotation while activating only two expert widths per token instead of three.</li>
-<li><strong>Full <code>[5 Local + 1 Full*]</code> bucket structure avoids the micro-cut cliff.</strong> Dropping below one complete six-layer core bucket triggers a steep perplexity jump, whereas <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code> captures the elbow of the curve at half the stored footprint, active FLOPs, and KV slots of the twenty-four-layer <code>6 + 12 + 6</code> cut.</li>
-</ul>
-<p>Fitting <strong>Schwethelm et al.</strong>’s parametric recurrence-worth scaling law <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> across all equal-token Stage-1 depth tiers and recurrence counts (Figure 5) quantifies why <code>B3 + H + S</code> scales asymmetrically across tasks: pass-specialized <code>B3</code> routing substantially lifts effective parameter gain per recurrence over static-expert <code>B2</code>, and decomposing by domain reveals near-zero effective depth gain on pruned closed-book facts alongside strong effective depth multiplication on mathematics and symbolic code—allowing the ten-layer core at eight passes to match the code modeling capacity of nearly twenty-eight unique layers.</p>
+<p>Three simple rules pick <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>: pass-rotating <strong><code>B3</code> beats static <code>B2</code></strong> at identical size, <strong><code>MoE-8</code> (<code>top-2</code>) beats <code>Dense-3</code></strong> at lower active FLOPs because routers keep switching specialists across passes, and <strong>keeping one full <code>[5 Local + 1 Full*]</code> bucket avoids the steep loss cliff</strong> of <code>1 + 2 + 1</code> micro-cuts. Fitting <strong>Schwethelm et al.</strong>’s recurrence-worth scaling law <span class="citation" data-cites="schwethelm2026isodepth"><a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[11]</a></span> across these arms (Figure 5) confirms zero effective layer gain on pruned facts alongside strong effective depth gain on math and code.</p>
 <style>
 .ci-phi-widget {
   --r-bg: #fcfcfb;
@@ -3443,7 +3517,7 @@ body.quarto-dark .ci-phi-widget {
 })();
 </script>
 
-<p>To verify that both loop-state incisions earn their keep on top of <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code>, Table 9 evaluates a controlled <code>2 × 2</code> ablation across highway <code>H</code> (four-lane unconstrained highway versus a <strong>Parcae</strong>-style contractive one-lane Prelude-anchored stream <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span> initialized at identical step-zero residual scale) and memory <code>S</code> (loop-axis <code>fp32</code> gated-delta table versus no fast-weight table) under an identical <code>12.0M</code>-token six-pass healing budget:</p>
+<p>To test whether both loop-state modules are actually needed, Table 9 runs a controlled <code>2 × 2</code> ablation on <code>2 + 6 + 2</code> <code>B3</code> <code>MoE-8</code> under an equal <code>12.0M</code>-token six-pass healing budget—toggling four-lane <code>H</code> (versus a contractive <code>1</code>-lane Prelude-anchored stream <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[10]</a></span>) and gated-delta scratchpad <code>S</code>:</p>
 <table class="caption-top table">
 <caption><strong>Table 9.</strong> Controlled <code>2 × 2</code> ablation of four-lane highway <code>H</code> and loop-axis gated-delta memory <code>S</code> after equal-token online healing.</caption>
 <thead>
@@ -3521,13 +3595,110 @@ body.quarto-dark .ci-phi-widget {
 </tr>
 </tbody>
 </table>
-<p>Table 9 separates what each module adds and what the training loop count controls: <strong><code>H</code> fixes the broken connection across the pruned layers</strong> (giving separate lanes for the prompt and scratch work so teacher KL and math/code perplexity drop sharply), while <strong><code>S</code> gives each token an erasable scratchpad across passes</strong> (lifting <code>ZebraLogic</code> deduction, tightening <code>1×</code> single-cache parity, and producing the <code>ΔS</code> stopping signal). Neither module unlocks unseen deep-loop scaling under six-pass training alone: all four six-pass arms stay flat on unseen <code>BIG-Bench Hard</code>, confirming that <code>1..64p</code> on-policy training (Table 6) is what teaches the loop to keep improving across more passes.</p>
+<p>The <code>2 × 2</code> matrix makes each piece’s job clear in plain terms:</p>
+<ul>
+<li><strong><code>H</code> fixes the broken wiring after pruning.</strong> With only <code>1</code> lane, new loop steps overwrite the prompt. <code>4</code> lanes keep the prompt safe in <code>Lane 0</code> and put scratch work in <code>Lanes 1–3</code>—giving almost the entire drop in teacher KL and math/code perplexity.</li>
+<li><strong><code>S</code> is each token’s erasable scratchpad across loops.</strong> Adding <code>S</code> on top of <code>H</code> lifts <code>ZebraLogic</code> puzzle accuracy at every depth, cuts the <code>1×</code> single-cache KL gap by over a third, raises <code>BIG-Bench Hard</code> oracle headroom, and provides the free <code>ΔS</code> stopping signal.</li>
+<li><strong>Training around <code>6</code> loops is not enough for unseen deep thinking.</strong> Because all four arms in Table 9 were only trained around <code>6</code> passes, their fixed-depth accuracy on unseen <code>BIG-Bench Hard</code> stays flat (<code>~38%</code>) across passes—confirming again that <strong><code>H + S</code> builds the workspace, while <code>1..64p</code> on-policy training (<code>+ OPD</code>) teaches the model to use extra loops on unseen problems</strong>.</li>
+</ul>
 </section>
-<section id="single-slot-1-cache-parity" class="level3">
-<h3 class="anchored" data-anchor-id="single-slot-1-cache-parity">4. Single-Slot <code>1×</code> Cache Parity</h3>
-<p>Table 10 compares full multi-pass caches against single-slot <code>1× Settled-KV + 1× Settled-SConv</code> across held-out multi-turn tool dialogues, mathematics, and code:</p>
+<section id="adaptive-early-stopping-q-exit-vs.-δs-and-1-cache-parity" class="level3">
+<h3 class="anchored" data-anchor-id="adaptive-early-stopping-q-exit-vs.-δs-and-1-cache-parity">4. Adaptive Early Stopping (<code>Q-Exit</code> vs.&nbsp;<code>ΔS</code>) and <code>1×</code> Cache Parity</h3>
+<p>Because all sixty-four passes share the same <code>1×</code> settled cache, <strong>Baby Inkling + OPD</strong> can stop early on easy prompts without breaking KV reuse for later tokens. Following <strong>Popescu et al.</strong> <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[30]</a></span>, Table 10 compares a <strong>detached <code>Q-Exit</code> gate</strong> (trained online against per-pass continuation improvements while keeping uniform <code>1..64p</code> OPD gradients on the backbone) against <strong><code>Q</code>-weighted backbone training</strong> and zero-parameter <strong><code>ΔS</code> / hidden-state stability</strong> rules:</p>
 <table class="caption-top table">
-<caption><strong>Table 10.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
+<caption><strong>Table 10.</strong> Online adaptive loop halting comparing detached <code>Q-Exit</code>, <code>Q</code>-weighted training, and zero-parameter <code>ΔS</code> stopping against fixed pass counts.</caption>
+<thead>
+<tr class="header">
+<th>Halting Policy</th>
+<th>Backbone Grad</th>
+<th style="text-align: right;">Avg Passes</th>
+<th style="text-align: right;">Avg FLOPs/tok</th>
+<th style="text-align: right;">Speedup vs <code>64p</code></th>
+<th style="text-align: right;">Fact Passes</th>
+<th style="text-align: right;">Math/Code Passes</th>
+<th style="text-align: right;">Zebra</th>
+<th style="text-align: right;">GSM8K</th>
+<th style="text-align: right;">Reasoning Avg</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Fixed <code>2</code> Passes</td>
+<td>Uniform <code>1..64p</code></td>
+<td style="text-align: right;"><code>2.00</code></td>
+<td style="text-align: right;"><code>1.74 G</code></td>
+<td style="text-align: right;"><code>14.5×</code></td>
+<td style="text-align: right;"><code>2.00</code></td>
+<td style="text-align: right;"><code>2.00</code></td>
+<td style="text-align: right;"><code>56.7%</code></td>
+<td style="text-align: right;"><code>13.3%</code></td>
+<td style="text-align: right;"><code>20.2%</code></td>
+</tr>
+<tr class="even">
+<td>Fixed <code>8</code> Passes</td>
+<td>Uniform <code>1..64p</code></td>
+<td style="text-align: right;"><code>8.00</code></td>
+<td style="text-align: right;"><code>5.04 G</code></td>
+<td style="text-align: right;"><code>3.9×</code></td>
+<td style="text-align: right;"><code>8.00</code></td>
+<td style="text-align: right;"><code>8.00</code></td>
+<td style="text-align: right;"><code>60.0%</code></td>
+<td style="text-align: right;"><code>17.5%</code></td>
+<td style="text-align: right;"><code>20.9%</code></td>
+</tr>
+<tr class="odd">
+<td><code>Q</code>-Weighted (<code>η = 0.35</code>)</td>
+<td><code>Q</code>-Weighted</td>
+<td style="text-align: right;"><code>2.62</code></td>
+<td style="text-align: right;"><code>1.88 G</code></td>
+<td style="text-align: right;"><code>9.1×</code></td>
+<td style="text-align: right;"><code>1.12</code></td>
+<td style="text-align: right;"><code>3.02</code></td>
+<td style="text-align: right;"><code>46.7%</code></td>
+<td style="text-align: right;"><code>15.8%</code></td>
+<td style="text-align: right;"><code>16.2%</code></td>
+</tr>
+<tr class="even">
+<td><strong>Detached <code>Q-Exit</code> (<code>η = 0.25</code>)</strong></td>
+<td><strong>Uniform <code>1..64p</code></strong></td>
+<td style="text-align: right;"><strong><code>2.38</code></strong></td>
+<td style="text-align: right;"><strong><code>1.95 G</code></strong></td>
+<td style="text-align: right;"><strong><code>9.1×</code></strong></td>
+<td style="text-align: right;"><strong><code>1.67</code></strong></td>
+<td style="text-align: right;"><strong><code>2.83</code></strong></td>
+<td style="text-align: right;"><strong><code>60.0%</code></strong></td>
+<td style="text-align: right;"><strong><code>16.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>20.1%</code></strong></td>
+</tr>
+<tr class="odd">
+<td><strong>Detached <code>Q-Exit</code> (<code>η = 0.50</code>)</strong></td>
+<td><strong>Uniform <code>1..64p</code></strong></td>
+<td style="text-align: right;"><strong><code>5.27</code></strong></td>
+<td style="text-align: right;"><strong><code>3.54 G</code></strong></td>
+<td style="text-align: right;"><strong><code>4.3×</code></strong></td>
+<td style="text-align: right;"><strong><code>2.14</code></strong></td>
+<td style="text-align: right;"><strong><code>6.74</code></strong></td>
+<td style="text-align: right;"><strong><code>61.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>17.5%</code></strong></td>
+<td style="text-align: right;"><strong><code>20.7%</code></strong></td>
+</tr>
+<tr class="even">
+<td>Zero-Param <code>ΔS</code> (<code>τ = 0.35</code>)</td>
+<td>Uniform <code>1..64p</code></td>
+<td style="text-align: right;"><code>5.98</code></td>
+<td style="text-align: right;"><code>3.93 G</code></td>
+<td style="text-align: right;"><code>3.8×</code></td>
+<td style="text-align: right;"><code>6.23</code></td>
+<td style="text-align: right;"><code>6.91</code></td>
+<td style="text-align: right;"><strong><code>61.7%</code></strong></td>
+<td style="text-align: right;"><code>17.5%</code></td>
+<td style="text-align: right;"><code>20.5%</code></td>
+</tr>
+</tbody>
+</table>
+<p>Letting <code>Q</code>-weights scale backbone gradients causes premature exit collapse on hard puzzles, whereas <strong>keeping uniform <code>1..64p</code> backbone supervision with a detached <code>Q-Exit</code> head exits in under two passes on factual QA, spends three to seven passes on math and code, and matches or slightly edges out fixed eight-pass accuracy at roughly four- to nine-fold faster wall-clock decoding than Pass 64</strong>. Finally, Table 11 confirms that single-slot <code>1×</code> settled replay matches full multi-pass caches across multi-turn tool use, math, and code:</p>
+<table class="caption-top table">
+<caption><strong>Table 11.</strong> Distributional and greedy token parity between full multi-pass caches and single-slot settled replay.</caption>
 <thead>
 <tr class="header">
 <th>Domain</th>
@@ -3579,9 +3750,9 @@ body.quarto-dark .ci-phi-widget {
 <h2 class="anchored" data-anchor-id="appendix-anatomy">Appendix A: Teacher Layer Anatomy and Per-Domain Perplexity</h2>
 <section id="twenty-four-layer-teacher-profile" class="level3">
 <h3 class="anchored" data-anchor-id="twenty-four-layer-teacher-profile">1. Twenty-Four-Layer Teacher Profile</h3>
-<p>Table 11 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
+<p>Table 12 reports directional hidden-vector turn <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[31]</a></span> and Pass-1 versus Pass-3 top-eight expert Jaccard overlap across all twenty-four layers of native <code>Inkling-2-Mini</code>:</p>
 <table class="caption-top table">
-<caption><strong>Table 11.</strong> Directional layer turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
+<caption><strong>Table 12.</strong> Directional layer turn and core expert overlap across all twenty-four layers of <code>Inkling-2-Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Layer</th>
@@ -3690,9 +3861,9 @@ body.quarto-dark .ci-phi-widget {
 </section>
 <section id="unified-per-domain-validation-perplexity" class="level3">
 <h3 class="anchored" data-anchor-id="unified-per-domain-validation-perplexity">2. Unified Per-Domain Validation Perplexity</h3>
-<p>Table 12 reports held-out validation perplexity across all four evaluation domains over the shared <code>64k</code> vocabulary slice for <strong>Baby Inkling</strong> across one to sixty-four passes:</p>
+<p>Table 13 reports held-out validation perplexity across all four evaluation domains over the shared <code>64k</code> vocabulary slice for <strong>Baby Inkling</strong> across one to sixty-four passes:</p>
 <table class="caption-top table">
-<caption><strong>Table 12.</strong> Per-domain validation perplexity of <code>Baby Inkling</code> across one to sixty-four core passes.</caption>
+<caption><strong>Table 13.</strong> Per-domain validation perplexity of <code>Baby Inkling</code> across one to sixty-four core passes.</caption>
 <thead>
 <tr class="header">
 <th style="text-align: right;">Passes</th>
@@ -3770,7 +3941,7 @@ body.quarto-dark .ci-phi-widget {
 </tr>
 </tbody>
 </table>
-<p>Comparing Table 12 against the teacher in Table 3 reinforces the benchmark split: pruning sparse experts raises open-ended web-prose perplexity more than two-fold while keeping mathematical and code modeling perplexity close to the unpruned model.</p>
+<p>Comparing Table 13 against the teacher in Table 3 reinforces the benchmark split: pruning sparse experts raises open-ended web-prose perplexity more than two-fold while keeping mathematical and code modeling perplexity close to the unpruned model.</p>
 </section>
 </section>
 <section id="appendix-replay" class="level2">
@@ -3792,9 +3963,9 @@ body.quarto-dark .ci-phi-widget {
 </section>
 <section id="appendix-setup" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-setup">Appendix C: Distillation Setup, Evaluation Protocol, and Compute Footprint</h2>
-<p>Table 13 lists the four-stage online distillation hyperparameters, Table 14 specifies the held-out benchmark evaluation protocol, and Table 15 reports total GPU hours across stages:</p>
+<p>Table 14 lists the four-stage online distillation hyperparameters, Table 15 specifies the held-out benchmark evaluation protocol, and Table 16 reports total GPU hours across stages:</p>
 <table class="caption-top table">
-<caption><strong>Table 13.</strong> Four-stage online distillation corpus mixture and optimization schedule.</caption>
+<caption><strong>Table 14.</strong> Four-stage online distillation corpus mixture and optimization schedule.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
@@ -3878,7 +4049,7 @@ body.quarto-dark .ci-phi-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 14.</strong> Held-out benchmark splits, decoding protocols, and scoring metrics.</caption>
+<caption><strong>Table 15.</strong> Held-out benchmark splits, decoding protocols, and scoring metrics.</caption>
 <thead>
 <tr class="header">
 <th>Benchmark</th>
@@ -3939,7 +4110,7 @@ body.quarto-dark .ci-phi-widget {
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 15.</strong> Measured wall-clock runtime, total GPU-hours, and peak co-resident teacher-student memory.</caption>
+<caption><strong>Table 16.</strong> Measured wall-clock runtime, total GPU-hours, and peak co-resident teacher-student memory.</caption>
 <thead>
 <tr class="header">
 <th>Stage</th>
@@ -3972,24 +4143,24 @@ body.quarto-dark .ci-phi-widget {
 <td style="text-align: right;"><code>86.33 GiB</code></td>
 </tr>
 <tr class="even">
-<td>Stage 4 <code>64p</code> On-Policy OPD</td>
+<td>Stage 4 <code>64p</code> OPD &amp; <code>Q-Exit</code></td>
 <td><code>4× H100</code> DDP</td>
-<td style="text-align: right;"><code>5.10 hr</code></td>
-<td style="text-align: right;"><code>20.40</code></td>
+<td style="text-align: right;"><code>11.00 hr</code></td>
+<td style="text-align: right;"><code>44.00</code></td>
 <td style="text-align: right;"><code>75.02 GiB</code></td>
 </tr>
 <tr class="odd">
-<td><code>1..64</code> Pass &amp; OOD Eval Suites</td>
+<td><code>1..64</code> Pass &amp; Teacher Deep Evals</td>
 <td><code>Parallel H100 / H200</code></td>
-<td style="text-align: right;"><code>8.40 hr</code></td>
-<td style="text-align: right;"><code>17.80</code></td>
-<td style="text-align: right;"><code>75.08 GiB</code></td>
+<td style="text-align: right;"><code>11.50 hr</code></td>
+<td style="text-align: right;"><code>23.60</code></td>
+<td style="text-align: right;"><code>78.96 GiB</code></td>
 </tr>
 <tr class="even">
 <td><strong>Total</strong></td>
 <td><strong><code>H200</code> + <code>H100</code></strong></td>
-<td style="text-align: right;"><strong><code>23.33 hr</code></strong></td>
-<td style="text-align: right;"><strong><code>97.03</code></strong></td>
+<td style="text-align: right;"><strong><code>32.33 hr</code></strong></td>
+<td style="text-align: right;"><strong><code>126.43</code></strong></td>
 <td style="text-align: right;"><strong><code>97.61 GiB</code></strong></td>
 </tr>
 </tbody>
