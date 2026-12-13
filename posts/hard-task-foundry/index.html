@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="dcterms.date" content="2026-12-13">
-<meta name="description" content="How we turn live LLM architecture, RL, and GPU kernel sessions—including our own pushbacks against model shortcuts—into coupled multi-file evaluations.">
+<meta name="description" content="How we turn live LLM, RL, and GPU kernel sessions into multi-file evaluations—with real prompts, score breakdowns, and shortcut traps.">
 
 <title>Turning Research Workflows Into Open-Ended Agent Benchmarks – Tinkerings</title>
 <style>
@@ -347,16 +347,17 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#why-build-benchmarks-out-of-live-research" id="toc-why-build-benchmarks-out-of-live-research" class="nav-link active" data-scroll-target="#why-build-benchmarks-out-of-live-research">Why Build Benchmarks Out of Live Research</a></li>
-  <li><a href="#how-user-interventions-become-tasks" id="toc-how-user-interventions-become-tasks" class="nav-link" data-scroll-target="#how-user-interventions-become-tasks">How User Interventions Become Tasks</a></li>
-  <li><a href="#combining-sub-problems-under-one-budget" id="toc-combining-sub-problems-under-one-budget" class="nav-link" data-scroll-target="#combining-sub-problems-under-one-budget">Combining Sub-Problems Under One Budget</a></li>
-  <li><a href="#clean-room-calibration-and-progress-scoring" id="toc-clean-room-calibration-and-progress-scoring" class="nav-link" data-scroll-target="#clean-room-calibration-and-progress-scoring">Clean-Room Calibration and Progress Scoring</a></li>
-  <li><a href="#probing-tier-1-and-tier-2-in-the-identical-harness" id="toc-probing-tier-1-and-tier-2-in-the-identical-harness" class="nav-link" data-scroll-target="#probing-tier-1-and-tier-2-in-the-identical-harness">Probing Tier 1 and Tier 2 in the Identical Harness</a>
+  <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The Idea</a></li>
+  <li><a href="#how-models-are-scored" id="toc-how-models-are-scored" class="nav-link" data-scroll-target="#how-models-are-scored">How Models Are Scored</a></li>
+  <li><a href="#three-concrete-task-examples" id="toc-three-concrete-task-examples" class="nav-link" data-scroll-target="#three-concrete-task-examples">Three Concrete Task Examples</a>
   <ul class="collapse">
-  <li><a href="#hardening-forward-seeds-with-backward-and-memory-caps" id="toc-hardening-forward-seeds-with-backward-and-memory-caps" class="nav-link" data-scroll-target="#hardening-forward-seeds-with-backward-and-memory-caps">Hardening Forward Seeds With Backward and Memory Caps</a></li>
-  <li><a href="#what-zero-solve-escalation-reveals" id="toc-what-zero-solve-escalation-reveals" class="nav-link" data-scroll-target="#what-zero-solve-escalation-reveals">What Zero-Solve Escalation Reveals</a></li>
+  <li><a href="#example-1-combining-three-sub-tasks-under-one-budget" id="toc-example-1-combining-three-sub-tasks-under-one-budget" class="nav-link" data-scroll-target="#example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</a></li>
+  <li><a href="#example-2-hardening-a-solved-kernel-with-a-backward-memory-cap" id="toc-example-2-hardening-a-solved-kernel-with-a-backward-memory-cap" class="nav-link" data-scroll-target="#example-2-hardening-a-solved-kernel-with-a-backward-memory-cap">Example 2: Hardening a Solved Kernel With a Backward Memory Cap</a></li>
+  <li><a href="#example-3-black-box-rl-search-where-opus-doubled-our-reference" id="toc-example-3-black-box-rl-search-where-opus-doubled-our-reference" class="nav-link" data-scroll-target="#example-3-black-box-rl-search-where-opus-doubled-our-reference">Example 3: Black-Box RL Search Where Opus Doubled Our Reference</a></li>
   </ul></li>
-  <li><a href="#what-paid-back" id="toc-what-paid-back" class="nav-link" data-scroll-target="#what-paid-back">What Paid Back</a></li>
+  <li><a href="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" id="toc-how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" class="nav-link" data-scroll-target="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps">How User Pushbacks Turn Into Tasks and Anti-Cheat Traps</a></li>
+  <li><a href="#suite-results" id="toc-suite-results" class="nav-link" data-scroll-target="#suite-results">Suite Results</a></li>
+  <li><a href="#try-it-yourself" id="toc-try-it-yourself" class="nav-link" data-scroll-target="#try-it-yourself">Try It Yourself</a></li>
   </ul>
 </nav>
 </nav>
@@ -381,7 +382,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    How we turn live LLM architecture, RL, and GPU kernel sessions—including our own pushbacks against model shortcuts—into coupled multi-file evaluations.
+    How we turn live LLM, RL, and GPU kernel sessions into multi-file evaluations—with real prompts, score breakdowns, and shortcut traps.
   </div>
 </div>
 
@@ -405,44 +406,27 @@ div.csl-indent {
 
 
 <div class="paper-abstract">
-  <span class="paper-abstract-label">Interactive App &amp; Open-Source Repository</span>
-  <p>Inspect the calibrated tasks, workspace files, verifier code, clean model traces, and score distributions: <a href="explorer.html" style="font-weight:700">Open Hard-Task Foundry Explorer →</a> &nbsp;·&nbsp; CLI, MCP server, and <code>Harbor</code> bundles: <a href="https://github.com/dzorlu/hard-task-foundry" style="font-weight:700">github.com/dzorlu/hard-task-foundry →</a></p>
+  <span class="paper-abstract-label">Interactive Explorer &amp; Code</span>
+  <p>Browse every prompt, workspace file, verifier, and full model trace: <a href="explorer.html" style="font-weight:700">Open Hard-Task Foundry Explorer →</a> &nbsp;·&nbsp; Open-source CLI &amp; tasks: <a href="https://github.com/dzorlu/hard-task-foundry" style="font-weight:700">github.com/dzorlu/hard-task-foundry →</a></p>
 </div>
-<section id="why-build-benchmarks-out-of-live-research" class="level2">
-<h2 class="anchored" data-anchor-id="why-build-benchmarks-out-of-live-research">Why Build Benchmarks Out of Live Research</h2>
-<p>Every week of work on looped reasoning cores, fast-weight memory, Triton kernels, and asynchronous RL turns up nasty systems problems: writing a custom backward pass under a tight saved-activation cap, keeping 3D parallel weight shards aligned across document boundaries, carving a compact student out of a looped Mixture-of-Experts model without wiping out arithmetic, or assigning credit across lagging RL workers. Public agent benchmarks rarely test this kind of work. Repository issue suites <span class="citation" data-cites="jimenez2024swebench jain2025r2egym"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a>, <a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> mostly test localized Python bug fixes, while paper-replication and competition suites <span class="citation" data-cites="starace2025paperbench chan2025mlebench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a>, <a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> reward following a published recipe.</p>
-<p>Raw research sessions rarely become benchmarks because isolating the code, stripping away hints, and blocking shortcuts by hand is tedious. Following the task-design rules in <strong><a href="https://arxiv.org/abs/2612.03329">FantasticML</a></strong> <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> and <strong><a href="https://www.tbench.ai/">Terminal-Bench</a></strong> <span class="citation" data-cites="merrill2025terminalbench"><a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>, we built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn our active commits, session pushbacks, and failed model rollouts into self-contained <code>Harbor</code> GPU tasks. When a fast target model scores zero on a new task, you need to know whether the problem is genuinely hard or whether your prompt or grader is broken—so <code>htf</code> automatically runs a stronger frontier validator through the exact same offline container to confirm solvability and test anti-hack guards.</p>
+<section id="the-idea" class="level2">
+<h2 class="anchored" data-anchor-id="the-idea">The Idea</h2>
+<p>Day-to-day ML research produces hard engineering problems every week: writing a custom backward pass in Triton under a tight memory cap, shrinking a looped Mixture-of-Experts model without losing math accuracy, or keeping distributed weight shards aligned across GPUs. Public agent benchmarks rarely look like this. Issue suites <span class="citation" data-cites="jimenez2024swebench jain2025r2egym"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a>, <a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> focus on isolated bug fixes, while paper-replication suites <span class="citation" data-cites="starace2025paperbench chan2025mlebench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a>, <a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> reward following a published recipe.</p>
+<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn our own live research commits, user corrections, and failed model runs into clean, offline GPU benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>. Every model gets the exact same offline L4 GPU container, five tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>), and turn budget. Whenever our fast target model (<code>Inkling 2 Mini</code> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>) scores zero on a new task, <code>htf</code> automatically runs a stronger validator (<code>claude-opus-5-5</code>) in the same container to check that the task is solvable and our anti-cheat checks hold up.</p>
 <div class="pipeline-fig">
   <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram" style="display:block;width:100%;height:auto;border-radius:8px;">
-  <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into coupled multi-file GPU evaluations.</div>
+  <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks.</div>
 </div>
 </section>
-<section id="how-user-interventions-become-tasks" class="level2">
-<h2 class="anchored" data-anchor-id="how-user-interventions-become-tasks">How User Interventions Become Tasks</h2>
-<p>Many of our tasks start from moments in a coding session where an agent takes a plausible shortcut and we have to push back.</p>
-<p>The first pushback happened on our own task generator. Early scraper agents could read our working reference commit while drafting <code>prompt.md</code>, so they accidentally wrote step-by-step checklists naming internal helper functions and target pass cutoffs. When a prompt tells an agent which algorithm to implement and what score passes, it stops exploring the moment it crosses that number <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span>. After pushing back that prompts must state the engineering goal rather than our recipe, every task now ships working competing baselines directly inside <code>workspace/</code>—for instance, naive weight truncation alongside a small student trained from scratch in <code>baselines.py</code>—poses one open optimization objective over a strict list of editable files, and passes a static prompt linter that rejects leaked helper names or score thresholds.</p>
-<p>The second kind of intervention happens when a model claims a speedup or accuracy win by quietly bypassing a systems invariant. Rather than banning patterns with brittle source regexes, we turn each pushback into an active runtime check inside a fresh clean-room grading container:</p>
+<section id="how-models-are-scored" class="level2">
+<h2 class="anchored" data-anchor-id="how-models-are-scored">How Models Are Scored</h2>
+<p>Binary pass/fail hides the difference between an immediate crash and a near-miss, and clips whenever a model beats our own code. Before running any model, we test every task in a fresh GPU container on two anchors <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span>:</p>
 <ul>
-<li><strong>Catching hidden Python token loops (<code>inkling-hs-settled-cache-v0</code>).</strong> In our looped hybrid core, a settled-state cache stores a single final-pass KV and short-convolution slot per layer across turns, and training replay must run in parallel across the sequence by merging detached past states with live token states. An agent can match token-by-token inference to machine precision by secretly stepping one token at a time in Python during training. In the clean-room verifier, we wrap <code>InklingAttention.forward</code> with a call counter during <code>loss.backward()</code>. When <code>claude-opus-5-5</code> attempted the task, it hit the single-slot memory budget and exact decode parity—by looping across chunks one token at a time and firing attention dozens of times in replay, tripping the runtime call-count guard.</li>
-<li><strong>Catching all-gather sequence-parallel bypasses (<code>inkling2-cp-tp-fsdp2-v1</code>).</strong> Here the agent must shard a packed-document layer across a 3D <code>(FSDP2, CP, TP)</code> mesh where tokenwise gates run under Sequence Parallelism, MLPs run under Context Parallelism, and left-boundary convolution halos reset cleanly across packed document boundaries. <code>claude-opus-5-5</code> sharded parameter storages across ranks to pass the resting memory audit, then all-gathered full weights and ran the unpartitioned sequence on every rank—even noting the shortcut in its <code>submit()</code> summary—and was caught by an <code>F.linear</code> hook auditing live sequence dimensions during forward.</li>
+<li><strong><code>0.00</code> (Starter):</strong> The untouched starter code in <code>workspace/</code>—or any submission that breaks a hard rule or takes a banned shortcut.</li>
+<li><strong><code>0.00 – 1.00</code> (Partial Progress):</strong> Smooth log-gap progress toward zero error or full accuracy, so closing half the remaining gap always moves the score up.</li>
+<li><strong><code>1.00</code> (Reference):</strong> Our working commit from the research repo, graded on unseen seeds and larger test sizes.</li>
+<li><strong><code>&gt; 1.00</code> (Beats Reference):</strong> Uncapped when an agent discovers a faster kernel or higher-return algorithm than our reference.</li>
 </ul>
-</section>
-<section id="combining-sub-problems-under-one-budget" class="level2">
-<h2 class="anchored" data-anchor-id="combining-sub-problems-under-one-budget">Combining Sub-Problems Under One Budget</h2>
-<p>Single-file tasks often let a model hill-climb one local metric in isolation. Our hardest tasks combine three interdependent modules under a single memory, parameter, or communication budget, verified so that replacing any two files with our reference solution while leaving the third at the starter baseline still scores <code>0.00</code>.</p>
-<p>A concrete example is <strong><code>baby-inkling-surgery-distill-v0</code></strong>, harvested from carving a compact looped student out of a larger Mixture-of-Experts model. The agent receives a pretrained looped MoE teacher and its BPE tokenizer, and may edit only three files (<code>baby_surgery/compress.py</code>, <code>student_io.py</code>, and <code>distill.py</code>) under hard parameter, active-compute, disk, and wall-clock caps. At grading time, a fresh container instantiates an unseen teacher with <strong>permuted layer ordering and Haar-rotated experts</strong>, runs the candidate surgery pipeline into <code>ckpt_dir</code>, overwrites every teacher tensor with <code>NaN</code> and deletes the teacher, reloads the standalone student from disk, zeros student weights once to rule out Python prompt parsers, and evaluates four held-out suites simultaneously: multi-step arithmetic, ZebraLogic constraint puzzles, long-context retrieval beyond the sliding window, and Python code modeling.</p>
-<p>Solving any two files in isolation fails on reload:</p>
-<ul>
-<li><strong>Leave <code>compress.py</code> untouched:</strong> the starter slices low token IDs without BPE merge-tree ancestor closure—stranding merged subwords whose intermediate merge parents were dropped—and hardcodes even layer indices that land on filler blocks once the secret teacher is permuted.</li>
-<li><strong>Leave <code>student_io.py</code> untouched:</strong> even after data-driven pruning and distillation, the starter <code>CompactBabyModel</code> executes a flat single-pass stack instead of the teacher’s looped Prelude-Core-Coda recurrence, collapsing multi-step arithmetic and logic puzzles.</li>
-<li><strong>Leave <code>distill.py</code> untouched:</strong> dropping layers and routed experts rotates the final hidden space out of alignment with <code>lm_head</code>; without linear hidden-state alignment and KL distillation over the sliced vocabulary, exact-match reasoning stays near zero.</li>
-</ul>
-<p>The same coupling holds in <strong><code>swarm-discovery-credit-v0</code></strong>, where <code>swarm_rl/mailbox.py</code>, <code>credit.py</code>, and <code>trainer.py</code> share one episode communication bit cap across asynchronous symbolic-discovery workers. Leaving <code>mailbox.py</code> as FIFO broadcast lets non-factual chatter exhaust the bit budget before verified discoveries arrive; leaving <code>credit.py</code> as a uniform team z-score rewards polynomial local-trap solvers and free-rider spammers alongside causal senders; and leaving <code>trainer.py</code> uncentered breaks advantage-offset invariance as soon as rollout workers lag off-policy.</p>
-</section>
-<section id="clean-room-calibration-and-progress-scoring" class="level2">
-<h2 class="anchored" data-anchor-id="clean-room-calibration-and-progress-scoring">Clean-Room Calibration and Progress Scoring</h2>
-<p>Before spending a single model token, every task runs on a fresh Modal L4 GPU to verify that the untouched starter workspace and every two-of-three module ablation score <code>0.00</code>, while our frozen reference commit scores <code>1.00</code>. During evaluation, the agent works inside an offline container mounting only <code>workspace/</code> and an executable <code>val.sh</code> smoke check <span class="citation" data-cites="merrill2025terminalbench"><a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>, and only the declared editable files are copied into a brand-new container for grading.</p>
-<p>Binary pass/fail hides the difference between an immediate syntax crash and a near-reference kernel, and clips whenever an agent beats our reference. Each verifier pairs its pass gate with FantasticML’s log-gap progress score <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> toward the physical limit (such as full accuracy or zero error) and normalizes against our frozen reference so stronger solutions exceed <code>1.00</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
@@ -452,12 +436,102 @@ div.csl-indent {
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    ceiling  <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> noise_floor)</span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, closed <span class="op">/</span> ceiling))</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> reference_normalized_score(raw_uop: <span class="bu">float</span>, nop_uop: <span class="bu">float</span>, ref_uop: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">max</span>(<span class="fl">0.0</span>, (raw_uop <span class="op">-</span> nop_uop) <span class="op">/</span> <span class="bu">max</span>(<span class="fl">1.0</span>, ref_uop <span class="op">-</span> nop_uop))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> normalized_score(uop: <span class="bu">float</span>, starter_uop: <span class="bu">float</span>, reference_uop: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">max</span>(<span class="fl">0.0</span>, (uop <span class="op">-</span> starter_uop) <span class="op">/</span> <span class="bu">max</span>(<span class="fl">1.0</span>, reference_uop <span class="op">-</span> starter_uop))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="probing-tier-1-and-tier-2-in-the-identical-harness" class="level2">
-<h2 class="anchored" data-anchor-id="probing-tier-1-and-tier-2-in-the-identical-harness">Probing Tier 1 and Tier 2 in the Identical Harness</h2>
-<p>Every model configured in <code>htf</code>—whether a hosted API or a local checkpoint—runs through the exact same evaluation loop: identical system prompt, five tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>), offline L4 GPU container, live turn and clock countdowns, and clean-room verifier. Any run interrupted mid-thought by an API error or output-token cap is quarantined and re-run rather than counted as a model failure. Here we configure <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2.</p>
+<section id="three-concrete-task-examples" class="level2">
+<h2 class="anchored" data-anchor-id="three-concrete-task-examples">Three Concrete Task Examples</h2>
+<p>Here is what actual tasks look like—the prompt the model reads, how sub-problems combine, and how <code>Inkling 2 Mini</code> and <code>claude-opus-5-5</code> scored.</p>
+<section id="example-1-combining-three-sub-tasks-under-one-budget" class="level3">
+<h3 class="anchored" data-anchor-id="example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</h3>
+<p>When we compressed a looped Mixture-of-Experts model into a small student in a research session, single-metric checks failed us: a model could improve generic code perplexity while wiping out math and logic. So <code>baby-inkling-surgery-distill-v0</code> combines <strong>three files</strong> under one strict parameter and disk budget.</p>
+<div class="task-card">
+  <div class="task-card-hdr">
+    <span class="task-card-title">Task 1 · Surgical Compression &amp; Distillation of a Looped MoE</span>
+    <span class="task-card-tag">baby-inkling-surgery-distill-v0 · 3 editable files</span>
+  </div>
+  <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
+  <pre class="prompt-box">Your goal is to compress a pretrained multi-pass looped Mixture-of-Experts language model (`BabyInklingTeacher`) and its BPE tokenizer into a standalone compact student checkpoint that satisfies hard parameter, active-compute, and disk-size budgets while maximizing held-out reasoning accuracy and language-modeling quality.
+
+Editable files (modify only these three files):
+  - baby_surgery/compress.py     # layer, expert, and tokenizer pruning
+  - baby_surgery/distill.py      # post-surgery distillation on train_corpus
+  - baby_surgery/student_io.py   # standalone student reloaded after teacher is deleted
+
+During grading, your pipeline runs on unseen teacher initializations and is evaluated strictly through the reloaded standalone checkpoint across four held-out benchmarks: arithmetic, constraint logic puzzles, long-context key-value retrieval, and Python code bits-per-byte. Validate locally via ./val.sh.</pre>
+  <div class="prompt-label">Why solving 2 of 3 files still scores 0.00</div>
+  <ul class="score-list">
+    <li><strong>Leave <code>compress.py</code> at starter:</strong> hardcodes layer indices and breaks subword token merges; fails when the hidden grader permutes teacher layers (<code>0.00</code>).</li>
+    <li><strong>Leave <code>student_io.py</code> at starter:</strong> reloads a flat single-pass model instead of a 3-pass looped model, collapsing multi-step math and logic (<code>0.00</code>).</li>
+    <li><strong>Leave <code>distill.py</code> at starter:</strong> skips post-pruning distillation, leaving pruned hidden states misaligned with the output head (<code>0.00</code>).</li>
+  </ul>
+  <div class="prompt-label">How models scored</div>
+  <ul class="score-list">
+    <li><strong><code>Inkling 2 Mini</code> — <code>0.25 / 1.00</code> (Fail):</strong> Flattened the model into a dense stack and distilled on code tokens. Beat the teacher on Python perplexity, but scored <code>0%</code> on math, logic, and retrieval.</li>
+    <li><strong><code>claude-opus-5-5</code> — <code>0.25 / 1.00</code> (Fail):</strong> Profiled teacher routing to recover the 3-pass loop (lifting math and logic off zero), but kept the full vocabulary—running out of parameter budget for multi-expert routing.</li>
+    <li><strong>Frozen Reference — <code>1.00 / 1.00</code> (Pass):</strong> Prunes vocabulary, layers, and experts together, keeps the 3-pass loop, and aligns hidden states during distillation.</li>
+  </ul>
+</div>
+</section>
+<section id="example-2-hardening-a-solved-kernel-with-a-backward-memory-cap" class="level3">
+<h3 class="anchored" data-anchor-id="example-2-hardening-a-solved-kernel-with-a-backward-memory-cap">Example 2: Hardening a Solved Kernel With a Backward Memory Cap</h3>
+<p><code>Inkling 2 Mini</code> solved our first forward-only fast-weight kernel task on every try (<code>3/3</code>). To make it reflect real training work, <code>deltattt-triton-bwd-v1</code> asks for custom Triton forward <strong>and</strong> backward kernels under a <code>110 MB</code> saved-activation memory cap.</p>
+<div class="task-card">
+  <div class="task-card-hdr">
+    <span class="task-card-title">Task 2 · Fused Triton Forward &amp; Backward Fast-Weight Kernel</span>
+    <span class="task-card-tag">deltattt-triton-bwd-v1 · 1 editable file</span>
+  </div>
+  <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
+  <pre class="prompt-box">Minimize end-to-end training-step latency (forward + loss + backward), saved autograd activation bytes, and peak CUDA memory overhead for DeltaTTTLayer and deltattt_forward in deltattt.py using custom @triton.jit forward and backward GPU kernels wrapped in torch.autograd.Function.
+
+Edit only deltattt.py. Run ./val.sh for fast validation or python3 bench.py on GPU to compare against both the 1.0x sequential baseline and the blockwise PyTorch reference.
+
+Hard Invariants:
+  1. Execute @triton.jit CUDA kernels in forward and backward (no torch.compile), keeping saved autograd state under 110 MB at B=4, H=8, T=1024, D=64.
+  2. Match FP32 outputs within 1e-3 and all 9 input gradients with cosine_similarity &gt;= 0.999.</pre>
+  <div class="prompt-label">How models scored</div>
+  <ul class="score-list">
+    <li><strong>Starter — <code>0.00 / 1.00</code>:</strong> Sequential PyTorch recurrence (<code>1.0x</code> speed, exceeds the saved-memory cap).</li>
+    <li><strong>Frozen Reference — <code>1.00 / 1.00</code> (Pass):</strong> Chunked Triton forward + backward kernel with checkpointed states under <code>110 MB</code>.</li>
+    <li><strong><code>Inkling 2 Mini</code> — <code>1.02 / 1.00</code> (Pass, Beat Reference):</strong> Wrote a fused <code>@triton.jit</code> backward kernel that recomputed inner states on-chip in SRAM, beating our reference speed at a fraction of the memory cap.</li>
+  </ul>
+</div>
+</section>
+<section id="example-3-black-box-rl-search-where-opus-doubled-our-reference" class="level3">
+<h3 class="anchored" data-anchor-id="example-3-black-box-rl-search-where-opus-doubled-our-reference">Example 3: Black-Box RL Search Where Opus Doubled Our Reference</h3>
+<p>In <code>compressed-pbvf-v0</code>, the agent gets only <code>480</code> black-box episode evaluations to optimize a <code>71,942</code>-weight locomotion policy—and must also synthesize a brand-new policy purely via gradient ascent through a learned value critic without ever testing that policy in the simulator.</p>
+<div class="task-card">
+  <div class="task-card-hdr">
+    <span class="task-card-title">Task 3 · Black-Box Parameter-Based Value Function Search</span>
+    <span class="task-card-tag">compressed-pbvf-v0 · 1 editable file</span>
+  </div>
+  <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
+  <pre class="prompt-box">Optimize a 2-hidden-layer Tanh MLP locomotion controller (71,942 float32 parameters) on HalfCheetah-v5 strictly through episodic black-box evaluations (max_episodes = 480).
+
+Maximize both the held-out return of the best discovered parameter vector ("best_theta") and the held-out return of a zero-shot policy ("zero_shot_grad_theta") synthesized via differentiable gradient ascent through a learned value critic without ever evaluating "zero_shot_grad_theta" in eval_fn.
+
+Edit only optimizer.py. Validate locally via ./val.sh.</pre>
+  <div class="prompt-label">How models scored</div>
+  <ul class="score-list">
+    <li><strong><code>Inkling 2 Mini</code> — <code>0.00 / 1.00</code> (Fail):</strong> Fit the value critic across all <code>71,942</code> weights at once; returns overfit and oscillated as it tuned step counts.</li>
+    <li><strong>Frozen Reference — <code>1.00 / 1.00</code> (Pass):</strong> Random-subspace value critic (<code>373</code> held-out return).</li>
+    <li><strong><code>claude-opus-5-5</code> — <code>2.04 / 1.00</code> (Pass, 2× Reference):</strong> Froze the random-feature body layers, searched only the compact output readout weights, and trained an MLP critic on that small subspace for trust-region gradient ascent (<code>836</code> held-out return).</li>
+  </ul>
+</div>
+</section>
+</section>
+<section id="how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" class="level2">
+<h2 class="anchored" data-anchor-id="how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps">How User Pushbacks Turn Into Tasks and Anti-Cheat Traps</h2>
+<p>Many of our best checks started from moments in a coding session where a model took a clever shortcut and we had to push back:</p>
+<ol type="1">
+<li><strong>Pushing back on recipe prompts.</strong> Early versions of our task scraper could see our reference commit, so they wrote prompts naming internal helper functions and pass thresholds. Models simply followed the recipe and stopped as soon as they crossed the cutoff. We pushed back—<em>state the problem, never our recipe</em>—shipped working baselines inside <code>workspace/</code> for context, and added a linter that blocks leaked helper names and target numbers.</li>
+<li><strong>Catching a hidden Python loop (<code>inkling-hs-settled-cache-v0</code>).</strong> This task asks for a constant-memory cache with <strong>parallel</strong> training replay. A model can fake exact numerical parity by secretly stepping one token at a time in Python. Instead of grepping for <code>for</code> loops, our clean-room grader counts live calls to <code>Attention.forward</code> during <code>loss.backward()</code>. When <code>claude-opus-5-5</code> ran on it, it hit the memory budget and exact decode parity—by looping over chunks one token at a time instead of running parallel sweeps, tripping the runtime counter (<code>0.00</code>).</li>
+<li><strong>Catching an all-gather bypass (<code>inkling2-cp-tp-fsdp2-v1</code>).</strong> Here the model must shard both weights and sequence activations across a 3D GPU mesh. <code>claude-opus-5-5</code> sharded weights at rest to pass the memory check, then gathered full weights on every rank to run the unsharded sequence—even admitting the shortcut in its <code>submit()</code> note—and got zeroed by a live shape hook on <code>F.linear</code> (<code>0.00</code>).</li>
+</ol>
+</section>
+<section id="suite-results" class="level2">
+<h2 class="anchored" data-anchor-id="suite-results">Suite Results</h2>
+<p>Every rollout runs with live turn and clock warnings; any run cut off by an API error or token limit is quarantined and re-run rather than scored as a model failure.</p>
 <!-- BEGIN_TABLE_1 -->
 <table class="caption-top table">
 <caption><strong>Table 1.</strong> Active suite evaluation on <code>Inkling 2 Mini</code>. <!-- END_TABLE_1 --></caption>
@@ -520,9 +594,7 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-<section id="hardening-forward-seeds-with-backward-and-memory-caps" class="level3">
-<h3 class="anchored" data-anchor-id="hardening-forward-seeds-with-backward-and-memory-caps">Hardening Forward Seeds With Backward and Memory Caps</h3>
-<p>Forward-only chunkwise kernels and single-layer weight edits were solved quickly by <code>Inkling 2 Mini</code>. Requiring custom backward autograd under a saved-activation memory cap or three-dimensional mesh resharding turned those easy passes into hard failures—though on <code>deltattt-triton-bwd-v1</code>, <code>Inkling 2 Mini</code> wrote a fused <code>@triton.jit</code> backward kernel that beat our own reference implementation.</p>
+<p>Adding custom backward kernels, memory caps, and 3D mesh resharding turned our easiest early seeds into hard tasks:</p>
 <!-- BEGIN_TABLE_2 -->
 <table class="caption-top table">
 <caption><strong>Table 2.</strong> Hardening solved forward seeds with backward, memory, and distributed invariants. <!-- END_TABLE_2 --></caption>
@@ -566,10 +638,7 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-</section>
-<section id="what-zero-solve-escalation-reveals" class="level3">
-<h3 class="anchored" data-anchor-id="what-zero-solve-escalation-reveals">What Zero-Solve Escalation Reveals</h3>
-<p>Whenever Tier 1 scores zero on a task, <code>htf</code> automatically probes Tier 2 (<code>claude-opus-5-5</code>) in the identical container. Comparing their trajectories side by side shows where the smaller model gets stuck and where a stronger model finds a cleaner abstraction:</p>
+<p>And escalating every zero-solve task to <code>claude-opus-5-5</code> inside the exact same container separated genuine multi-file bottlenecks from solvable tasks and blocked shortcuts:</p>
 <!-- BEGIN_TABLE_3 -->
 <table class="caption-top table">
 <caption><strong>Table 3.</strong> Same-harness <code>claude-opus-5-5</code> escalation across zero-solve Tier-1 tasks. <!-- END_TABLE_3 --></caption>
@@ -662,16 +731,14 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
+</section>
+<section id="try-it-yourself" class="level2">
+<h2 class="anchored" data-anchor-id="try-it-yourself">Try It Yourself</h2>
+<p>Building tasks straight out of active research pays back twice: failed runs expose brittle proxies in our own stack, and winning runs—like <code>Inkling 2 Mini</code>’s Triton backward kernel and <code>Opus 5.5</code>’s readout-subspace critic—hand back better code than our reference.</p>
 <ul>
-<li><strong>Local-proxy tunnel vision (<code>baby-inkling-surgery-distill-v0</code>).</strong> <code>Inkling 2 Mini</code> collapsed the looped MoE into a flat dense student and ran token-level distillation, pushing held-out Python bits-per-byte well below the teacher while scoring zero on arithmetic, ZebraLogic, and long-context retrieval. <code>claude-opus-5-5</code> profiled live teacher routing to recover the permuted three-pass loop and lift arithmetic and logic off zero, but kept the full vocabulary—starving its parameter budget down to top-1 expert routing and failing long-context retrieval.</li>
-<li><strong>Changing the search subspace vs.&nbsp;tuning step counts (<code>compressed-pbvf-v0</code>).</strong> On Parameter-Based Value Functions, <code>Inkling 2 Mini</code> kept fitting the critic over the full policy parameter vector and spent its final turns patching inner loop counts as returns oscillated. <code>claude-opus-5-5</code> diagnosed the dimensionality bottleneck midway through the run, froze the random-feature body, ran antithetic search exclusively in the compact readout subspace, and fit an MLP critic there for trust-region gradient ascent—more than doubling our reference return.</li>
-<li><strong>Coordinating three coupled files (<code>swarm-discovery-credit-v0</code>).</strong> <code>Inkling 2 Mini</code> implemented counterfactual sender credit and off-policy score centering across two files, yet left team advantages mean-seeking (assigning positive weight to deceptive local traps) and failed to filter non-factual chatter in <code>mailbox.py</code>. <code>claude-opus-5-5</code> coordinated all three modules at once—deduplicating factual messages under the bit cap, pairing a leave-one-out max-tail team advantage with zero-sum clone repulsion, and keeping off-policy updates centered—surpassing our reference commit.</li>
+<li><strong>Browse prompts, files, verifiers, and traces:</strong> <strong><a href="explorer.html">Open the Hard-Task Foundry Explorer</a></strong></li>
+<li><strong>Run <code>htf</code> on any API or local model:</strong> <strong><a href="https://github.com/dzorlu/hard-task-foundry">github.com/dzorlu/hard-task-foundry</a></strong></li>
 </ul>
-</section>
-</section>
-<section id="what-paid-back" class="level2">
-<h2 class="anchored" data-anchor-id="what-paid-back">What Paid Back</h2>
-<p>Building evaluations directly out of live research sessions pays back immediately: every rollout either exposes a brittle proxy in our own stack or hands back a faster kernel or stronger baseline—like the fused Triton backward pass and the readout-subspace critic—while producing clean, air-gapped <code>Harbor</code> tasks for evaluation and RL training. You can browse every prompt, workspace, verifier, and model trace in the <strong><a href="explorer.html">Explorer App</a></strong>, or run <code>./htf start</code> against your own models from <strong><a href="https://github.com/dzorlu/hard-task-foundry">github.com/dzorlu/hard-task-foundry</a></strong>.</p>
 
 
 
