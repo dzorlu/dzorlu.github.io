@@ -348,7 +348,7 @@ div.csl-indent {
    
   <ul>
   <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The Idea</a></li>
-  <li><a href="#how-models-are-scored" id="toc-how-models-are-scored" class="nav-link" data-scroll-target="#how-models-are-scored">How Models Are Scored</a></li>
+  <li><a href="#how-models-are-scored-and-what-ground-truth-actually-is" id="toc-how-models-are-scored-and-what-ground-truth-actually-is" class="nav-link" data-scroll-target="#how-models-are-scored-and-what-ground-truth-actually-is">How Models Are Scored (And What Ground Truth Actually Is)</a></li>
   <li><a href="#three-concrete-task-examples" id="toc-three-concrete-task-examples" class="nav-link" data-scroll-target="#three-concrete-task-examples">Three Concrete Task Examples</a>
   <ul class="collapse">
   <li><a href="#example-1-combining-three-sub-tasks-under-one-budget" id="toc-example-1-combining-three-sub-tasks-under-one-budget" class="nav-link" data-scroll-target="#example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</a></li>
@@ -405,6 +405,79 @@ div.csl-indent {
 </header>
 
 
+<style>
+.task-card {
+  margin: 1.35rem 0 1.85rem;
+  padding: 1.15rem 1.35rem;
+  border: 1px solid #dad7ce;
+  border-radius: 11px;
+  background: #fbfaf7;
+}
+body.quarto-dark .task-card {
+  background: #181b22;
+  border-color: #2f3543;
+}
+.task-card-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.65rem;
+}
+.task-card-title {
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: #18181b;
+}
+body.quarto-dark .task-card-title { color: #f1efe9; }
+.task-card-tag {
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 0.18rem 0.58rem;
+  border-radius: 99px;
+  background: #e6f4f1;
+  color: #0f766e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+body.quarto-dark .task-card-tag { background: #133533; color: #5eead4; }
+.prompt-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #636058;
+  margin: 0.55rem 0 0.3rem;
+}
+body.quarto-dark .prompt-label { color: #9ba3b2; }
+.prompt-box {
+  background: #f2f1ec !important;
+  color: #1d1d1b !important;
+  border: 1px solid #d5d2c8 !important;
+  border-left: 3px solid #0f766e !important;
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.81rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0 0 0.9rem;
+}
+body.quarto-dark .prompt-box {
+  background: #12151c !important;
+  color: #e8edf6 !important;
+  border-color: #2d3444 !important;
+  border-left-color: #2dd4bf !important;
+}
+.score-list {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.92rem;
+  line-height: 1.58;
+}
+.score-list li { margin-bottom: 0.32rem; }
+</style>
 <div class="paper-abstract">
   <span class="paper-abstract-label">Interactive Explorer &amp; Code</span>
   <p>Browse every prompt, workspace file, verifier, and full model trace: <a href="explorer.html" style="font-weight:700">Open Hard-Task Foundry Explorer →</a> &nbsp;·&nbsp; Open-source CLI &amp; tasks: <a href="https://github.com/dzorlu/hard-task-foundry" style="font-weight:700">github.com/dzorlu/hard-task-foundry →</a></p>
@@ -418,14 +491,20 @@ div.csl-indent {
   <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks.</div>
 </div>
 </section>
-<section id="how-models-are-scored" class="level2">
-<h2 class="anchored" data-anchor-id="how-models-are-scored">How Models Are Scored</h2>
-<p>Binary pass/fail hides the difference between an immediate crash and a near-miss, and clips whenever a model beats our own code. Before running any model, we test every task in a fresh GPU container on two anchors <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span>:</p>
+<section id="how-models-are-scored-and-what-ground-truth-actually-is" class="level2">
+<h2 class="anchored" data-anchor-id="how-models-are-scored-and-what-ground-truth-actually-is">How Models Are Scored (And What Ground Truth Actually Is)</h2>
+<p>A fair question whenever you turn your own research into a benchmark is: <em>what if my own research code is suboptimal—or even wrong?</em></p>
+<p>Our research commit is <strong>never</strong> the definition of correctness. Every verifier grades against objective math, hardware measurements, or held-out task outcomes:</p>
 <ul>
-<li><strong><code>0.00</code> (Starter):</strong> The untouched starter code in <code>workspace/</code>—or any submission that breaks a hard rule or takes a banned shortcut.</li>
-<li><strong><code>0.00 – 1.00</code> (Partial Progress):</strong> Smooth log-gap progress toward zero error or full accuracy, so closing half the remaining gap always moves the score up.</li>
-<li><strong><code>1.00</code> (Reference):</strong> Our working commit from the research repo, graded on unseen seeds and larger test sizes.</li>
-<li><strong><code>&gt; 1.00</code> (Beats Reference):</strong> Uncapped when an agent discovers a faster kernel or higher-return algorithm than our reference.</li>
+<li><strong>For kernels and distributed training:</strong> Ground truth is a simple 15-line sequential PyTorch equation plus hardware timers and CUDA memory bytes. Both our commit and the model’s kernel must match that textbook equation.</li>
+<li><strong>For compression, RL, and model design:</strong> Ground truth is held-out performance under hard resource caps—exact answers on fresh procedural math and logic puzzles, or simulator return on unseen MuJoCo seeds. The model never has to copy our layers, loss function, or optimizer.</li>
+</ul>
+<p>What our working commit provides is an <strong>existence proof and a <code>1.00</code> ruler mark—not a ceiling</strong>:</p>
+<ul>
+<li><strong><code>0.00</code> (Starter):</strong> The untouched starter code in <code>workspace/</code>—or any run that breaks a hard invariant or takes a banned shortcut.</li>
+<li><strong><code>0.00 – 1.00</code> (Partial Progress):</strong> Smooth log-gap progress <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> toward the physical limit (zero error or full accuracy), so closing half the remaining gap always moves the score up.</li>
+<li><strong><code>1.00</code> (Our Reference Commit):</strong> Proves at least one valid solution passes inside the time and memory budget. (When our own commit fails unseen-seed calibration in a fresh GPU container, it catches bugs in our own research before we ever test a model.)</li>
+<li><strong><code>&gt; 1.00</code> (Beats Our Work):</strong> Uncapped when a model finds a better idea than ours—such as <code>1.02</code> on our Triton backward kernel or <code>2.04</code> when <code>Opus 5.5</code> doubled our RL return.</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -451,14 +530,14 @@ div.csl-indent {
     <span class="task-card-tag">baby-inkling-surgery-distill-v0 · 3 editable files</span>
   </div>
   <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
-  <pre class="prompt-box">Your goal is to compress a pretrained multi-pass looped Mixture-of-Experts language model (`BabyInklingTeacher`) and its BPE tokenizer into a standalone compact student checkpoint that satisfies hard parameter, active-compute, and disk-size budgets while maximizing held-out reasoning accuracy and language-modeling quality.
+  <div class="prompt-box">Your goal is to compress a pretrained multi-pass looped Mixture-of-Experts language model (`BabyInklingTeacher`) and its BPE tokenizer into a standalone compact student checkpoint that satisfies hard parameter, active-compute, and disk-size budgets while maximizing held-out reasoning accuracy and language-modeling quality.
 
 Editable files (modify only these three files):
   - baby_surgery/compress.py     # layer, expert, and tokenizer pruning
   - baby_surgery/distill.py      # post-surgery distillation on train_corpus
   - baby_surgery/student_io.py   # standalone student reloaded after teacher is deleted
 
-During grading, your pipeline runs on unseen teacher initializations and is evaluated strictly through the reloaded standalone checkpoint across four held-out benchmarks: arithmetic, constraint logic puzzles, long-context key-value retrieval, and Python code bits-per-byte. Validate locally via ./val.sh.</pre>
+During grading, your pipeline runs on unseen teacher initializations and is evaluated strictly through the reloaded standalone checkpoint across four held-out benchmarks: arithmetic, constraint logic puzzles, long-context key-value retrieval, and Python code bits-per-byte. Validate locally via ./val.sh.</div>
   <div class="prompt-label">Why solving 2 of 3 files still scores 0.00</div>
   <ul class="score-list">
     <li><strong>Leave <code>compress.py</code> at starter:</strong> hardcodes layer indices and breaks subword token merges; fails when the hidden grader permutes teacher layers (<code>0.00</code>).</li>
@@ -482,13 +561,13 @@ During grading, your pipeline runs on unseen teacher initializations and is eval
     <span class="task-card-tag">deltattt-triton-bwd-v1 · 1 editable file</span>
   </div>
   <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
-  <pre class="prompt-box">Minimize end-to-end training-step latency (forward + loss + backward), saved autograd activation bytes, and peak CUDA memory overhead for DeltaTTTLayer and deltattt_forward in deltattt.py using custom @triton.jit forward and backward GPU kernels wrapped in torch.autograd.Function.
+  <div class="prompt-box">Minimize end-to-end training-step latency (forward + loss + backward), saved autograd activation bytes, and peak CUDA memory overhead for DeltaTTTLayer and deltattt_forward in deltattt.py using custom @triton.jit forward and backward GPU kernels wrapped in torch.autograd.Function.
 
 Edit only deltattt.py. Run ./val.sh for fast validation or python3 bench.py on GPU to compare against both the 1.0x sequential baseline and the blockwise PyTorch reference.
 
 Hard Invariants:
   1. Execute @triton.jit CUDA kernels in forward and backward (no torch.compile), keeping saved autograd state under 110 MB at B=4, H=8, T=1024, D=64.
-  2. Match FP32 outputs within 1e-3 and all 9 input gradients with cosine_similarity &gt;= 0.999.</pre>
+  2. Match FP32 outputs within 1e-3 and all 9 input gradients with cosine_similarity &gt;= 0.999.</div>
   <div class="prompt-label">How models scored</div>
   <ul class="score-list">
     <li><strong>Starter — <code>0.00 / 1.00</code>:</strong> Sequential PyTorch recurrence (<code>1.0x</code> speed, exceeds the saved-memory cap).</li>
@@ -506,11 +585,11 @@ Hard Invariants:
     <span class="task-card-tag">compressed-pbvf-v0 · 1 editable file</span>
   </div>
   <div class="prompt-label">What the model sees (prompt.md excerpt)</div>
-  <pre class="prompt-box">Optimize a 2-hidden-layer Tanh MLP locomotion controller (71,942 float32 parameters) on HalfCheetah-v5 strictly through episodic black-box evaluations (max_episodes = 480).
+  <div class="prompt-box">Optimize a 2-hidden-layer Tanh MLP locomotion controller (71,942 float32 parameters) on HalfCheetah-v5 strictly through episodic black-box evaluations (max_episodes = 480).
 
 Maximize both the held-out return of the best discovered parameter vector ("best_theta") and the held-out return of a zero-shot policy ("zero_shot_grad_theta") synthesized via differentiable gradient ascent through a learned value critic without ever evaluating "zero_shot_grad_theta" in eval_fn.
 
-Edit only optimizer.py. Validate locally via ./val.sh.</pre>
+Edit only optimizer.py. Validate locally via ./val.sh.</div>
   <div class="prompt-label">How models scored</div>
   <ul class="score-list">
     <li><strong><code>Inkling 2 Mini</code> — <code>0.00 / 1.00</code> (Fail):</strong> Fit the value critic across all <code>71,942</code> weights at once; returns overfit and oscillated as it tuned step counts.</li>
