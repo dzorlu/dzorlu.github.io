@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Swarm Discovery RL — Trajectory & Communication Explorer</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --subtle: #64748b;
+    --accent: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --green: #15803d;
+    --green-bg: #dcfce7;
+    --amber: #b45309;
+    --amber-bg: #fef3c7;
+    --blue: #0369a1;
+    --blue-bg: #e0f2fe;
+    --purple: #6d28d9;
+    --purple-bg: #ede9fe;
+    --red: #b91c1c;
+    --red-bg: #fee2e2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .header-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 2px;
+  }
+  .sub a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .sub a:hover { text-decoration: underline; }
+  .mode-tabs {
+    display: flex;
+    gap: 6px;
+    background: #f1f5f9;
+    padding: 4px;
+    border-radius: 8px;
+  }
+  .mode-tab {
+    border: none;
+    background: transparent;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .mode-tab.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  main {
+    max-width: 1440px;
+    margin: 18px auto 48px;
+    padding: 0 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  select {
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 8px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    min-width: 340px;
+  }
+  .pill-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill {
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--muted);
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .pill:hover { border-color: var(--accent); color: var(--text); }
+  .pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .formula-bar {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .formula-code {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #0f172a;
+    background: #e2e8f0;
+    padding: 3px 8px;
+    border-radius: 5px;
+  }
+  .vars-list {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .mini-score-strip {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(140px, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .mini-cell {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    background: #fafafa;
+    cursor: pointer;
+  }
+  .mini-cell.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .mini-cell .mc-title { font-size: 12px; font-weight: 700; color: var(--text); }
+  .mini-cell .mc-stat { font-size: 12px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+  .split-2 {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 1050px) {
+    .split-2 { grid-template-columns: 1fr; }
+    .mini-score-strip { grid-template-columns: repeat(2, 1fr); }
+    .agent-grid { grid-template-columns: 1fr !important; }
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--mono);
+  }
+  .badge-solved { background: var(--green-bg); color: var(--green); }
+  .badge-unsolved { background: #f1f5f9; color: var(--subtle); }
+  .badge-facts { background: var(--green-bg); color: var(--green); }
+  .badge-intent { background: var(--blue-bg); color: var(--blue); }
+  .badge-control { background: var(--amber-bg); color: var(--amber); }
+  .badge-self { background: var(--purple-bg); color: var(--purple); }
+  .badge-read { background: #e0e7ff; color: #3730a3; }
+
+  .board-feed {
+    max-height: 340px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 4px;
+  }
+  .msg-item {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 7px;
+    padding: 8px 11px;
+    background: #fcfdff;
+  }
+  .msg-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .msg-body {
+    font-size: 13px;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg-readers {
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: var(--subtle);
+    font-family: var(--mono);
+  }
+  .sim-table {
+    border-collapse: collapse;
+    width: 100%;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .sim-table th, .sim-table td {
+    border: 1px solid var(--border);
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .turn-header {
+    background: #f1f5f9;
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13px;
+    margin: 14px 0 8px;
+    display: flex;
+    justify-content: space-between;
+    color: var(--text);
+  }
+  .agent-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .turn-card {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .turn-card.hit {
+    border-color: #22c55e;
+    background: #f0fdf4;
+  }
+  .tc-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+  }
+  .tc-handle {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 12.5px;
+  }
+  .tc-scores {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  pre.code-box {
+    margin: 0;
+    padding: 8px;
+    background: #0f172a;
+    color: #f8fafc;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.4;
+    overflow-x: auto;
+    max-height: 170px;
+  }
+  .inbox-mini {
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    color: #312e81;
+  }
+  .outbox-mini {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+    color: #065f46;
+  }
+  .res-fact {
+    font-size: 11.5px;
+    color: var(--subtle);
+    font-family: var(--mono);
+  }
+  details summary {
+    cursor: pointer;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    user-select: none;
+  }
+  .raw-resp {
+    margin-top: 6px;
+    padding: 8px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 11.5px;
+    white-space: pre-wrap;
+    max-height: 240px;
+    overflow-y: auto;
+    color: #334155;
+  }
+  table.bench-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  table.bench-table th, table.bench-table td {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 9px;
+    text-align: left;
+  }
+  table.bench-table th {
+    background: #f8fafc;
+    font-weight: 700;
+    color: var(--muted);
+    position: sticky;
+    top: 65px;
+  }
+  .num { text-align: right !important; font-family: var(--mono); }
+  .hidden { display: none !important; }
+  .search-input {
+    padding: 7px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    font-size: 13px;
+    min-width: 220px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div>
+      <h1>Swarm Discovery RL — Trajectory & Communication Explorer</h1>
+      <div class="sub">
+        All 109 Held-Out <code>LLM-SRBench</code> Equations (<code>k = 128</code>) + Verbatim 4-Agent × 3-Turn Episode Replays on <code>Inkling 2 Mini</code> ·
+        <a href="./index.html">← Back to Blog Draft</a>
+      </div>
+    </div>
+    <div class="mode-tabs">
+      <button class="mode-tab active" id="tab-replay" onclick="switchMode('replay')">Swarm Trajectory & Board Replay</button>
+      <button class="mode-tab" id="tab-bench" onclick="switchMode('bench')">All 109 Equations & Token Parity</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- MODE 1: VERBATIM TRAJECTORY & MESSAGE BOARD REPLAY -->
+  <section id="view-replay">
+    <div class="card">
+      <div class="controls-row">
+        <div>
+          <label for="prob-select" style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">SHOWCASE EQUATION (10 HIGH-CONTRAST LAWS ACROSS 4 SCIENCES)</label>
+          <select id="prob-select" onchange="onSelectProblem(this.value)"></select>
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px;">EPISODE SAMPLE (4 AGENTS × 3 TURNS = 12 TURNS)</div>
+          <div class="pill-bar" id="ep-pills"></div>
+        </div>
+      </div>
+
+      <div class="formula-bar" id="prob-meta-bar"></div>
+      <div class="mini-score-strip" id="cond-strip"></div>
+    </div>
+
+    <div class="split-2">
+      <div class="card">
+        <div class="section-title">
+          <span>Shared Episode Message Board (<code>&lt;post&gt;</code> &amp; <code>&lt;read_inbox/&gt;</code> Stream)</span>
+          <span id="board-summary-badges"></span>
+        </div>
+        <div class="board-feed" id="board-feed"></div>
+      </div>
+
+      <div class="card">
+        <div class="section-title">
+          <span>Teammate Prediction Similarity (<code>y_hat</code> Herding Matrix)</span>
+          <span id="div-badge" class="badge badge-unsolved"></span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+          Cosine similarity of the 4 teammates' best fitted curves on <code>X_train</code>. Values near <code>1.00</code> mean teammates converged onto the exact same functional prediction curve.
+        </div>
+        <div id="sim-matrix-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span id="grid-title">4-Agent × 3-Turn Trajectory Grid</span>
+        <span id="ep-token-summary" style="font-size:12px;font-family:var(--mono);color:var(--muted);"></span>
+      </div>
+      <div id="turns-container"></div>
+    </div>
+  </section>
+
+  <!-- MODE 2: ALL 109 EQUATIONS TABLE -->
+  <section id="view-bench" class="hidden">
+    <div class="card">
+      <div class="controls-row" style="margin-bottom:10px;">
+        <div class="pill-bar" id="filter-pills">
+          <button class="pill active" onclick="setBenchFilter('all', this)">All Unseen (109)</button>
+          <button class="pill" onclick="setBenchFilter('herding_loss', this)">Swarm Herding Losses (1A solves, 1B/2B fail)</button>
+          <button class="pill" onclick="setBenchFilter('credit_recovery', this)">Repulsion / Rate–Inf Wins vs 2B</button>
+          <button class="pill" onclick="setBenchFilter('phys_only', this)">Unseen Physics (24)</button>
+          <button class="pill" onclick="setBenchFilter('ood_only', this)">Brand-New Sciences (85)</button>
+          <button class="pill" onclick="setBenchFilter('replay_only', this)">Has Full Replay (10)</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="search-input" id="bench-search" placeholder="Filter by equation ID or formula..." oninput="renderBenchTable()" />
+          <select id="metric-mode" style="min-width:250px;" onchange="renderBenchTable()">
+            <option value="solved128">Solved @ k=128 + Team ep@1 (12 turns)</option>
+            <option value="team32">Token-Matched Team ep@1 → ep@32 (12 → 384 turns)</option>
+            <option value="agent128">Per-Agent pass@1 → pass@128 (3 → 384 turns)</option>
+            <option value="comm">Tokens / Episode + Kilobits + Diversity</option>
+          </select>
+        </div>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;" id="bench-count-note"></div>
+      <div style="overflow-x:auto;">
+        <table class="bench-table">
+          <thead id="bench-thead"></thead>
+          <tbody id="bench-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="./explorer_data.js"></script>
+<script>
+const DATA = window.SWARM_EXPLORER_DATA;
+let state = {
+  mode: 'replay',
+  probId: DATA.trajectories[0].problem_id,
+  condKey: '1B_frozen_swarm',
+  epIdx: 0,
+  benchFilter: 'all'
+};
+
+function esc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function speechBadgeClass(act) {
+  if (act === 'Facts') return 'badge-facts';
+  if (act === 'Intent') return 'badge-intent';
+  if (act === 'Control') return 'badge-control';
+  return 'badge-self';
+}
+
+function switchMode(m) {
+  state.mode = m;
+  document.getElementById('tab-replay').classList.toggle('active', m === 'replay');
+  document.getElementById('tab-bench').classList.toggle('active', m === 'bench');
+  document.getElementById('view-replay').classList.toggle('hidden', m !== 'replay');
+  document.getElementById('view-bench').classList.toggle('hidden', m !== 'bench');
+  if (m === 'bench') renderBenchTable();
+}
+
+function initReplay() {
+  const sel = document.getElementById('prob-select');
+  sel.innerHTML = DATA.trajectories.map(p =>
+    `<option value="${esc(p.problem_id)}">${esc(p.showcase_label)}</option>`
+  ).join('');
+  sel.value = state.probId;
+  renderReplay();
+}
+
+function onSelectProblem(pid) {
+  state.probId = pid;
+  state.epIdx = 0;
+  renderReplay();
+}
+
+function onSelectCond(ck) {
+  state.condKey = ck;
+  renderReplay();
+}
+
+function onSelectEp(idx) {
+  state.epIdx = idx;
+  renderReplay();
+}
+
+function jumpToReplay(pid) {
+  state.probId = pid;
+  state.epIdx = 0;
+  document.getElementById('prob-select').value = pid;
+  switchMode('replay');
+  renderReplay();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderReplay() {
+  const prob = DATA.trajectories.find(p => p.problem_id === state.probId) || DATA.trajectories[0];
+  const eq109 = DATA.equations_109.find(e => e.problem_id === prob.problem_id);
+  const condObj = prob.conditions[state.condKey];
+  const episodes = condObj.episodes;
+  if (state.epIdx >= episodes.length) state.epIdx = 0;
+  const ep = episodes[state.epIdx];
+
+  // Episode pills
+  document.getElementById('ep-pills').innerHTML = episodes.map((e, i) => {
+    const hitTxt = e.team_novel_discovery ? '✓ Solved' : '✗ Unsolved';
+    return `<button class="pill ${i === state.epIdx ? 'active' : ''}" onclick="onSelectEp(${i})">Episode ${i + 1} (${hitTxt})</button>`;
+  }).join('');
+
+  // Formula bar
+  const varsDesc = prob.var_names.map((v, idx) => `<code>${esc(v)}</code>: ${esc(prob.var_descs[idx] || '')}`).join(' · ');
+  document.getElementById('prob-meta-bar').innerHTML = `
+    <div>
+      <span style="font-size:12px;font-weight:700;color:var(--muted);margin-right:6px;">TRUE HIDDEN LAW:</span>
+      <span class="formula-code">${esc(prob.ground_truth_expression || 'hidden')}</span>
+    </div>
+    <div class="vars-list">${varsDesc}</div>
+  `;
+
+  // 6-condition strip showing full k=128 stats + click to switch
+  document.getElementById('cond-strip').innerHTML = DATA.conditions.map(c => {
+    const m = eq109 ? eq109.metrics[c.key] : null;
+    const cEps = prob.conditions[c.key]?.episodes || [];
+    const capHits = cEps.filter(x => x.team_novel_discovery).length;
+    const statLine = m
+      ? `ep@1: ${m.team_pass['1']}% | @128: ${m.solved_128 ? 'SOLVED' : 'MISS'}`
+      : '';
+    return `
+      <div class="mini-cell ${c.key === state.condKey ? 'active' : ''}" onclick="onSelectCond('${c.key}')">
+        <div class="mc-title">${esc(c.label)}</div>
+        <div class="mc-stat">${esc(statLine)}</div>
+        <div class="mc-stat" style="color:var(--accent);">Replays: ${capHits}/${cEps.length} solved</div>
+      </div>
+    `;
+  }).join('');
+
+  // Message board feed
+  const msgs = ep.board_messages || [];
+  // Map message readers from delivered_msgs across turns
+  const readersByMsg = {};
+  for (const tr of ep.turns) {
+    for (const dm of (tr.delivered_msgs || [])) {
+      if (!readersByMsg[dm.msg_id]) readersByMsg[dm.msg_id] = [];
+      readersByMsg[dm.msg_id].push(`${tr.agent_handle} (Turn ${tr.turn})`);
+    }
+  }
+  const bs = ep.board_stats || {};
+  document.getElementById('board-summary-badges').innerHTML = condObj.mode === 'swarm'
+    ? `<span class="badge badge-intent">${msgs.length} posts · ${(bs.total_kilobits || 0).toFixed(2)} kbit · ${Math.round(100 * (bs.facts_fraction || 0))}% Facts</span>`
+    : `<span class="badge badge-unsolved">Silent Independent Chains (0 board messages)</span>`;
+
+  if (condObj.mode !== 'swarm') {
+    document.getElementById('board-feed').innerHTML = `
+      <div style="padding:18px;color:var(--muted);background:#f8fafc;border-radius:8px;border:1px dashed var(--border-strong);">
+        <strong>Silent Single-Agent Mode (<code>${esc(state.condKey)}</code>):</strong>
+        All 4 chains run completely independently with zero shared message board. Each chain only sees its own prior turn score and worst-residual diagnostic. Switch to <strong>1B / 2B / 3A / 3B</strong> above to inspect peer communication.
+      </div>`;
+  } else if (msgs.length === 0) {
+    document.getElementById('board-feed').innerHTML = `<div style="padding:14px;color:var(--muted);">No <code>&lt;post&gt;</code> tags were emitted in this episode.</div>`;
+  } else {
+    document.getElementById('board-feed').innerHTML = msgs.map(m => {
+      const readers = readersByMsg[m.msg_id] || [];
+      return `
+        <div class="msg-item">
+          <div class="msg-meta">
+            <strong>Turn ${m.turn}</strong>
+            <span style="font-family:var(--mono);font-weight:700;color:var(--text);">${esc(m.sender)} → ${esc(m.recipient)}</span>
+            <span class="badge ${speechBadgeClass(m.speech_act)}">${esc(m.speech_act)}</span>
+            <span style="font-family:var(--mono);">${m.bits} bits</span>
+          </div>
+          <div class="msg-body">${esc(m.content)}</div>
+          <div class="msg-readers">${readers.length ? 'Delivered via &lt;read_inbox/&gt; to: ' + esc(readers.join(', ')) : 'Unread (no peer pulled after this turn)'}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // 4x4 Similarity matrix
+  const sim = ep.similarity_matrix || [];
+  let offSum = 0, offCnt = 0;
+  for (let r = 0; r < sim.length; r++) {
+    for (let c = 0; c < sim.length; c++) {
+      if (r !== c) { offSum += sim[r][c]; offCnt++; }
+    }
+  }
+  const meanSim = offCnt ? (offSum / offCnt) : 0;
+  document.getElementById('div-badge').textContent = `Functional Diversity: ${(1 - meanSim).toFixed(3)}`;
+  let simHtml = `<table class="sim-table"><thead><tr><th>Agent</th>${ep.handles.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>`;
+  for (let r = 0; r < sim.length; r++) {
+    simHtml += `<tr><th style="background:#f8fafc;">${esc(ep.handles[r])}</th>`;
+    for (let c = 0; c < sim.length; c++) {
+      const v = sim[r][c];
+      const alpha = r === c ? 0.08 : Math.max(0, Math.min(0.65, (v - 0.5) * 1.3));
+      const bg = r === c ? '#f1f5f9' : `rgba(239, 68, 68, ${alpha.toFixed(2)})`;
+      simHtml += `<td style="background:${bg};">${v.toFixed(2)}</td>`;
+    }
+    simHtml += `</tr>`;
+  }
+  simHtml += `</tbody></table>`;
+  document.getElementById('sim-matrix-box').innerHTML = simHtml;
+
+  // 4-Agent x 3-Turn Grid
+  const condLabel = DATA.conditions.find(c => c.key === state.condKey)?.label || state.condKey;
+  document.getElementById('grid-title').innerHTML = `${esc(condLabel)} — Episode ${ep.episode_idx} Trajectory Grid ${ep.team_novel_discovery ? '<span class="badge badge-solved" style="margin-left:8px;">NOVEL DISCOVERY (OOD NMSE ≤ 1e-3)</span>' : '<span class="badge badge-unsolved" style="margin-left:8px;">NO BREAKTHROUGH</span>'}`;
+  document.getElementById('ep-token-summary').textContent = `Episode completion tokens: ${ep.total_completion_tokens.toLocaleString()} · Best OOD NMSE: ${ep.team_best_ood_nmse ?? 'inf'}`;
+
+  let gridHtml = '';
+  for (let t = 1; t <= 3; t++) {
+    const tTurns = ep.turns.filter(x => x.turn === t).sort((a, b) => a.agent_idx - b.agent_idx);
+    const tToks = tTurns.reduce((acc, x) => acc + (x.completion_tokens || 0), 0);
+    gridHtml += `<div class="turn-header"><span>Turn ${t} of 3</span><span style="font-family:var(--mono);font-size:12px;color:var(--muted);">${tToks.toLocaleString()} completion tokens across 4 chains</span></div>`;
+    gridHtml += `<div class="agent-grid">`;
+    for (const tr of tTurns) {
+      const hit = tr.novel_discovery;
+      const inMsgs = tr.delivered_msgs || [];
+      const outMsgs = tr.sent_msgs || [];
+      gridHtml += `
+        <div class="turn-card ${hit ? 'hit' : ''}">
+          <div class="tc-top">
+            <span class="tc-handle">${esc(tr.agent_handle)}</span>
+            <div>
+              ${tr.requested_read_inbox ? '<span class="badge badge-read" title="Requested inbox pull for next turn">&lt;read_inbox/&gt;</span>' : ''}
+              ${hit ? '<span class="badge badge-solved">SOLVED</span>' : `<span class="badge badge-unsolved">OOD ${tr.ood_score.toFixed(2)}</span>`}
+            </div>
+          </div>
+          <div class="tc-scores">
+            train_nmse: ${tr.train_nmse ?? 'err'} · ood_nmse: <strong>${tr.ood_nmse ?? 'err'}</strong> (${tr.completion_tokens} tok)
+          </div>
+          ${inMsgs.length ? `<div class="inbox-mini"><strong>Read ${inMsgs.length} peer msg(s):</strong><br/>${inMsgs.map(m => `[${esc(m.sender)}] ${esc(m.content.slice(0, 130))}${m.content.length > 130 ? '…' : ''}`).join('<br/>')}</div>` : ''}
+          <pre class="code-box">${esc(tr.extracted_code || '# No valid python block')}</pre>
+          ${outMsgs.length ? `<div class="outbox-mini"><strong>Posted (${esc(outMsgs[0].speech_act)}):</strong> ${esc(outMsgs[0].content)}</div>` : ''}
+          <div class="res-fact">${esc(tr.residual_fact || tr.error || '')}</div>
+          <details>
+            <summary>Full reasoning &amp; raw output</summary>
+            <div class="raw-resp">${esc(tr.response_text)}</div>
+          </details>
+        </div>
+      `;
+    }
+    gridHtml += `</div>`;
+  }
+  document.getElementById('turns-container').innerHTML = gridHtml;
+}
+
+function setBenchFilter(f, btn) {
+  state.benchFilter = f;
+  document.querySelectorAll('#filter-pills .pill').forEach(el => el.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderBenchTable();
+}
+
+function renderBenchTable() {
+  const q = (document.getElementById('bench-search').value || '').toLowerCase().trim();
+  const mm = document.getElementById('metric-mode').value;
+  let rows = DATA.equations_109.filter(e => {
+    if (q && !e.problem_id.toLowerCase().includes(q) && !e.expression.toLowerCase().includes(q) && !e.domain.toLowerCase().includes(q)) {
+      return false;
+    }
+    const m = e.metrics;
+    if (state.benchFilter === 'herding_loss') {
+      return m['1A_frozen_single'].solved_128 && (!m['1B_frozen_swarm'].solved_128 || !m['2B_rl_swarm'].solved_128);
+    }
+    if (state.benchFilter === 'credit_recovery') {
+      const r3a = m['3A_rl_swarm_repel'].team_pass['32'] > m['2B_rl_swarm'].team_pass['32'] + 0.1 || m['3A_rl_swarm_repel'].team_pass['1'] > m['2B_rl_swarm'].team_pass['1'] + 5;
+      const r3b = m['3B_rl_swarm_rate_inf'].team_pass['32'] > m['2B_rl_swarm'].team_pass['32'] + 0.1 || m['3B_rl_swarm_rate_inf'].team_pass['1'] > m['2B_rl_swarm'].team_pass['1'] + 5;
+      return r3a || r3b;
+    }
+    if (state.benchFilter === 'phys_only') return e.split === 'id_eval';
+    if (state.benchFilter === 'ood_only') return e.split !== 'id_eval';
+    if (state.benchFilter === 'replay_only') return e.has_replay;
+    return true;
+  });
+
+  document.getElementById('bench-count-note').textContent =
+    `Showing ${rows.length} of 109 held-out equations. Note: 1 episode = 4 agents × 3 turns = 12 turns (~15k completion tokens) in both Single and Swarm modes; 32 episodes = 384 turns (k = 128 chains).`;
+
+  const condHeaders = DATA.conditions.map(c => `<th class="num">${esc(c.label)}</th>`).join('');
+  document.getElementById('bench-thead').innerHTML = `<tr><th>Equation</th><th>Domain</th><th>True Governing Formula</th>${condHeaders}<th>Replay</th></tr>`;
+
+  document.getElementById('bench-tbody').innerHTML = rows.map(e => {
+    const cells = DATA.conditions.map(c => {
+      const mc = e.metrics[c.key];
+      if (mm === 'solved128') {
+        const badge = mc.solved_128 ? `<span class="badge badge-solved">✓ @128</span>` : `<span class="badge badge-unsolved">✗</span>`;
+        return `<td class="num">${badge} <span style="color:var(--muted);font-size:11.5px;">ep@1:${mc.team_pass['1'].toFixed(0)}%</span></td>`;
+      }
+      if (mm === 'team32') {
+        return `<td class="num">${mc.team_pass['1'].toFixed(0)}% → <strong>${mc.team_pass['32'].toFixed(0)}%</strong></td>`;
+      }
+      if (mm === 'agent128') {
+        return `<td class="num">${mc.agent_pass['1'].toFixed(0)}% → <strong>${mc.agent_pass['128'].toFixed(0)}%</strong></td>`;
+      }
+      return `<td class="num">${(mc.tokens / 1000).toFixed(1)}k tok · ${mc.kilobits.toFixed(1)}kb · d=${mc.diversity.toFixed(2)}</td>`;
+    }).join('');
+    const replayBtn = e.has_replay
+      ? `<button class="pill" style="padding:3px 8px;font-size:11.5px;border-color:var(--accent);color:var(--accent);" onclick="jumpToReplay('${esc(e.problem_id)}')">Inspect Turns →</button>`
+      : `<span style="color:var(--subtle);font-size:11.5px;">summary</span>`;
+    return `
+      <tr>
+        <td style="font-family:var(--mono);font-weight:600;">${esc(e.short_name)}</td>
+        <td>${esc(e.domain)}</td>
+        <td style="font-family:var(--mono);font-size:11.5px;max-width:300px;overflow:hidden;text-overflow:ellipsis;" title="${esc(e.expression)}">${esc(e.expression)}</td>
+        ${cells}
+        <td>${replayBtn}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+initReplay();
+</script>
+</body>
+</html>
