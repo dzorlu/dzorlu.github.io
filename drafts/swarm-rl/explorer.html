@@ -494,11 +494,12 @@
     <div class="card">
       <div class="controls-row" style="margin-bottom:10px;">
         <div class="pill-bar" id="scale-pills">
-          <button class="pill active" onclick="setScaleView('miniarc_all', this)">MINI-ARC All Tasks (48)</button>
-          <button class="pill" onclick="setScaleView('miniarc_wins', this)">Swarm Capability Wins (Quads solve, Solo fails)</button>
+          <button class="pill active" onclick="setScaleView('miniarc_all', this)">MINI-ARC All 8 Configs (48)</button>
+          <button class="pill" onclick="setScaleView('miniarc_islands', this)">Delayed Islands Wins (41/48, +5/-0)</button>
+          <button class="pill" onclick="setScaleView('miniarc_wins', this)">3t Quads Wins Over 3t Solo (+3/-0)</button>
           <button class="pill" onclick="setScaleView('miniarc_ring', this)">Full Quads vs Sparse Ring Diffs</button>
-          <button class="pill" onclick="setScaleView('small_all', this)">Inkling 2 Small vs Mini Equations (36)</button>
-          <button class="pill" onclick="setScaleView('small_gains', this)">Small Swarm Wins Over Mini Swarm (16)</button>
+          <button class="pill" onclick="setScaleView('small_all', this)">Inkling 2 Small Equations (36 × 5 Configs)</button>
+          <button class="pill" onclick="setScaleView('small_grids', this)">Inkling 2 Small Grids (24 × 6144 Cap)</button>
         </div>
       </div>
       <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;" id="scale-note"></div>
@@ -561,21 +562,24 @@ function renderScaleTable() {
   const v = state.scaleView || 'miniarc_all';
   if (v.startsWith('miniarc')) {
     let rows = DATA.miniarc_48 || [];
-    if (v === 'miniarc_wins') {
+    if (v === 'miniarc_islands') {
+      rows = rows.filter(r => r.metrics.N4_T6_island?.solved_384 && !r.metrics.N1_T3_solo?.solved_384);
+    } else if (v === 'miniarc_wins') {
       rows = rows.filter(r => r.metrics.N4_T3_full?.solved_384 && !r.metrics.N1_T3_solo?.solved_384);
     } else if (v === 'miniarc_ring') {
       rows = rows.filter(r => r.metrics.N4_T3_full?.solved_384 !== r.metrics.N4_T3_ring?.solved_384 || Math.abs((r.metrics.N4_T3_full?.pass_96 || 0) - (r.metrics.N4_T3_ring?.pass_96 || 0)) > 5);
     }
     document.getElementById('scale-note').textContent =
-      `Showing ${rows.length} of 48 MINI-ARC grid synthesis tasks at 384 matched LLM calls (12c → 384c). Full Quads N=4 solves 39/48 (+3/-0 vs Solo 36/48, M=3.35×) and beats 1-Neighbor Ring N=4 (37/48).`;
+      `Showing ${rows.length} of 48 MINI-ARC tasks across all 8 (R, N, T) configs at 384 matched calls. 6-turn Delayed Islands solve 41/48 (85.4%, +5/-0 vs 3t Solo, α=0.29, M=7.52×), crossing 6t Solo (39/48, α=0.14) at 96 calls.`;
     const cols = [
-      ['N1_T3_solo', '1 · Solo'],
-      ['N2_T3_full', '2 · Pairs'],
-      ['N4_T3_full', '4 · Full Quads'],
-      ['N4_T3_ring', '4 · Sparse Ring'],
-      ['N8_T3_full', '8 · Octets'],
-      ['N16_T3_full', '16 · Room'],
-      ['N4_T6_island', '4 · Islands (20)']
+      ['N1_T3_solo', '1 · Solo 3t'],
+      ['N1_T6_solo', '1 · Solo 6t'],
+      ['N2_T3_full', '2 · Pairs 3t'],
+      ['N4_T3_full', '4 · Quads 3t'],
+      ['N4_T3_ring', '4 · Ring 3t'],
+      ['N8_T3_full', '8 · Octets 3t'],
+      ['N16_T3_full', '16 · Room 3t'],
+      ['N4_T6_island', '4 · Islands 6t']
     ];
     document.getElementById('scale-thead').innerHTML =
       `<tr><th>#</th><th>MINI-ARC Task</th>${cols.map(c => `<th class="num">${c[1]}</th>`).join('')}</tr>`;
@@ -588,24 +592,41 @@ function renderScaleTable() {
       }).join('');
       return `<tr><td class="num">${r.idx + 1}</td><td style="font-family:var(--mono);font-weight:600;">${esc(r.short_name)}</td>${tds}</tr>`;
     }).join('');
-  } else {
-    let rows = DATA.small_srbench_36 || [];
-    if (v === 'small_gains') {
-      rows = rows.filter(r => r.small_swarm_96 > r.mini_swarm_96 + 0.5);
-    }
+  } else if (v === 'small_grids') {
+    const rows = DATA.small_miniarc_24 || [];
     document.getElementById('scale-note').textContent =
-      `Showing ${rows.length} of 36 stratified LLM-SRBench laws at 96 matched calls. Inkling 2 Small lifts Swarm Pass@96 from 53.6% to 69.4% (p < 0.0001), sends 7.5× fewer bits (1.4 kb vs 10.4 kb), and closes the Swarm Tax.`;
+      `Showing all ${rows.length} paired MINI-ARC tasks at 96 matched calls. Raising Small output headroom from 2048 to 6144 tokens lifts Small Solo from 50.0% to 70.8% (17/24), while Small Quads match 70.8% (17/24, α=0.15) at half Mini's bandwidth.`;
     document.getElementById('scale-thead').innerHTML =
-      `<tr><th>Equation</th><th>Domain</th><th>Formula</th><th class="num">Mini Solo @96c</th><th class="num">Mini Swarm @96c</th><th class="num">Small Solo @96c</th><th class="num">Small Swarm @96c</th><th class="num">Small Islands @96c</th><th class="num">Bits (Small vs Mini)</th></tr>`;
+      `<tr><th>#</th><th>MINI-ARC Task</th><th class="num">Mini Solo @96c</th><th class="num">Mini Quads @96c</th><th class="num">Small 2048 @96c</th><th class="num">Small Solo 6144 @96c</th><th class="num">Small Quads 6144 @96c</th><th class="num">Small Quads Bits</th></tr>`;
+    document.getElementById('scale-tbody').innerHTML = rows.map(r => `
+      <tr>
+        <td class="num">${r.idx + 1}</td>
+        <td style="font-family:var(--mono);font-weight:600;">${esc(r.short_name)}</td>
+        <td class="num">${r.mini_solo_96.toFixed(0)}%</td>
+        <td class="num">${r.mini_quads_96.toFixed(0)}%</td>
+        <td class="num">${r.small_2048_96 == null ? '—' : r.small_2048_96.toFixed(0) + '%'}</td>
+        <td class="num"><strong>${r.small_solo_96.toFixed(0)}%</strong></td>
+        <td class="num"><strong>${r.small_quads_96 == null ? '—' : r.small_quads_96.toFixed(0) + '%'}</strong></td>
+        <td class="num">${r.small_quads_kb.toFixed(1)} kb</td>
+      </tr>
+    `).join('');
+  } else {
+    const rows = DATA.small_srbench_36 || [];
+    document.getElementById('scale-note').textContent =
+      `Showing all ${rows.length} stratified LLM-SRBench laws across 5 Small configs at 96 matched calls. Small Quads lift Pass@96 from 53.6% to 69.4% (p < 0.0001 vs Mini, α=0.39, 7.4× less chatter) and match Small Solo, while Small Octets (61.1%) crowd again.`;
+    document.getElementById('scale-thead').innerHTML =
+      `<tr><th>Equation</th><th>Domain</th><th>Formula</th><th class="num">Mini Solo</th><th class="num">Mini Quads</th><th class="num">Small Solo</th><th class="num">Small Pairs</th><th class="num">Small Quads</th><th class="num">Small Octets</th><th class="num">Small Islands</th><th class="num">Quads Bits</th></tr>`;
     document.getElementById('scale-tbody').innerHTML = rows.map(r => `
       <tr>
         <td style="font-family:var(--mono);font-weight:600;">${esc(r.short_name)}</td>
         <td>${esc(r.domain)}</td>
-        <td style="font-family:var(--mono);font-size:11.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.expression)}">${esc(r.expression)}</td>
+        <td style="font-family:var(--mono);font-size:11.5px;max-width:240px;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.expression)}">${esc(r.expression)}</td>
         <td class="num">${r.mini_solo_96.toFixed(0)}%</td>
         <td class="num">${r.mini_swarm_96.toFixed(0)}%</td>
         <td class="num"><strong>${r.small_solo_96.toFixed(0)}%</strong></td>
+        <td class="num">${r.small_pairs_96.toFixed(0)}%</td>
         <td class="num"><strong>${r.small_swarm_96.toFixed(0)}%</strong></td>
+        <td class="num">${r.small_octets_96.toFixed(0)}%</td>
         <td class="num">${r.small_island_96.toFixed(0)}%</td>
         <td class="num">${r.small_swarm_kb.toFixed(1)} vs ${r.mini_swarm_kb.toFixed(1)} kb</td>
       </tr>
