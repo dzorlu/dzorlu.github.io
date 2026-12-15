@@ -1412,7 +1412,7 @@ body.quarto-dark .ci-cm-split {
 </section>
 <section id="learned-q-exit-early-stopping" class="level3">
 <h3 class="anchored" data-anchor-id="learned-q-exit-early-stopping">5. Learned <code>Q-Exit</code> Early Stopping</h3>
-<p>To stop early on easy prompts without distorting the <code>1×</code> cache representations <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[15]</a></span>, we keep halting updates strictly out of the backbone weights <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[18]</a></span> in two ways (Figure 4): either <strong>(Setting 1)</strong> detach halting gradients with <code>.detach()</code> while training <code>Baby Inkling + OPD</code> across exits <code>{1, 2, 4, 8, 16}</code>, or <strong>(Setting 2)</strong> simply freeze a trained <code>16</code>-pass backbone and fit a small <code>Q-Exit</code> head on top using <code>1,116</code> fresh unseen prompts.</p>
+<p>To stop early on easy prompts without distorting the <code>1×</code> cache representations <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[15]</a></span>, we keep halting updates out of the backbone weights <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[18]</a></span> in two ways (Figure 4): either <strong>(Setting 1)</strong> detach halting gradients while training <code>Baby Inkling + OPD</code> across exits <code>1, 2, 4, 8,</code> and <code>16</code>, or <strong>(Setting 2)</strong> freeze a trained <code>16</code>-pass backbone and fit a small <code>Q-Exit</code> head on top using <code>1,116</code> fresh unseen prompts. At each candidate exit, the <code>Q-Exit</code> head predicts a stopping probability and learns to stop whenever running more passes reduces teacher KL by less than a fixed per-loop compute penalty.</p>
 <style>
 .bi-qx-fig {
   --q-bg: #fcfcfb;
@@ -1545,20 +1545,6 @@ body.quarto-dark .bi-qx-fig {
   </div>
 </div>
 
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Generate student rollout under 1x cache, then record 16p final-pass KV states</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>tokens     <span class="op">=</span> rollout_live_1x_student(student, prompts)                  <span class="co"># [B, L] token IDs</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>K1, V1, X1 <span class="op">=</span> collect_final_pass_states_no_grad(student, tokens, <span class="dv">16</span>)     <span class="co"># 10 fixed 1x slots</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Score Coda vocabulary logits at exits {1, 2, 4, 8, 16} against 3p teacher logits</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>exits  <span class="op">=</span> student.forward_exits(tokens, exits<span class="op">=</span>(<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">4</span>, <span class="dv">8</span>, <span class="dv">16</span>), kv_final<span class="op">=</span>(K1, V1, X1))</span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>rkl_p  <span class="op">=</span> torch.stack([reverse_kl(exits[p][<span class="st">"logits"</span>], teacher_logits) <span class="cf">for</span> p <span class="kw">in</span> exits])  <span class="co"># [5, B]</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>loss_backbone <span class="op">=</span> rkl_p.mean()                                            <span class="co"># trains Core &amp; Coda</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Detached Q-Exit head predicts halting probability q_halt without altering backbone</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>q_halt    <span class="op">=</span> torch.stack([torch.sigmoid(exit_head(exits[p][<span class="st">"core_state"</span>].detach()))</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>                         <span class="cf">for</span> p <span class="kw">in</span> (<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">4</span>, <span class="dv">8</span>)])                        <span class="co"># [4, B] in (0, 1)</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>loss_exit <span class="op">=</span> binary_continue_value_loss(q_halt, rkl_p.detach(), step_cost<span class="op">=</span>lambda_step)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>In the snippet above, <code>rkl_p</code> measures the student-versus-teacher vocabulary reverse KL across candidate exits (<code>1, 2, 4, 8,</code> and <code>16</code> passes), and <code>loss_backbone</code> averages those five losses to train the shared Core and Coda. In parallel, <code>exit_head</code> reads the detached core state (<code>state.detach()</code>) at exits <code>1, 2, 4,</code> and <code>8</code> and learns via <code>loss_exit</code> to halt once <code>q_halt</code> exceeds <code>0.5</code>—whenever continuing to deeper passes reduces <code>rkl_p</code> by less than the per-loop compute penalty <code>lambda_step</code>.</p>
 </section>
 </section>
 <section id="evaluation-suite" class="level2">
@@ -3870,14 +3856,14 @@ body.quarto-dark .ci-abl-static {
 </section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026babyinkling</span>,</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Baby Inkling: Carving a Compact Multi-Pass Reasoning Core Out of a Pretrained Looped {MoE}},</span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = <span class="st">dec</span>,</span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/baby-inkling/},</span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026babyinkling</span>,</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Baby Inkling: Carving a Compact Multi-Pass Reasoning Core Out of a Pretrained Looped {MoE}},</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = <span class="st">dec</span>,</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/baby-inkling/},</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
