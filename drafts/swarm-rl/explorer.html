@@ -396,13 +396,14 @@
     <div>
       <h1>Swarm Discovery RL — Trajectory & Communication Explorer</h1>
       <div class="sub">
-        All 109 Held-Out <code>LLM-SRBench</code> Equations (<code>k = 128</code>) + Verbatim 4-Agent × 3-Turn Episode Replays on <code>Inkling 2 Mini</code> ·
-        <a href="./index.html">← Back to Blog Draft</a>
+        109 Held-Out <code>LLM-SRBench</code> Laws · 48 <code>MINI-ARC</code> Topologies · <code>Inkling 2 Mini</code> &amp; <code>Inkling 2 Small</code> Scaling ·
+        <a href="./index.html">← Back to Blog Post</a>
       </div>
     </div>
     <div class="mode-tabs">
-      <button class="mode-tab active" id="tab-replay" onclick="switchMode('replay')">Swarm Trajectory & Board Replay</button>
-      <button class="mode-tab" id="tab-bench" onclick="switchMode('bench')">All 109 Equations & Token Parity</button>
+      <button class="mode-tab active" id="tab-replay" onclick="switchMode('replay')">Swarm Trajectory &amp; Board Replay</button>
+      <button class="mode-tab" id="tab-bench" onclick="switchMode('bench')">All 109 Equations (RL)</button>
+      <button class="mode-tab" id="tab-scale" onclick="switchMode('scale')">MINI-ARC &amp; Small Scaling</button>
     </div>
   </div>
 </header>
@@ -487,6 +488,28 @@
       </div>
     </div>
   </section>
+
+  <!-- MODE 3: MINI-ARC TOPOLOGY & INKLING 2 SMALL SCALING -->
+  <section id="view-scale" class="hidden">
+    <div class="card">
+      <div class="controls-row" style="margin-bottom:10px;">
+        <div class="pill-bar" id="scale-pills">
+          <button class="pill active" onclick="setScaleView('miniarc_all', this)">MINI-ARC All Tasks (48)</button>
+          <button class="pill" onclick="setScaleView('miniarc_wins', this)">Swarm Capability Wins (Quads solve, Solo fails)</button>
+          <button class="pill" onclick="setScaleView('miniarc_ring', this)">Full Quads vs Sparse Ring Diffs</button>
+          <button class="pill" onclick="setScaleView('small_all', this)">Inkling 2 Small vs Mini Equations (36)</button>
+          <button class="pill" onclick="setScaleView('small_gains', this)">Small Swarm Wins Over Mini Swarm (16)</button>
+        </div>
+      </div>
+      <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;" id="scale-note"></div>
+      <div style="overflow-x:auto;">
+        <table class="bench-table">
+          <thead id="scale-thead"></thead>
+          <tbody id="scale-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script src="./explorer_data.js"></script>
@@ -516,11 +539,78 @@ function speechBadgeClass(act) {
 
 function switchMode(m) {
   state.mode = m;
+  state.scaleView = state.scaleView || 'miniarc_all';
   document.getElementById('tab-replay').classList.toggle('active', m === 'replay');
   document.getElementById('tab-bench').classList.toggle('active', m === 'bench');
+  document.getElementById('tab-scale').classList.toggle('active', m === 'scale');
   document.getElementById('view-replay').classList.toggle('hidden', m !== 'replay');
   document.getElementById('view-bench').classList.toggle('hidden', m !== 'bench');
+  document.getElementById('view-scale').classList.toggle('hidden', m !== 'scale');
   if (m === 'bench') renderBenchTable();
+  if (m === 'scale') renderScaleTable();
+}
+
+function setScaleView(v, btn) {
+  state.scaleView = v;
+  document.querySelectorAll('#scale-pills .pill').forEach(el => el.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderScaleTable();
+}
+
+function renderScaleTable() {
+  const v = state.scaleView || 'miniarc_all';
+  if (v.startsWith('miniarc')) {
+    let rows = DATA.miniarc_48 || [];
+    if (v === 'miniarc_wins') {
+      rows = rows.filter(r => r.metrics.N4_T3_full?.solved_384 && !r.metrics.N1_T3_solo?.solved_384);
+    } else if (v === 'miniarc_ring') {
+      rows = rows.filter(r => r.metrics.N4_T3_full?.solved_384 !== r.metrics.N4_T3_ring?.solved_384 || Math.abs((r.metrics.N4_T3_full?.pass_96 || 0) - (r.metrics.N4_T3_ring?.pass_96 || 0)) > 5);
+    }
+    document.getElementById('scale-note').textContent =
+      `Showing ${rows.length} of 48 MINI-ARC grid synthesis tasks at 384 matched LLM calls (12c → 384c). Full Quads N=4 solves 39/48 (+3/-0 vs Solo 36/48, M=3.35×) and beats 1-Neighbor Ring N=4 (37/48).`;
+    const cols = [
+      ['N1_T3_solo', '1 · Solo'],
+      ['N2_T3_full', '2 · Pairs'],
+      ['N4_T3_full', '4 · Full Quads'],
+      ['N4_T3_ring', '4 · Sparse Ring'],
+      ['N8_T3_full', '8 · Octets'],
+      ['N16_T3_full', '16 · Room'],
+      ['N4_T6_island', '4 · Islands (20)']
+    ];
+    document.getElementById('scale-thead').innerHTML =
+      `<tr><th>#</th><th>MINI-ARC Task</th>${cols.map(c => `<th class="num">${c[1]}</th>`).join('')}</tr>`;
+    document.getElementById('scale-tbody').innerHTML = rows.map(r => {
+      const tds = cols.map(([ck]) => {
+        const m = r.metrics[ck];
+        if (!m) return `<td class="num" style="color:var(--subtle);">—</td>`;
+        const b = m.solved_384 ? `<span class="badge badge-solved">✓</span>` : `<span class="badge badge-unsolved">✗</span>`;
+        return `<td class="num">${b} <span style="font-size:11.5px;color:var(--muted);">${m.pass_96.toFixed(0)}%@96c</span></td>`;
+      }).join('');
+      return `<tr><td class="num">${r.idx + 1}</td><td style="font-family:var(--mono);font-weight:600;">${esc(r.short_name)}</td>${tds}</tr>`;
+    }).join('');
+  } else {
+    let rows = DATA.small_srbench_36 || [];
+    if (v === 'small_gains') {
+      rows = rows.filter(r => r.small_swarm_96 > r.mini_swarm_96 + 0.5);
+    }
+    document.getElementById('scale-note').textContent =
+      `Showing ${rows.length} of 36 stratified LLM-SRBench laws at 96 matched calls. Inkling 2 Small lifts Swarm Pass@96 from 53.6% to 69.4% (p < 0.0001), sends 7.5× fewer bits (1.4 kb vs 10.4 kb), and closes the Swarm Tax.`;
+    document.getElementById('scale-thead').innerHTML =
+      `<tr><th>Equation</th><th>Domain</th><th>Formula</th><th class="num">Mini Solo @96c</th><th class="num">Mini Swarm @96c</th><th class="num">Small Solo @96c</th><th class="num">Small Swarm @96c</th><th class="num">Small Islands @96c</th><th class="num">Bits (Small vs Mini)</th></tr>`;
+    document.getElementById('scale-tbody').innerHTML = rows.map(r => `
+      <tr>
+        <td style="font-family:var(--mono);font-weight:600;">${esc(r.short_name)}</td>
+        <td>${esc(r.domain)}</td>
+        <td style="font-family:var(--mono);font-size:11.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;" title="${esc(r.expression)}">${esc(r.expression)}</td>
+        <td class="num">${r.mini_solo_96.toFixed(0)}%</td>
+        <td class="num">${r.mini_swarm_96.toFixed(0)}%</td>
+        <td class="num"><strong>${r.small_solo_96.toFixed(0)}%</strong></td>
+        <td class="num"><strong>${r.small_swarm_96.toFixed(0)}%</strong></td>
+        <td class="num">${r.small_island_96.toFixed(0)}%</td>
+        <td class="num">${r.small_swarm_kb.toFixed(1)} vs ${r.mini_swarm_kb.toFixed(1)} kb</td>
+      </tr>
+    `).join('');
+  }
 }
 
 function initReplay() {
