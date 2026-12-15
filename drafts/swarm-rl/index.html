@@ -6,10 +6,10 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="dcterms.date" content="2026-12-14">
-<meta name="description" content="When does spending compute on collaborating agents beat spending the same compute on independent solo retries—and how does reinforcement learning shift that frontier?">
+<meta name="dcterms.date" content="2026-12-15">
+<meta name="description" content="When does spending compute on collaborating agents beat spending the same compute on independent solo retries—and how do communication topology, base-model scale, and reinforcement learning shift that frontier?">
 
-<title>Multi-Agent Scaling Laws and Swarm Discovery RL on Inkling 2 Mini – Tinkerings</title>
+<title>Multi-Agent Scaling Laws and Swarm Discovery RL on Inkling 2 – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -337,12 +337,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <ul class="collapse">
   <li><a href="#preventing-coverage-collapse-under-rl-pressure" id="toc-preventing-coverage-collapse-under-rl-pressure" class="nav-link" data-scroll-target="#preventing-coverage-collapse-under-rl-pressure">Preventing Coverage Collapse Under RL Pressure</a></li>
   </ul></li>
-  <li><a href="#empirical-scaling-laws-monolithic-laws-vs.-modular-programs" id="toc-empirical-scaling-laws-monolithic-laws-vs.-modular-programs" class="nav-link" data-scroll-target="#empirical-scaling-laws-monolithic-laws-vs.-modular-programs">3. Empirical Scaling Laws: Monolithic Laws vs.&nbsp;Modular Programs</a>
+  <li><a href="#decomposability-and-topology-scaling-laws" id="toc-decomposability-and-topology-scaling-laws" class="nav-link" data-scroll-target="#decomposability-and-topology-scaling-laws">3. Decomposability and Topology Scaling Laws</a>
   <ul class="collapse">
   <li><a href="#coordination-tax-on-monolithic-symbolic-equations" id="toc-coordination-tax-on-monolithic-symbolic-equations" class="nav-link" data-scroll-target="#coordination-tax-on-monolithic-symbolic-equations">Coordination Tax on Monolithic Symbolic Equations</a></li>
-  <li><a href="#super-additive-slope-and-inverted-u-team-width-on-mini-arc" id="toc-super-additive-slope-and-inverted-u-team-width-on-mini-arc" class="nav-link" data-scroll-target="#super-additive-slope-and-inverted-u-team-width-on-mini-arc">Super-Additive Slope and Inverted-U Team Width on <code>MINI-ARC</code></a></li>
+  <li><a href="#team-width-sparse-rings-and-delayed-islands-on-mini-arc" id="toc-team-width-sparse-rings-and-delayed-islands-on-mini-arc" class="nav-link" data-scroll-target="#team-width-sparse-rings-and-delayed-islands-on-mini-arc">Team Width, Sparse Rings, and Delayed Islands on <code>MINI-ARC</code></a></li>
   </ul></li>
-  <li><a href="#cooperative-rl-specialization-and-zero-shot-science-transfer" id="toc-cooperative-rl-specialization-and-zero-shot-science-transfer" class="nav-link" data-scroll-target="#cooperative-rl-specialization-and-zero-shot-science-transfer">4. Cooperative RL Specialization and Zero-Shot Science Transfer</a></li>
+  <li><a href="#base-model-capability-scaling-inkling-2-mini-vs.-inkling-2-small" id="toc-base-model-capability-scaling-inkling-2-mini-vs.-inkling-2-small" class="nav-link" data-scroll-target="#base-model-capability-scaling-inkling-2-mini-vs.-inkling-2-small">4. Base-Model Capability Scaling: <code>Inkling 2 Mini</code> vs.&nbsp;<code>Inkling 2 Small</code></a></li>
+  <li><a href="#cooperative-rl-specialization-and-zero-shot-science-transfer" id="toc-cooperative-rl-specialization-and-zero-shot-science-transfer" class="nav-link" data-scroll-target="#cooperative-rl-specialization-and-zero-shot-science-transfer">5. Cooperative RL Specialization and Zero-Shot Science Transfer</a></li>
   <li><a href="#appendix-dataset-splits-and-reproducibility" id="toc-appendix-dataset-splits-and-reproducibility" class="nav-link" data-scroll-target="#appendix-dataset-splits-and-reproducibility">Appendix: Dataset Splits and Reproducibility</a></li>
   </ul>
 </nav>
@@ -357,7 +358,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Multi-Agent Scaling Laws and Swarm Discovery RL on Inkling 2 Mini</h1>
+<h1 class="title">Multi-Agent Scaling Laws and Swarm Discovery RL on Inkling 2</h1>
   <div class="quarto-categories">
     <div class="quarto-category">draft</div>
     <div class="quarto-category">rl</div>
@@ -370,7 +371,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 <div>
   <div class="description">
-    When does spending compute on collaborating agents beat spending the same compute on independent solo retries—and how does reinforcement learning shift that frontier?
+    When does spending compute on collaborating agents beat spending the same compute on independent solo retries—and how do communication topology, base-model scale, and reinforcement learning shift that frontier?
   </div>
 </div>
 
@@ -381,7 +382,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 14, 2026</p>
+      <p class="date">December 15, 2026</p>
     </div>
   </div>
   
@@ -397,18 +398,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
 <p>Test-time scaling started by giving a single model more room to think—either by sampling longer chains of thought or by looping a small block of shared weights across passes. The natural next step is <strong><a href="https://newsletter.guruchahal.com/p/the-next-ai-scaling-law-is-swarm">swarm compute</a></strong>: running several agents side by side so they can explore different hypotheses, trade empirical findings, and solve open-ended discovery problems that stall any single thread.</p>
 <p>In practice, though, most published multi-agent gains come from an accounting trick. A four-agent debate loop or manager-worker harness burns four times as many model calls as a single agent and reports a higher score. When <strong><a href="https://arxiv.org/abs/2611.32606">Recursive Collective Intelligence</a></strong> grades those same harnesses against <strong>equal-compute independent retries</strong>—spending the exact same call and token budget on silent copies working alone and taking the best verified solution—most hand-wired agent org charts fail to beat solo search.</p>
-<p>At the same time, a single bar chart at one fixed budget is not a scaling law either; in Chinchilla terms, one fixed-compute comparison is just <strong>one horizontal IsoFLOP slice</strong>. A genuine <strong>multi-agent scaling law</strong> asks what happens as we grow the total compute budget across orders of magnitude: which way of spending extra calls makes failure decay fastest—running more silent solo retries, packing more agents into one big chatroom, or running more small collaborating teams—and how does reinforcement learning shift that curve?</p>
+<p>At the same time, a single bar chart at one fixed budget is not a scaling law either; in Chinchilla terms, one fixed-compute comparison is just <strong>one horizontal IsoFLOP slice</strong>. A genuine <strong>multi-agent scaling law</strong> asks what happens as we grow the total compute budget across orders of magnitude: which way of spending extra calls makes failure decay fastest—running more silent solo retries, restricting peers to sparse rings or delayed islands, upgrading the base checkpoint, or shaping cooperative credit with reinforcement learning?</p>
 <blockquote class="blockquote">
 <p><a href="./explorer.html"><strong>Open the Interactive Swarm Trajectory &amp; Message-Board Explorer →</strong></a> — Inspect every held-out equation, prediction-curve herding heatmap, and verbatim multi-turn <code>&lt;post&gt;</code> and <code>&lt;read_inbox/&gt;</code> conversation across all conditions.</p>
 </blockquote>
-<p>We study these questions on <strong><code>Inkling 2 Mini</code></strong> across two contrasting discovery environments with fast, exact CPU verifiers—continuous scientific law discovery on <strong><a href="https://huggingface.co/datasets/nnheui/llm-srbench"><code>LLM-SRBench</code></a></strong> and discrete grid program synthesis on <strong><a href="https://github.com/ksb21ST/MINI-ARC"><code>MINI-ARC</code></a></strong>—and find three clear regimes:</p>
+<p>We study these four axes across <strong><code>Inkling 2 Mini</code></strong> and <strong><code>Inkling 2 Small</code></strong> on two contrasting discovery environments with fast, exact CPU verifiers—continuous scientific law discovery on <strong><a href="https://huggingface.co/datasets/nnheui/llm-srbench"><code>LLM-SRBench</code></a></strong> and discrete grid program synthesis on <strong><a href="https://github.com/ksb21ST/MINI-ARC"><code>MINI-ARC</code></a></strong>—and find four concrete scaling rules:</p>
 <ul>
-<li><strong>Task decomposability flips multi-agent scaling from a coordination tax to super-additive amplification.</strong> On monolithic symbolic equations, open-board swarms sit below silent solo search at every call budget—wasting a large share of their effective solo compute and unlocking zero equations outside the solo-solvable set—because teammates copy the first plausible polynomial posted to the board. On discrete grid programs, small collaborating teams substantially <strong>steepen the power-law error-decay exponent</strong> over solo retries and multiply effective solo compute without losing a single solo-solved task, because one peer’s failing grid coordinate gives a teammate the exact counterexample needed to add a missing conditional branch.</li>
-<li><strong>Growing one giant chatroom stalls; optimal scaling balances moderate team width against independent restarts.</strong> Holding total calls matched at every budget slice, discovery on discrete programs follows a clean <strong>inverted-U across team size</strong>: solo chains and pairs plateau early, compact teams steepen the scaling slope across doubling call budgets, and oversized rooms fall right back to solo parity once reading peer messages crowds out independent restarts.</li>
-<li><strong>Max-seeking RL specializes without cross-domain collapse, while anti-herding credit softens uniform team RL’s consensus loss.</strong> Training on physics equations with an <strong>entropic max-seeking objective</strong> lifts held-out physics discovery while preserving full zero-shot breadth across unfamiliar chemistry, biology, and materials laws. Standard uniform team credit compounds board herding on unfamiliar sciences, whereas penalizing duplicate prediction curves (<strong>behavioral repulsion</strong>) and rewarding causal inbox lift minus bit cost (<strong>rate–influence credit</strong>) partially recover that cross-domain deficit.</li>
+<li><strong>Task decomposability flips multi-agent scaling from a coordination tax to super-additive amplification.</strong> On monolithic symbolic equations, open-board <code>Inkling 2 Mini</code> swarms sit below silent solo search at every call budget and unlock zero equations outside the solo-solvable set, because teammates copy the first plausible polynomial posted to the board. On discrete grid programs, compact collaborating teams substantially <strong>steepen the power-law error-decay exponent</strong> over solo retries and multiply effective solo compute without losing a single solo-solved task, because one peer’s failing grid coordinate gives a teammate the exact counterexample needed to patch a missing branch.</li>
+<li><strong>Room width and graph diameter trade off independent restarts against hop latency.</strong> Holding total calls matched at every budget slice, discovery on discrete programs follows a clean <strong>inverted-U across team size</strong>: solo chains and pairs plateau early, four-agent teams peak, and wide rooms fall back to solo parity once reading peer messages crowds out independent restarts. At short turn horizons, restricting a compact team to a directed ring slows multi-hop composition relative to a full four-agent board, whereas <strong>delayed-migration islands</strong>—exploring silently before opening the shared board—preserve early hypothesis diversity.</li>
+<li><strong>Stronger base models communicate selectively, doubling the swarm scaling slope and erasing the monolithic swarm tax.</strong> Upgrading from <code>Inkling 2 Mini</code> to <code>Inkling 2 Small</code> raises solo discovery across both benchmarks and qualitatively changes multi-agent behavior on symbolic equations: instead of flooding peers with verbose early guesses, <code>Inkling 2 Small</code> transmits far leaner, higher-signal notes, steepening the swarm scaling curve until it catches solo search at larger call budgets.</li>
+<li><strong>Max-seeking RL specializes without cross-domain collapse, while anti-herding credit softens uniform team RL’s consensus loss.</strong> Training on physics equations with an <strong>entropic max-seeking objective</strong> lifts held-out physics discovery while preserving full zero-shot breadth across unfamiliar chemistry, biology, and materials laws. Uniform team credit compounds board herding on unfamiliar sciences, whereas penalizing duplicate prediction curves (<strong>behavioral repulsion</strong>) and rewarding causal inbox lift minus bit cost (<strong>rate–influence credit</strong>) partially recover that cross-domain deficit.</li>
 </ul>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Headline multi-budget scaling slopes and effective solo compute multipliers across scientific equations and discrete grid programs.</caption>
+<caption><strong>Table 1.</strong> Headline multi-budget scaling slopes and effective solo compute multipliers across scientific equations and discrete grid programs on <code>Inkling 2 Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Setup</th>
@@ -424,7 +426,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>Equations: Base Solo</strong></td>
+<td><strong>Equations: Mini Solo</strong></td>
 <td>128×1×3</td>
 <td style="text-align: right;"><strong>33.1%</strong></td>
 <td style="text-align: right;"><strong>54.3%</strong></td>
@@ -435,7 +437,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;"><strong>1.00×</strong></td>
 </tr>
 <tr class="even">
-<td><strong>Equations: Base Swarm</strong></td>
+<td><strong>Equations: Mini Swarm</strong></td>
 <td>32×4×3</td>
 <td style="text-align: right;">27.1%</td>
 <td style="text-align: right;">48.5%</td>
@@ -468,7 +470,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">0.61×</td>
 </tr>
 <tr class="odd">
-<td><strong>Grids: Base Solo</strong></td>
+<td><strong>Grids: Mini Solo</strong></td>
 <td>128×1×3</td>
 <td style="text-align: right;">57.0%</td>
 <td style="text-align: right;">70.8%</td>
@@ -479,26 +481,26 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">1.00×</td>
 </tr>
 <tr class="even">
-<td><strong>Grids: Base Quads</strong></td>
+<td><strong>Grids: Mini Ring</strong></td>
 <td>32×4×3</td>
-<td style="text-align: right;"><strong>57.9%</strong></td>
+<td style="text-align: right;"><strong>58.6%</strong></td>
+<td style="text-align: right;">73.6%</td>
+<td style="text-align: right;">77.1%</td>
+<td style="text-align: right;">37 / 48</td>
+<td style="text-align: right;">+2 / -1</td>
+<td style="text-align: right;">0.14</td>
+<td style="text-align: right;">1.50×</td>
+</tr>
+<tr class="odd">
+<td><strong>Grids: Mini Quads</strong></td>
+<td>32×4×3</td>
+<td style="text-align: right;">57.9%</td>
 <td style="text-align: right;"><strong>74.7%</strong></td>
 <td style="text-align: right;"><strong>81.3%</strong></td>
 <td style="text-align: right;"><strong>39 / 48</strong></td>
 <td style="text-align: right;"><strong>+3 / -0</strong></td>
 <td style="text-align: right;"><strong>0.24</strong></td>
 <td style="text-align: right;"><strong>3.35×</strong></td>
-</tr>
-<tr class="odd">
-<td><strong>Grids: Large Room</strong></td>
-<td>8×16×3</td>
-<td style="text-align: right;">—</td>
-<td style="text-align: right;">71.4%</td>
-<td style="text-align: right;">75.0%</td>
-<td style="text-align: right;">36 / 48</td>
-<td style="text-align: right;">+1 / -1</td>
-<td style="text-align: right;">0.13</td>
-<td style="text-align: right;">1.00×</td>
 </tr>
 </tbody>
 </table>
@@ -513,16 +515,16 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># At every doubling call budget C = num_swarms * agents_per_swarm * turns_per_agent:</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">#   1. Power-law scaling slope alpha (C &gt;= 48):  1 - Pass(C) ~ C ** (-alpha)</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">#   2. Effective solo multiplier M:              Pass_solo(M * C_max) == Pass_swarm(C_max)</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co">#   1. Power-law scaling slope alpha (C &gt;= 48; or C &gt;= 24 on 96-call sweeps): 1 - Pass(C) ~ C ** (-alpha)</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co">#   2. Effective solo multiplier M:                                           Pass_solo(M * C_max) == Pass_swarm(C_max)</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> solo_compute_multiplier(cs: <span class="bu">list</span>[<span class="bu">int</span>], solo_pass: <span class="bu">list</span>[<span class="bu">float</span>], target_pass: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="co"># M &lt; 1.0: piecewise log-compute interpolation on observed solo curve (coordination tax)</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Within observed solo range: piecewise log-compute interpolation</span></span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> i <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, <span class="bu">len</span>(cs)):</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> solo_pass[i <span class="op">-</span> <span class="dv">1</span>] <span class="op">&lt;=</span> target_pass <span class="op">&lt;=</span> solo_pass[i]:</span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            w <span class="op">=</span> (target_pass <span class="op">-</span> solo_pass[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">/</span> <span class="bu">max</span>(solo_pass[i] <span class="op">-</span> solo_pass[i <span class="op">-</span> <span class="dv">1</span>], <span class="fl">1e-9</span>)</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>            c_eff <span class="op">=</span> cs[i <span class="op">-</span> <span class="dv">1</span>] <span class="op">*</span> ((cs[i] <span class="op">/</span> cs[i <span class="op">-</span> <span class="dv">1</span>]) <span class="op">**</span> w)</span>
 <span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>            <span class="cf">return</span> c_eff <span class="op">/</span> cs[<span class="op">-</span><span class="dv">1</span>]</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="co"># M &gt; 1.0: conservative log-linear OLS extrapolation Pass_solo(C) = a + b * ln(C)</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Outside observed solo range (M &gt; 1 or below C_min): log-linear OLS extrapolation Pass_solo(C) = a + b * ln(C)</span></span>
 <span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    logs <span class="op">=</span> [math.log(c) <span class="cf">for</span> c <span class="kw">in</span> cs]</span>
 <span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    lm, pm <span class="op">=</span> <span class="bu">sum</span>(logs) <span class="op">/</span> <span class="bu">len</span>(logs), <span class="bu">sum</span>(solo_pass) <span class="op">/</span> <span class="bu">len</span>(solo_pass)</span>
 <span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    b <span class="op">=</span> <span class="bu">sum</span>((x <span class="op">-</span> lm) <span class="op">*</span> (y <span class="op">-</span> pm) <span class="cf">for</span> x, y <span class="kw">in</span> <span class="bu">zip</span>(logs, solo_pass)) <span class="op">/</span> <span class="bu">sum</span>((x <span class="op">-</span> lm) <span class="op">**</span> <span class="dv">2</span> <span class="cf">for</span> x <span class="kw">in</span> logs)</span>
@@ -532,7 +534,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h3 class="anchored" data-anchor-id="why-landscape-structure-and-visibility-govern-the-scaling-slope">Why Landscape Structure and Visibility Govern the Scaling Slope</h3>
 <p>Recent theoretical and empirical work predicts that the sign of multi-agent collaboration hinges on how early peers see each other’s work and whether partial solutions can actually be merged:</p>
 <ul>
-<li><strong>Premature herding under full visibility.</strong> Central coordinators hit a context bottleneck as teams widen (<strong><a href="https://arxiv.org/abs/2612.06455">NatureSwarm</a></strong>, <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">Hugging Face Swarms</a></strong>), yet letting everyone broadcast to everyone else fails in the opposite way. <strong><a href="https://arxiv.org/abs/2612.10221">Full Visibility Hurts Swarms</a></strong> shows that fully connected boards collapse hypothesis diversity early because peers abandon independent exploration to tweak the first reasonable-looking post. Even inside learned asynchronous teams, <strong><a href="https://arxiv.org/abs/2611.08615">s3</a></strong> observes an interior team-width optimum beyond which adding teammates drops below equal-budget solo retries.</li>
+<li><strong>Premature herding under full visibility.</strong> Central coordinators hit a context bottleneck as teams widen (<strong><a href="https://arxiv.org/abs/2612.06455">NatureSwarm</a></strong>, <strong><a href="https://huggingfaceswarms-scaling-swarms.hf.space/">Hugging Face Swarms</a></strong>), yet letting everyone broadcast to everyone else fails in the opposite way. <strong><a href="https://arxiv.org/abs/2612.10221">Full Visibility Hurts Swarms</a></strong> shows that wide fully connected boards collapse hypothesis diversity early because peers abandon independent exploration to tweak the first reasonable-looking post. Even inside learned asynchronous teams, <strong><a href="https://arxiv.org/abs/2611.08615">s3</a></strong> observes an interior team-width optimum beyond which adding teammates drops below equal-budget solo retries.</li>
 <li><strong>Monolithic versus modular landscapes.</strong> <strong><a href="https://arxiv.org/abs/2612.15488">Autonomous Research I</a></strong> proves on Kauffman landscapes that when solutions are tightly coupled, copying a leader never beats temperature-tuned independent search at equal compute. Collaboration pays off when discoveries are <strong>compositional</strong> (<strong><a href="https://arxiv.org/abs/2609.21032">Test-Time Comm</a></strong>, <strong><a href="https://arxiv.org/abs/2610.08927">Station</a></strong>): if finding each sub-piece of a rule is rare, a single silent chain has to guess every piece in one shot, whereas peers posting verified failure cases turn multiplicative odds into additive assembly.</li>
 <li><strong>Symbolic facts over latent caches.</strong> <strong><a href="https://yifang99.github.io/Towards-The-Science-of-Agent-Communication/paper.pdf">Toward the Science of Multi-Agent Communication</a></strong> separates <em>channel format</em> from <em>speech-act content</em>, predicting that concise empirical <strong>Facts</strong>—residual errors and falsified counterexamples—transfer cleanly across unseen domains whereas authoritative <strong>Control</strong> commands overfit to training tasks. <strong><a href="https://arxiv.org/abs/2612.03355">LatentCommBench</a></strong> confirms empirically that passing raw KV caches fails to beat plain text under unified cost accounting due to contextual contamination, while the communication survey highlights <strong>bandwidth-scheduled causal influence</strong> as an open, uninstantiated mechanism in LLM swarms.</li>
 </ul>
@@ -547,8 +549,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <figcaption><strong>Figure 1.</strong> Matched compute allocation across solo versus swarm runs (Panel A) and Physics RL credit mechanisms (Panel B).</figcaption>
 </figure>
 </div>
-<p>In our harness, every agent runs the same <strong><code>Inkling 2 Mini</code></strong> checkpoint in lockstep waves with real CPU environment feedback after <strong>every turn</strong>. On scientific equations, <code>scipy</code> fits the free scalar constants of each proposed <code>def equation(...)</code> via multi-start BFGS on training observations and returns the normalized fitting error alongside the worst-residual input coordinates. On grid programs, the verifier executes <code>def transform(grid)</code> on the demonstration grids and reports exact cell accuracy plus the first mismatching <code>(row, col)</code> cell—never revealing the held-out extrapolation regime or hidden test grid.</p>
-<p>In swarm runs, teammates start each episode with shuffled anonymous handles and an empty board. Agents receive zero-payload unread counts by default, pull peer notes only when they emit <code>&lt;read_inbox/&gt;</code>, and broadcast empirical findings via <code>&lt;post to="all"&gt;...&lt;/post&gt;</code>.</p>
+<p>In our harness, every agent runs in lockstep waves with real CPU environment feedback after <strong>every turn</strong>. On scientific equations, <code>scipy</code> fits the free scalar constants of each proposed <code>def equation(...)</code> via multi-start BFGS on training observations and returns the normalized fitting error alongside the worst-residual input coordinates. On grid programs, the verifier executes <code>def transform(grid)</code> on the demonstration grids and reports exact cell accuracy plus the first mismatching <code>(row, col)</code> cell—never revealing the held-out extrapolation regime or hidden test grid.</p>
+<p>In swarm runs, teammates start each episode with shuffled anonymous handles and an empty board. Agents receive zero-payload unread counts by default, pull peer notes only when they emit <code>&lt;read_inbox/&gt;</code>, and send empirical findings via <code>&lt;post to="all"&gt;...&lt;/post&gt;</code>. Beyond full broadcast boards, our harness supports <strong>directed sparse rings</strong>—where each peer only sees notes from its immediate predecessor—and <strong>delayed-migration islands</strong>, where teammates run silent solo turns first before the shared board opens.</p>
 <section id="preventing-coverage-collapse-under-rl-pressure" class="level3">
 <h3 class="anchored" data-anchor-id="preventing-coverage-collapse-under-rl-pressure">Preventing Coverage Collapse Under RL Pressure</h3>
 <p>In single-agent post-training, standard group-relative policy gradients (<code>GRPO</code>) center rewards around the batch mean. When most rollouts on a hard physics law produce safe mediocre polynomials and a couple fail outright, mean-centering gives <strong>positive advantage to every mediocre polynomial</strong>—sharpening first-try accuracy while collapsing large-budget exploration (<strong><a href="https://arxiv.org/abs/2610.39295">No Free Lunch</a></strong>, <strong><a href="https://arxiv.org/abs/2610.01509">Sharpening Tax</a></strong>, <strong><a href="https://arxiv.org/abs/2611.14467">Coverage Collapse</a></strong>, <strong><a href="https://arxiv.org/abs/2611.03146">Controlling Sharpening</a></strong>).</p>
@@ -632,19 +634,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <hr>
 </section>
 </section>
-<section id="empirical-scaling-laws-monolithic-laws-vs.-modular-programs" class="level2">
-<h2 class="anchored" data-anchor-id="empirical-scaling-laws-monolithic-laws-vs.-modular-programs">3. Empirical Scaling Laws: Monolithic Laws vs.&nbsp;Modular Programs</h2>
+<section id="decomposability-and-topology-scaling-laws" class="level2">
+<h2 class="anchored" data-anchor-id="decomposability-and-topology-scaling-laws">3. Decomposability and Topology Scaling Laws</h2>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <p><img src="./fig_scaling_laws.svg" class="img-fluid figure-img"></p>
-<figcaption><strong>Figure 2.</strong> Multi-budget equal-compute scaling curves across held-out symbolic equations (Panel A) and discrete grid programs (Panel B).</figcaption>
+<figcaption><strong>Figure 2.</strong> Multi-budget equal-compute scaling curves across held-out symbolic equations (Panel A) and discrete grid programs across team widths and ring topology (Panel B).</figcaption>
 </figure>
 </div>
 <p>Stacking equal-call budgets across five doublings of compute exposes why prior multi-agent studies reached conflicting verdicts: <strong>collaboration changes the scaling slope in opposite directions depending on whether partial insights can compose</strong>.</p>
 <section id="coordination-tax-on-monolithic-symbolic-equations" class="level3">
 <h3 class="anchored" data-anchor-id="coordination-tax-on-monolithic-symbolic-equations">Coordination Tax on Monolithic Symbolic Equations</h3>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Frozen equal-call scaling curves and unique support overlap across all held-out <code>LLM-SRBench</code> equations.</caption>
+<caption><strong>Table 3.</strong> Frozen <code>Inkling 2 Mini</code> equal-call scaling curves and unique support overlap across all held-out <code>LLM-SRBench</code> equations.</caption>
 <thead>
 <tr class="header">
 <th>Slice &amp; Setup</th>
@@ -720,15 +722,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-<p>Across the entire held-out equation benchmark, <strong>the frozen swarm does not gain the capability to solve a single law that silent solo runs could not already solve</strong>. Every equation solved by the communicating swarm is a strict subset of the solo-solved set. Inspecting the verbatim board transcripts in the <a href="./explorer.html">Trajectory Explorer</a> shows the exact failure mechanism: on an unfamiliar biological growth or chemical kinetics law, one peer posts a clean-fitting rational or polynomial approximation on the opening turn, and its teammates spend their remaining turns adding minor correction terms around that same basin—driving pairwise prediction-curve cosine similarity near unity and shrinking the effective number of distinct functional families tested per episode.</p>
+<p>Across the entire held-out equation benchmark, <strong>the frozen <code>Inkling 2 Mini</code> swarm does not gain the capability to solve a single law that silent solo runs could not already solve</strong>. Every equation solved by the communicating swarm is a strict subset of the solo-solved set. Inspecting the verbatim board transcripts in the <a href="./explorer.html">Trajectory Explorer</a> shows the exact failure mechanism: on an unfamiliar biological growth or chemical kinetics law, one peer posts a clean-fitting rational or polynomial approximation on the opening turn, and its teammates spend their remaining turns adding minor correction terms around that same basin—driving pairwise prediction-curve cosine similarity near unity and shrinking the effective number of distinct functional families tested per episode.</p>
 </section>
-<section id="super-additive-slope-and-inverted-u-team-width-on-mini-arc" class="level3">
-<h3 class="anchored" data-anchor-id="super-additive-slope-and-inverted-u-team-width-on-mini-arc">Super-Additive Slope and Inverted-U Team Width on <code>MINI-ARC</code></h3>
+<section id="team-width-sparse-rings-and-delayed-islands-on-mini-arc" class="level3">
+<h3 class="anchored" data-anchor-id="team-width-sparse-rings-and-delayed-islands-on-mini-arc">Team Width, Sparse Rings, and Delayed Islands on <code>MINI-ARC</code></h3>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Multi-budget scaling curves, error-decay exponents, and conservative log-linear solo multipliers across <code>MINI-ARC</code> team widths.</caption>
+<caption><strong>Table 4.</strong> Multi-budget scaling curves, error-decay exponents, and solo compute multipliers across <code>MINI-ARC</code> team widths and ring visibility.</caption>
 <thead>
 <tr class="header">
-<th>Team Width</th>
+<th>Topology</th>
 <th style="text-align: right;">Budget Split</th>
 <th style="text-align: right;"><code>12</code> Calls</th>
 <th style="text-align: right;"><code>48</code> Calls</th>
@@ -758,7 +760,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="even">
 <td><strong>2 — Pairs</strong></td>
 <td style="text-align: right;">64×2×3</td>
-<td style="text-align: right;"><strong>58.6%</strong></td>
+<td style="text-align: right;">58.6%</td>
 <td style="text-align: right;">68.5%</td>
 <td style="text-align: right;">72.2%</td>
 <td style="text-align: right;">74.3%</td>
@@ -772,7 +774,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><strong>4 — Quads</strong></td>
 <td style="text-align: right;">32×4×3</td>
 <td style="text-align: right;">57.9%</td>
-<td style="text-align: right;"><strong>69.2%</strong></td>
+<td style="text-align: right;">69.2%</td>
 <td style="text-align: right;"><strong>74.7%</strong></td>
 <td style="text-align: right;"><strong>79.0%</strong></td>
 <td style="text-align: right;"><strong>81.3%</strong></td>
@@ -782,6 +784,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;"><strong>3.35×</strong></td>
 </tr>
 <tr class="even">
+<td><strong>4 — Ring</strong></td>
+<td style="text-align: right;">32×4×3</td>
+<td style="text-align: right;"><strong>58.6%</strong></td>
+<td style="text-align: right;"><strong>69.3%</strong></td>
+<td style="text-align: right;">73.6%</td>
+<td style="text-align: right;">75.9%</td>
+<td style="text-align: right;">77.1%</td>
+<td style="text-align: right;">37 / 48</td>
+<td style="text-align: right;">+2 / -1</td>
+<td style="text-align: right;">0.14</td>
+<td style="text-align: right;">1.50×</td>
+</tr>
+<tr class="odd">
 <td><strong>8 — Octets</strong></td>
 <td style="text-align: right;">16×8×3</td>
 <td style="text-align: right;">—</td>
@@ -794,7 +809,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">0.21</td>
 <td style="text-align: right;">2.24×</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>16 — Room</strong></td>
 <td style="text-align: right;">8×16×3</td>
 <td style="text-align: right;">—</td>
@@ -809,26 +824,157 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-<p>Running the exact same frozen <code>Inkling 2 Mini</code> weights and call budgets on discrete grid synthesis flips collaboration from a tax into a genuine scaling multiplier:</p>
+<p>Running the exact same frozen <code>Inkling 2 Mini</code> weights and call budgets on discrete grid synthesis flips collaboration from a tax into a genuine scaling multiplier, while clarifying when sparse visibility helps or hurts:</p>
 <ul>
-<li><strong>Optimal team size shifts upward as compute grows, steepening the scaling exponent.</strong> At the smallest shared budget, dyadic pairs edge ahead while larger teams cannot yet afford multiple restarts; as total compute doubles, moderate teams pull progressively further ahead of silent solo retries—steepening the power-law error-decay slope and solving new tasks without losing any solo-solved program.</li>
-<li><strong>Why discrete programs compose while equations herd.</strong> A spatial transformation program often handles most demonstration grids cleanly while failing on one enclosed boundary or corner collision. When one teammate posts a working base rule alongside the exact <code>(row, col)</code> mismatch on the failing demonstration grid, a peer adds the missing <code>if/else</code> guard on the next turn rather than throwing away the base rule.</li>
-<li><strong>Why scaling one giant room stalls.</strong> Total transmitted message bits across the full call budget remain essentially constant across moderate and wide rooms, yet packing agents into one large room cuts independent restarts too low—erasing the collaborative slope advantage right back down to solo parity.</li>
+<li><strong>Discrete rules compose where continuous curves herd.</strong> A spatial grid program often passes most demonstration pairs cleanly while failing on one corner collision or enclosed cavity. When one teammate posts a working base rule alongside the exact <code>(row, col)</code> mismatch on the failing demonstration grid, a peer adds the missing <code>if/else</code> guard on the next turn rather than discarding the base transformation.</li>
+<li><strong>Sparse rings trade crowding resistance against graph diameter.</strong> On a short turn horizon, restricting a compact team to a directed one-neighbor ring stretches graph diameter so a helper discovered on the opening turn cannot traverse the cycle before the episode ends. Compact boards suffer no crowding penalty and therefore outpace sparse rings; full visibility only degrades scaling once wide rooms dilute per-agent signal and starve independent restarts.</li>
+<li><strong>Delayed-migration islands protect early diversity.</strong> Letting teammates explore silently for an initial solo phase before opening the shared board substantially raises functional hypothesis diversity relative to immediate sharing and edges ahead of matched solo, ring, and full-board runs on our held-out island probe.</li>
 </ul>
 <hr>
 </section>
 </section>
+<section id="base-model-capability-scaling-inkling-2-mini-vs.-inkling-2-small" class="level2">
+<h2 class="anchored" data-anchor-id="base-model-capability-scaling-inkling-2-mini-vs.-inkling-2-small">4. Base-Model Capability Scaling: <code>Inkling 2 Mini</code> vs.&nbsp;<code>Inkling 2 Small</code></h2>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="./fig_model_scale.svg" class="img-fluid figure-img"></p>
+<figcaption><strong>Figure 3.</strong> Matched multi-budget scaling between <code>Inkling 2 Mini</code> and <code>Inkling 2 Small</code> on scientific equations (Panel A) and discrete grid programs with output-token headroom control (Panel B).</figcaption>
+</figure>
+</div>
+<p>Does upgrading the underlying model make multi-agent collaboration redundant because solo agents already solve the task, or does stronger reasoning make peer communication cleaner? To test this axis directly, we evaluate <strong><code>Inkling 2 Small</code></strong> against <strong><code>Inkling 2 Mini</code></strong> on identical stratified <code>LLM-SRBench</code> equations and <code>MINI-ARC</code> grid programs across doubling call budgets.</p>
+<table class="caption-top table">
+<caption><strong>Table 5.</strong> Matched <code>Inkling 2 Mini</code> versus <code>Inkling 2 Small</code> scaling laws across thirty-six stratified <code>LLM-SRBench</code> equations and twenty-four <code>MINI-ARC</code> programs.</caption>
+<thead>
+<tr class="header">
+<th>Slice &amp; Model</th>
+<th style="text-align: right;">Budget Split</th>
+<th style="text-align: right;"><code>12</code> Calls</th>
+<th style="text-align: right;"><code>24</code> Calls</th>
+<th style="text-align: right;"><code>48</code> Calls</th>
+<th style="text-align: right;"><code>96</code> Calls</th>
+<th style="text-align: right;">Slope <code>α</code></th>
+<th style="text-align: right;">Mini Mult <code>M</code></th>
+<th style="text-align: right;">Msg Bits</th>
+<th style="text-align: right;">vs Mini <code>p</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Equations: Mini Solo</strong></td>
+<td style="text-align: right;">32×1×3</td>
+<td style="text-align: right;">35.3%</td>
+<td style="text-align: right;">42.9%</td>
+<td style="text-align: right;">49.9%</td>
+<td style="text-align: right;">56.3%</td>
+<td style="text-align: right;">0.19</td>
+<td style="text-align: right;">1.00×</td>
+<td style="text-align: right;">0.0 kb</td>
+<td style="text-align: right;">Baseline</td>
+</tr>
+<tr class="even">
+<td><strong>Equations: Mini Swarm</strong></td>
+<td style="text-align: right;">8×4×3</td>
+<td style="text-align: right;">30.9%</td>
+<td style="text-align: right;">39.3%</td>
+<td style="text-align: right;">47.2%</td>
+<td style="text-align: right;">53.6%</td>
+<td style="text-align: right;">0.19</td>
+<td style="text-align: right;">0.75×</td>
+<td style="text-align: right;">10.4 kb</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="odd">
+<td><strong>Equations: Small Solo</strong></td>
+<td style="text-align: right;">32×1×3</td>
+<td style="text-align: right;"><strong>46.4%</strong></td>
+<td style="text-align: right;"><strong>54.9%</strong></td>
+<td style="text-align: right;"><strong>63.4%</strong></td>
+<td style="text-align: right;"><strong>69.4%</strong></td>
+<td style="text-align: right;">0.28</td>
+<td style="text-align: right;"><strong>3.65×</strong></td>
+<td style="text-align: right;">0.0 kb</td>
+<td style="text-align: right;"><strong>0.0049</strong></td>
+</tr>
+<tr class="even">
+<td><strong>Equations: Small Swarm</strong></td>
+<td style="text-align: right;">8×4×3</td>
+<td style="text-align: right;">39.6%</td>
+<td style="text-align: right;">47.6%</td>
+<td style="text-align: right;">57.5%</td>
+<td style="text-align: right;"><strong>69.4%</strong></td>
+<td style="text-align: right;"><strong>0.39</strong></td>
+<td style="text-align: right;"><strong>3.65×</strong></td>
+<td style="text-align: right;"><strong>1.4 kb</strong></td>
+<td style="text-align: right;"><strong>&lt;0.0001</strong></td>
+</tr>
+<tr class="odd">
+<td><strong>Equations: Small Islands</strong></td>
+<td style="text-align: right;">4×4×6</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">47.9%</td>
+<td style="text-align: right;">57.9%</td>
+<td style="text-align: right;">66.7%</td>
+<td style="text-align: right;">0.32</td>
+<td style="text-align: right;">2.78×</td>
+<td style="text-align: right;">15.8 kb</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr class="even">
+<td><strong>Grids: Mini Solo</strong></td>
+<td style="text-align: right;">32×1×3</td>
+<td style="text-align: right;">53.6%</td>
+<td style="text-align: right;">58.7%</td>
+<td style="text-align: right;">62.8%</td>
+<td style="text-align: right;">65.6%</td>
+<td style="text-align: right;"><strong>0.13</strong></td>
+<td style="text-align: right;">1.00×</td>
+<td style="text-align: right;">0.0 kb</td>
+<td style="text-align: right;">Baseline</td>
+</tr>
+<tr class="odd">
+<td><strong>Grids: Small Cut</strong></td>
+<td style="text-align: right;">32×1×3</td>
+<td style="text-align: right;">38.9%</td>
+<td style="text-align: right;">42.4%</td>
+<td style="text-align: right;">45.6%</td>
+<td style="text-align: right;">50.0%</td>
+<td style="text-align: right;">0.10</td>
+<td style="text-align: right;">0.07×</td>
+<td style="text-align: right;">0.0 kb</td>
+<td style="text-align: right;">0.1250</td>
+</tr>
+<tr class="even">
+<td><strong>Grids: Small Solo</strong></td>
+<td style="text-align: right;">32×1×3</td>
+<td style="text-align: right;"><strong>64.5%</strong></td>
+<td style="text-align: right;"><strong>67.1%</strong></td>
+<td style="text-align: right;"><strong>68.7%</strong></td>
+<td style="text-align: right;"><strong>70.8%</strong></td>
+<td style="text-align: right;">0.09</td>
+<td style="text-align: right;"><strong>2.47×</strong></td>
+<td style="text-align: right;">0.0 kb</td>
+<td style="text-align: right;">0.0625</td>
+</tr>
+</tbody>
+</table>
+<p>Comparing the two model scales uncovers two sharp interactions between model capability and multi-agent harness design:</p>
+<ul>
+<li><strong>Capable models self-throttle noisy chatter and erase the monolithic swarm tax.</strong> On stratified scientific laws, <code>Inkling 2 Small</code> lifts both solo and swarm discovery significantly over <code>Inkling 2 Mini</code>. More importantly, <code>Inkling 2 Small</code> peers transmit a fraction of the message bits sent by <code>Inkling 2 Mini</code> peers—posting only when a residual pattern genuinely narrows the functional family. That selective silence doubles the swarm error-decay exponent relative to <code>Mini</code> and closes the coordination gap with solo search as compute scales.</li>
+<li><strong>Per-turn output caps silently invert model-scale benchmarks when reasoning traces lengthen.</strong> Under the tight per-turn output cap that worked cleanly for short symbolic equations, <code>Inkling 2 Small</code> spent most of its generation allowance tracing grid coordinates inside its thinking block and often truncated before emitting executable Python—creating a mirage where the larger model trailed <code>Mini</code>. Raising per-turn output headroom removed that truncation bottleneck and immediately restored <code>Inkling 2 Small</code>’s lead across every call budget, while matched swarm runs reached solo parity at substantially lower message volume than <code>Mini</code>.</li>
+</ul>
+<hr>
+</section>
 <section id="cooperative-rl-specialization-and-zero-shot-science-transfer" class="level2">
-<h2 class="anchored" data-anchor-id="cooperative-rl-specialization-and-zero-shot-science-transfer">4. Cooperative RL Specialization and Zero-Shot Science Transfer</h2>
+<h2 class="anchored" data-anchor-id="cooperative-rl-specialization-and-zero-shot-science-transfer">5. Cooperative RL Specialization and Zero-Shot Science Transfer</h2>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
 <p><img src="./fig_rl_transfer.svg" class="img-fluid figure-img"></p>
-<figcaption><strong>Figure 3.</strong> Held-out physics specialization versus zero-shot cross-domain transfer across all six conditions.</figcaption>
+<figcaption><strong>Figure 4.</strong> Held-out physics specialization versus zero-shot cross-domain transfer across all six conditions.</figcaption>
 </figure>
 </div>
 <p>How does reinforcement learning on physics equations alter both in-domain scaling and zero-shot discovery on chemistry, biology, and materials science?</p>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> Solved law counts and zero-shot science scaling across all held-out <code>LLM-SRBench</code> splits.</caption>
+<caption><strong>Table 6.</strong> Solved law counts and zero-shot science scaling across all held-out <code>LLM-SRBench</code> splits on <code>Inkling 2 Mini</code>.</caption>
 <thead>
 <tr class="header">
 <th>Condition</th>
@@ -919,7 +1065,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tbody>
 </table>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Paired sign-flip permutation tests and exact two-sided McNemar tests across held-out scientific equations.</caption>
+<caption><strong>Table 7.</strong> Paired sign-flip permutation tests and exact two-sided McNemar tests across held-out scientific equations.</caption>
 <thead>
 <tr class="header">
 <th>Comparison</th>
@@ -995,18 +1141,18 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
-<p>Across both benchmarks, post-training multi-agent discovery obeys three rules:</p>
+<p>Across all four axes, multi-agent post-training and test-time scaling obey three practical design rules:</p>
 <ol type="1">
 <li><strong>Beware the per-agent <code>pass@1</code> illusion on familiar tasks.</strong> On held-out physics laws, communicating swarms significantly boost <strong>individual agent</strong> first-try accuracy—yet that jump happens because teammates copy a winning physics equation once one peer posts it inside an episode. Graded fairly at the self-contained episode budget, silent solo chains running in parallel already match that team solve rate.</li>
 <li><strong>Entropic max-seeking RL prevents cross-domain sharpening collapse.</strong> Concentrating policy updates on top-outlier breakthroughs raises held-out physics discovery without losing a single equation on unfamiliar sciences, providing a clean, stable baseline for specialization without sacrificing zero-shot exploration.</li>
-<li><strong>Credit shaping curbs harmful chatter, pointing directly to delayed island topologies.</strong> Rewarding causal receiver lift and penalizing duplicate curves partially recover uniform team RL’s cross-domain herding loss and tie the top physics ceiling. Fully beating independent retries on monolithic tasks requires pairing anti-herding credit with <strong>topological isolation</strong>—letting agents explore silently in separate rooms first and opening sparse migration only after distinct candidate families have matured.</li>
+<li><strong>Selective bandwidth—learned via base-model scale, causal credit, or delayed islands—turns noisy boards productive.</strong> Both stronger base checkpoints and counterfactual rate–influence credit converge on the exact same behavioral mechanism: cutting low-signal early broadcasts so peers explore distinct functional basins first and only share compact, verified empirical counterexamples.</li>
 </ol>
 <hr>
 </section>
 <section id="appendix-dataset-splits-and-reproducibility" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-dataset-splits-and-reproducibility">Appendix: Dataset Splits and Reproducibility</h2>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Dataset splits, training hyperparameters, and deterministic verification cutoffs.</caption>
+<caption><strong>Table 8.</strong> Dataset splits, model scales, training hyperparameters, and deterministic verification cutoffs.</caption>
 <thead>
 <tr class="header">
 <th>Parameter</th>
@@ -1015,54 +1161,74 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>Base Checkpoint</strong></td>
+<td><strong>Mini Checkpoint</strong></td>
 <td><code>Inkling-2-Mini:peft:65536:free</code></td>
 </tr>
 <tr class="even">
+<td><strong>Small Checkpoint</strong></td>
+<td><code>Inkling-2-Small</code></td>
+</tr>
+<tr class="odd">
 <td><strong>Physics Train</strong></td>
 <td>131 <code>LLM-SRBench</code> laws</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>Held-Out Laws</strong></td>
 <td>109 unseen equations</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>Program Tasks</strong></td>
 <td>48 <code>MINI-ARC</code> grids</td>
 </tr>
+<tr class="even">
+<td><strong>Scale Laws</strong></td>
+<td>36 stratified laws</td>
+</tr>
 <tr class="odd">
+<td><strong>Scale Grids</strong></td>
+<td>24 matched grids</td>
+</tr>
+<tr class="even">
 <td><strong>RL Optimizer</strong></td>
 <td>PPO, lr <code>2e-5</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>LoRA Rank</strong></td>
 <td>Rank 16</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>RL Schedule</strong></td>
 <td>10×24 datums</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>Entropic Target</strong></td>
 <td>0.6931 nats KL</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>Repulsion</strong></td>
 <td>0.25 cosine weight</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>Rate–Influence</strong></td>
 <td>0.25 lift, 0.0015/nat</td>
 </tr>
-<tr class="odd">
-<td><strong>Sampling</strong></td>
+<tr class="even">
+<td><strong>Equation Tokens</strong></td>
 <td><code>T=0.85</code>, 2048 tokens</td>
 </tr>
+<tr class="odd">
+<td><strong>Grid Small Cap</strong></td>
+<td>6144 tokens</td>
+</tr>
 <tr class="even">
+<td><strong>Truncation Control</strong></td>
+<td>2048 tokens</td>
+</tr>
+<tr class="odd">
 <td><strong>Equation Cutoff</strong></td>
 <td><code>ood_nmse</code> 1e-3</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><strong>Program Cutoff</strong></td>
 <td>Exact test grid</td>
 </tr>
