@@ -348,7 +348,7 @@ div.csl-indent {
    
   <ul>
   <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The Idea</a></li>
-  <li><a href="#how-models-are-scored-and-what-ground-truth-actually-is" id="toc-how-models-are-scored-and-what-ground-truth-actually-is" class="nav-link" data-scroll-target="#how-models-are-scored-and-what-ground-truth-actually-is">How Models Are Scored (And What Ground Truth Actually Is)</a></li>
+  <li><a href="#verifying-the-reference-and-scoring-models" id="toc-verifying-the-reference-and-scoring-models" class="nav-link" data-scroll-target="#verifying-the-reference-and-scoring-models">Verifying the Reference and Scoring Models</a></li>
   <li><a href="#three-concrete-task-examples" id="toc-three-concrete-task-examples" class="nav-link" data-scroll-target="#three-concrete-task-examples">Three Concrete Task Examples</a>
   <ul class="collapse">
   <li><a href="#example-1-combining-three-sub-tasks-under-one-budget" id="toc-example-1-combining-three-sub-tasks-under-one-budget" class="nav-link" data-scroll-target="#example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</a></li>
@@ -478,6 +478,47 @@ body.quarto-dark .prompt-box {
   line-height: 1.58;
 }
 .score-list li { margin-bottom: 0.32rem; }
+.pipeline-zoomable {
+  cursor: zoom-in;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.pipeline-zoomable:hover {
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12);
+}
+.fig-lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 18, 25, 0.88);
+  padding: 24px;
+  align-items: center;
+  justify-content: center;
+  cursor: zoom-out;
+}
+.fig-lightbox.open { display: flex; }
+.fig-lightbox img {
+  max-width: 96vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  background: #faf9f5;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+.fig-lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 22px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
 </style>
 <div class="paper-abstract">
   <span class="paper-abstract-label">Interactive Explorer &amp; Code</span>
@@ -486,27 +527,33 @@ body.quarto-dark .prompt-box {
 <section id="the-idea" class="level2">
 <h2 class="anchored" data-anchor-id="the-idea">The Idea</h2>
 <p>Day-to-day ML research produces hard engineering problems every week: writing a custom backward pass in Triton under a tight memory cap, shrinking a looped Mixture-of-Experts model without losing math accuracy, or keeping distributed weight shards aligned across GPUs. Public agent benchmarks rarely look like this. Issue suites <span class="citation" data-cites="jimenez2024swebench jain2025r2egym"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a>, <a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> focus on isolated bug fixes, while paper-replication suites <span class="citation" data-cites="starace2025paperbench chan2025mlebench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a>, <a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> reward following a published recipe.</p>
-<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn our own live research commits, user corrections, and failed model runs into clean, offline GPU benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>. Every model gets the exact same offline L4 GPU container, five tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>), and turn budget. Whenever our fast target model (<code>Inkling 2 Mini</code> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>) scores zero on a new task, <code>htf</code> automatically runs a stronger validator (<code>claude-opus-5-5</code>) in the same container to check that the task is solvable and our anti-cheat checks hold up.</p>
+<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn live research commits, user corrections, and failed runs into self-contained benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>. To solve a task, the evaluated model interacts directly with a <strong>containerized GPU</strong> (offline, no internet access) through five shell and file tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>)—running PyTorch, compiling Triton or CUDA kernels, profiling memory, and iterating just like an engineer on a dedicated GPU box.</p>
 <div class="pipeline-fig">
-  <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram" style="display:block;width:100%;height:auto;border-radius:8px;">
-  <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks.</div>
+  <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram" class="pipeline-zoomable" onclick="document.getElementById('fig1Lightbox').classList.add('open')" style="display:block;width:100%;height:auto;border-radius:8px;">
+  <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks. <em>(Click diagram to expand.)</em></div>
 </div>
+<div id="fig1Lightbox" class="fig-lightbox" onclick="this.classList.remove('open')">
+  <button type="button" class="fig-lightbox-close" onclick="document.getElementById('fig1Lightbox').classList.remove('open')">Close (Esc)</button>
+  <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram expanded" onclick="event.stopPropagation()">
+</div>
+<script>
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    var lb = document.getElementById('fig1Lightbox');
+    if (lb) lb.classList.remove('open');
+  }
+});
+</script>
 </section>
-<section id="how-models-are-scored-and-what-ground-truth-actually-is" class="level2">
-<h2 class="anchored" data-anchor-id="how-models-are-scored-and-what-ground-truth-actually-is">How Models Are Scored (And What Ground Truth Actually Is)</h2>
-<p>A fair question whenever you turn your own research into a benchmark is: <em>what if my own research code is suboptimal—or even wrong?</em></p>
-<p>Our research commit is <strong>never</strong> the definition of correctness. Every verifier grades against objective math, hardware measurements, or held-out task outcomes:</p>
-<ul>
-<li><strong>For kernels and distributed training:</strong> Ground truth is a simple 15-line sequential PyTorch equation plus hardware timers and CUDA memory bytes. Both our commit and the model’s kernel must match that textbook equation.</li>
-<li><strong>For compression, RL, and model design:</strong> Ground truth is held-out performance under hard resource caps—exact answers on fresh procedural math and logic puzzles, or simulator return on unseen MuJoCo seeds. The model never has to copy our layers, loss function, or optimizer.</li>
-</ul>
-<p>What our working commit provides is an <strong>existence proof and a <code>1.00</code> ruler mark—not a ceiling</strong>:</p>
-<ul>
-<li><strong><code>0.00</code> (Starter):</strong> The untouched starter code in <code>workspace/</code>—or any run that breaks a hard invariant or takes a banned shortcut.</li>
-<li><strong><code>0.00 – 1.00</code> (Partial Progress):</strong> Smooth log-gap progress <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> toward the physical limit (zero error or full accuracy), so closing half the remaining gap always moves the score up.</li>
-<li><strong><code>1.00</code> (Our Reference Commit):</strong> Proves at least one valid solution passes inside the time and memory budget. (When our own commit fails unseen-seed calibration in a fresh GPU container, it catches bugs in our own research before we ever test a model.)</li>
-<li><strong><code>&gt; 1.00</code> (Beats Our Work):</strong> Uncapped when a model finds a better idea than ours—such as <code>1.02</code> on our Triton backward kernel or <code>2.04</code> when <code>Opus 5.5</code> doubled our RL return.</li>
-</ul>
+<section id="verifying-the-reference-and-scoring-models" class="level2">
+<h2 class="anchored" data-anchor-id="verifying-the-reference-and-scoring-models">Verifying the Reference and Scoring Models</h2>
+<p>When the <code>htf</code> builder agent creates a task from a research commit, the task definition has three pieces: a <strong>starter workspace</strong>, an isolated <strong>verifier</strong> (<code>grade.py</code>), and a <strong>reference solution</strong> adapted from our working code.</p>
+<p>A fair question is: <em>what if our own research commit has a bug, or is suboptimal?</em> How do we know the reference solution is actually correct and reachable?</p>
+<ol type="1">
+<li><strong>The verifier checks objective math or held-out outcomes, not code similarity.</strong> A candidate never has to copy our layers, loss function, or optimizer—it only has to satisfy the verifier’s numerical parity, memory/speed caps, unseen-seed generalization, and runtime anti-cheat hooks.</li>
+<li><strong>The <code>htf</code> agent must prove both ends in a fresh GPU container before accepting the task.</strong> Before any model is evaluated, <code>htf</code> runs the verifier on the untouched starter workspace (must score <strong><code>0.00</code></strong>), on every partial two-of-three file combination (must score <strong><code>0.00</code></strong>), and on our reference solution (must pass every check and score <strong><code>1.00</code></strong>). If our reference fails an unseen-seed check, misses a memory cap, or trips an anti-cheat hook, <code>htf</code> fixes the bug or rejects the task.</li>
+<li><strong><code>1.00</code> proves reachability, not optimality.</strong> Passing the verifier only confirms that at least one valid solution exists inside the budget. Progress is measured continuously on a log-gap scale <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> and left <strong>uncapped above <code>1.00</code></strong>—so whenever a model discovers a faster kernel (<code>1.02</code>) or higher-return search strategy (<code>2.04</code>) than our reference, it scores above <code>1.00</code>.</li>
+</ol>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
@@ -611,7 +658,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </section>
 <section id="suite-results" class="level2">
 <h2 class="anchored" data-anchor-id="suite-results">Suite Results</h2>
-<p>Every rollout runs with live turn and clock warnings; any run cut off by an API error or token limit is quarantined and re-run rather than scored as a model failure.</p>
+<p>To keep evaluation cheap, <code>htf</code> uses configurable two-tier probing (<code>./htf config --tier1 &lt;model&gt; --tier2 &lt;model&gt;</code>): a cheap or free Tier-1 model runs first across the suite, and a stronger Tier-2 model only runs when Tier 1 scores zero—saving frontier tokens on already-easy tasks while verifying solvability and anti-cheat checks on hard ones. For the results below, we configured <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> (free tier) as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2 inside identical offline NVIDIA L4 GPU containers on Modal. Any run cut off by an API error or token limit is quarantined and re-run rather than scored as a model failure.</p>
 <!-- BEGIN_TABLE_1 -->
 <table class="caption-top table">
 <caption><strong>Table 1.</strong> Active suite evaluation on <code>Inkling 2 Mini</code>. <!-- END_TABLE_1 --></caption>
