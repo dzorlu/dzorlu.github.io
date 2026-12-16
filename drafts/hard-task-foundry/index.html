@@ -348,7 +348,10 @@ div.csl-indent {
    
   <ul>
   <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The Idea</a></li>
-  <li><a href="#verifying-the-reference-and-scoring-models" id="toc-verifying-the-reference-and-scoring-models" class="nav-link" data-scroll-target="#verifying-the-reference-and-scoring-models">Verifying the Reference and Scoring Models</a></li>
+  <li><a href="#how-htf-verifies-a-task-and-scores-models" id="toc-how-htf-verifies-a-task-and-scores-models" class="nav-link" data-scroll-target="#how-htf-verifies-a-task-and-scores-models">How <code>htf</code> Verifies a Task and Scores Models</a>
+  <ul class="collapse">
+  <li><a href="#configurable-two-tier-probing-saving-compute-cost" id="toc-configurable-two-tier-probing-saving-compute-cost" class="nav-link" data-scroll-target="#configurable-two-tier-probing-saving-compute-cost">Configurable Two-Tier Probing (Saving Compute Cost)</a></li>
+  </ul></li>
   <li><a href="#three-concrete-task-examples" id="toc-three-concrete-task-examples" class="nav-link" data-scroll-target="#three-concrete-task-examples">Three Concrete Task Examples</a>
   <ul class="collapse">
   <li><a href="#example-1-combining-three-sub-tasks-under-one-budget" id="toc-example-1-combining-three-sub-tasks-under-one-budget" class="nav-link" data-scroll-target="#example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</a></li>
@@ -527,14 +530,15 @@ body.quarto-dark .prompt-box {
 <section id="the-idea" class="level2">
 <h2 class="anchored" data-anchor-id="the-idea">The Idea</h2>
 <p>Day-to-day ML research produces hard engineering problems every week: writing a custom backward pass in Triton under a tight memory cap, shrinking a looped Mixture-of-Experts model without losing math accuracy, or keeping distributed weight shards aligned across GPUs. Public agent benchmarks rarely look like this. Issue suites <span class="citation" data-cites="jimenez2024swebench jain2025r2egym"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a>, <a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> focus on isolated bug fixes, while paper-replication suites <span class="citation" data-cites="starace2025paperbench chan2025mlebench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a>, <a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> reward following a published recipe.</p>
-<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn live research commits, user corrections, and failed runs into self-contained benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>. To solve a task, the evaluated model interacts directly with a <strong>containerized GPU</strong> (offline, no internet access) through five shell and file tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>)—running PyTorch, compiling Triton or CUDA kernels, profiling memory, and iterating just like an engineer on a dedicated GPU box.</p>
+<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn live research commits, user corrections, and failed runs into self-contained GPU benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>.</p>
+<p>When a model is evaluated on a task, it works inside an <strong>offline containerized GPU environment</strong> (no internet access) using five shell and file tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>). Inside that container, the model edits Python or CUDA code, compiles Triton kernels, runs local GPU checks (<code>./val.sh</code>), profiles memory, and calls <code>submit</code> when finished—just like an engineer working on a remote GPU box.</p>
 <div class="pipeline-fig">
-  <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram" class="pipeline-zoomable" onclick="document.getElementById('fig1Lightbox').classList.add('open')" style="display:block;width:100%;height:auto;border-radius:8px;">
+  <img src="pipeline_diagram.png?v=5" alt="Hard-Task Foundry pipeline diagram" class="pipeline-zoomable" onclick="document.getElementById('fig1Lightbox').classList.add('open')" style="display:block;width:100%;height:auto;border-radius:8px;">
   <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks. <em>(Click diagram to expand.)</em></div>
 </div>
 <div id="fig1Lightbox" class="fig-lightbox" onclick="this.classList.remove('open')">
   <button type="button" class="fig-lightbox-close" onclick="document.getElementById('fig1Lightbox').classList.remove('open')">Close (Esc)</button>
-  <img src="pipeline_diagram.png?v=4" alt="Hard-Task Foundry pipeline diagram expanded" onclick="event.stopPropagation()">
+  <img src="pipeline_diagram.png?v=5" alt="Hard-Task Foundry pipeline diagram expanded" onclick="event.stopPropagation()">
 </div>
 <script>
 document.addEventListener('keydown', function(e) {
@@ -545,15 +549,22 @@ document.addEventListener('keydown', function(e) {
 });
 </script>
 </section>
-<section id="verifying-the-reference-and-scoring-models" class="level2">
-<h2 class="anchored" data-anchor-id="verifying-the-reference-and-scoring-models">Verifying the Reference and Scoring Models</h2>
-<p>When the <code>htf</code> builder agent creates a task from a research commit, the task definition has three pieces: a <strong>starter workspace</strong>, an isolated <strong>verifier</strong> (<code>grade.py</code>), and a <strong>reference solution</strong> adapted from our working code.</p>
-<p>A fair question is: <em>what if our own research commit has a bug, or is suboptimal?</em> How do we know the reference solution is actually correct and reachable?</p>
+<section id="how-htf-verifies-a-task-and-scores-models" class="level2">
+<h2 class="anchored" data-anchor-id="how-htf-verifies-a-task-and-scores-models">How <code>htf</code> Verifies a Task and Scores Models</h2>
+<p>Note the distinction between the <strong>builder agent</strong> inside <code>htf</code> (which packages a research problem into a benchmark) and the <strong>evaluated model</strong> (which tries to solve it later).</p>
+<p>When <code>htf</code> creates a task, it produces three separate folders:</p>
+<ul>
+<li><strong><code>workspace/</code> (shown to the evaluated model):</strong> Starter code, competing baselines, and a local <code>./val.sh</code> smoke check.</li>
+<li><strong><code>grader/</code> (hidden from the evaluated model):</strong> An isolated verifier (<code>grade.py</code>) defining objective pass rules—numerical accuracy, latency or memory caps, unseen test seeds, and runtime anti-cheat hooks.</li>
+<li><strong><code>oracle/</code> (hidden from the evaluated model):</strong> Our reference solution extracted from the working research commit.</li>
+</ul>
+<p>How do we know our own reference solution—and the verifier itself—are actually right? <strong>Before <code>htf</code> accepts any task into the suite, it boots a fresh GPU container and tests the verifier against both ends:</strong></p>
 <ol type="1">
-<li><strong>The verifier checks objective math or held-out outcomes, not code similarity.</strong> A candidate never has to copy our layers, loss function, or optimizer—it only has to satisfy the verifier’s numerical parity, memory/speed caps, unseen-seed generalization, and runtime anti-cheat hooks.</li>
-<li><strong>The <code>htf</code> agent must prove both ends in a fresh GPU container before accepting the task.</strong> Before any model is evaluated, <code>htf</code> runs the verifier on the untouched starter workspace (must score <strong><code>0.00</code></strong>), on every partial two-of-three file combination (must score <strong><code>0.00</code></strong>), and on our reference solution (must pass every check and score <strong><code>1.00</code></strong>). If our reference fails an unseen-seed check, misses a memory cap, or trips an anti-cheat hook, <code>htf</code> fixes the bug or rejects the task.</li>
-<li><strong><code>1.00</code> proves reachability, not optimality.</strong> Passing the verifier only confirms that at least one valid solution exists inside the budget. Progress is measured continuously on a log-gap scale <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> and left <strong>uncapped above <code>1.00</code></strong>—so whenever a model discovers a faster kernel (<code>1.02</code>) or higher-return search strategy (<code>2.04</code>) than our reference, it scores above <code>1.00</code>.</li>
+<li><strong>Starter code alone must score <code>0.00</code>:</strong> Confirms the task is not already solved out of the box.</li>
+<li><strong>Every partial <code>2-of-3</code> file mix must score <code>0.00</code>:</strong> Replacing two files with <code>oracle/</code> while leaving the third at starter must still fail, proving the sub-problems are genuinely coupled.</li>
+<li><strong>Our reference solution (<code>oracle/</code>) must pass every check and score <code>1.00</code>:</strong> Confirms the verifier’s rules are consistent and at least one valid solution is reachable within the time and memory budget. Whenever our own research commit has a subtle bug or brittle seed, this check fails first—forcing <code>htf</code> to fix or reject the task before any model is evaluated.</li>
 </ol>
+<p>Passing the verifier proves our reference is <strong>valid and reachable, not optimal</strong>. Evaluated models never have to match our code structure—only the verifier’s objective metrics. Progress from the starter (<code>0.00</code>) to our reference (<code>1.00</code>) is scored continuously on a log-gap scale <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> and left <strong>uncapped above <code>1.00</code></strong>, so any model that finds a faster kernel or stronger algorithm than ours scores above <code>1.00</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
@@ -565,10 +576,15 @@ document.addEventListener('keydown', function(e) {
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> normalized_score(uop: <span class="bu">float</span>, starter_uop: <span class="bu">float</span>, reference_uop: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">max</span>(<span class="fl">0.0</span>, (uop <span class="op">-</span> starter_uop) <span class="op">/</span> <span class="bu">max</span>(<span class="fl">1.0</span>, reference_uop <span class="op">-</span> starter_uop))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="configurable-two-tier-probing-saving-compute-cost" class="level3">
+<h3 class="anchored" data-anchor-id="configurable-two-tier-probing-saving-compute-cost">Configurable Two-Tier Probing (Saving Compute Cost)</h3>
+<p><code>htf</code> is model-agnostic (<code>./htf config --tier1 &lt;provider:model&gt; --tier2 &lt;provider:model&gt;</code>). Running a frontier model on every candidate task is expensive, so <code>htf</code> probes tasks in two tiers through the <strong>exact same GPU container, tools, and verifier</strong>: a cheap or local <strong>Tier-1</strong> model runs first, and a stronger <strong>Tier-2</strong> model only runs when Tier 1 scores zero—confirming the task is solvable without burning frontier tokens on easy tasks.</p>
+<p>In the examples and tables below, we configured <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> (free tier) as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2 on Modal NVIDIA L4 GPU containers.</p>
+</section>
 </section>
 <section id="three-concrete-task-examples" class="level2">
 <h2 class="anchored" data-anchor-id="three-concrete-task-examples">Three Concrete Task Examples</h2>
-<p>Here is what actual tasks look like—the prompt the model reads, how sub-problems combine, and how <code>Inkling 2 Mini</code> and <code>claude-opus-5-5</code> scored.</p>
+<p>Here is what actual tasks look like—the prompt inside <code>workspace/</code>, how files combine, and how both models scored.</p>
 <section id="example-1-combining-three-sub-tasks-under-one-budget" class="level3">
 <h3 class="anchored" data-anchor-id="example-1-combining-three-sub-tasks-under-one-budget">Example 1: Combining Three Sub-Tasks Under One Budget</h3>
 <p>When we compressed a looped Mixture-of-Experts model into a small student in a research session, single-metric checks failed us: a model could improve generic code perplexity while wiping out math and logic. So <code>baby-inkling-surgery-distill-v0</code> combines <strong>three files</strong> under one strict parameter and disk budget.</p>
@@ -658,7 +674,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </section>
 <section id="suite-results" class="level2">
 <h2 class="anchored" data-anchor-id="suite-results">Suite Results</h2>
-<p>To keep evaluation cheap, <code>htf</code> uses configurable two-tier probing (<code>./htf config --tier1 &lt;model&gt; --tier2 &lt;model&gt;</code>): a cheap or free Tier-1 model runs first across the suite, and a stronger Tier-2 model only runs when Tier 1 scores zero—saving frontier tokens on already-easy tasks while verifying solvability and anti-cheat checks on hard ones. For the results below, we configured <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> (free tier) as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2 inside identical offline NVIDIA L4 GPU containers on Modal. Any run cut off by an API error or token limit is quarantined and re-run rather than scored as a model failure.</p>
+<p>Every rollout runs with live turn and wall-clock countdown warnings; any run cut off mid-turn by an API error or output-token limit is quarantined rather than counted as a model failure.</p>
 <!-- BEGIN_TABLE_1 -->
 <table class="caption-top table">
 <caption><strong>Table 1.</strong> Active suite evaluation on <code>Inkling 2 Mini</code>. <!-- END_TABLE_1 --></caption>
@@ -768,10 +784,10 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <p>And escalating every zero-solve task to <code>claude-opus-5-5</code> inside the exact same container separated genuine multi-file bottlenecks from solvable tasks and blocked shortcuts:</p>
 <!-- BEGIN_TABLE_3 -->
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Same-harness <code>claude-opus-5-5</code> escalation across zero-solve Tier-1 tasks. <!-- END_TABLE_3 --></caption>
+<caption><strong>Table 3.</strong> Same-harness Tier-2 (<code>claude-opus-5-5</code>) escalation across hard and newly calibrated tasks. <!-- END_TABLE_3 --></caption>
 <thead>
 <tr class="header">
-<th>Zero-Solve Task</th>
+<th>Escalated Task</th>
 <th style="text-align: right;">Tier 1</th>
 <th style="text-align: right;">Tier 2</th>
 <th style="text-align: right;">Tier 2 / Ref</th>
@@ -781,7 +797,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <tbody>
 <tr class="odd">
 <td><code>ablation-matrix-planner-v0</code></td>
-<td style="text-align: right;"><code>0/0</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>1/1</code></td>
 <td style="text-align: right;"><code>0.98 / 1.00</code></td>
 <td>Solved</td>
@@ -816,7 +832,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </tr>
 <tr class="even">
 <td><code>ddp-chunked-qexit-resume-v0</code></td>
-<td style="text-align: right;"><code>0/0</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>1/1</code></td>
 <td style="text-align: right;"><code>1.00 / 1.00</code></td>
 <td>Solved</td>
@@ -858,21 +874,21 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </tr>
 <tr class="even">
 <td><code>moe-warmgraft-sv2-opd-v0</code></td>
-<td style="text-align: right;"><code>0/0</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>0/1</code></td>
 <td style="text-align: right;"><code>0.00 / 1.00</code></td>
 <td>Below Bar</td>
 </tr>
 <tr class="odd">
 <td><code>packed-gpu-scheduler-v0</code></td>
-<td style="text-align: right;"><code>0/0</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>0/1</code></td>
 <td style="text-align: right;"><code>0.88 / 1.00</code></td>
 <td>Below Bar</td>
 </tr>
 <tr class="even">
 <td><code>scaling-laws-discovery-v0</code></td>
-<td style="text-align: right;"><code>0/0</code></td>
+<td style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>1/1</code></td>
 <td style="text-align: right;"><code>0.98 / 1.00</code></td>
 <td>Solved</td>
