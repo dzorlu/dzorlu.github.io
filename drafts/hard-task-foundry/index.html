@@ -6,10 +6,10 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="dcterms.date" content="2026-12-13">
-<meta name="description" content="How we turn live LLM, RL, and GPU kernel sessions into multi-file evaluations—with real prompts, score breakdowns, and shortcut traps.">
+<meta name="dcterms.date" content="2026-12-16">
+<meta name="description" content="Harvesting multi-file ML, RL, and GPU kernel tasks from live research sessions and rewriting them online to hillclimb executable RSI benchmarks.">
 
-<title>Turning Research Workflows Into Open-Ended Agent Benchmarks – Tinkerings</title>
+<title>Hard-Task Foundry: Online Task Rewriting for Executable Agentic RL – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -348,6 +348,7 @@ div.csl-indent {
    
   <ul>
   <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The Idea</a></li>
+  <li><a href="#system-design" id="toc-system-design" class="nav-link" data-scroll-target="#system-design">System Design</a></li>
   <li><a href="#how-htf-verifies-a-task-and-scores-models" id="toc-how-htf-verifies-a-task-and-scores-models" class="nav-link" data-scroll-target="#how-htf-verifies-a-task-and-scores-models">How <code>htf</code> Verifies a Task and Scores Models</a>
   <ul class="collapse">
   <li><a href="#configurable-two-tier-probing-saving-compute-cost" id="toc-configurable-two-tier-probing-saving-compute-cost" class="nav-link" data-scroll-target="#configurable-two-tier-probing-saving-compute-cost">Configurable Two-Tier Probing (Saving Compute Cost)</a></li>
@@ -360,7 +361,7 @@ div.csl-indent {
   </ul></li>
   <li><a href="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" id="toc-how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" class="nav-link" data-scroll-target="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps">How User Pushbacks Turn Into Tasks and Anti-Cheat Traps</a></li>
   <li><a href="#suite-results" id="toc-suite-results" class="nav-link" data-scroll-target="#suite-results">Suite Results</a></li>
-  <li><a href="#post-training-on-foundry-tasks" id="toc-post-training-on-foundry-tasks" class="nav-link" data-scroll-target="#post-training-on-foundry-tasks">Post-Training on Foundry Tasks</a></li>
+  <li><a href="#online-rl-hillclimbing-on-executable-rsi-benchmarks" id="toc-online-rl-hillclimbing-on-executable-rsi-benchmarks" class="nav-link" data-scroll-target="#online-rl-hillclimbing-on-executable-rsi-benchmarks">Online RL Hillclimbing on Executable RSI Benchmarks</a></li>
   <li><a href="#try-it-yourself" id="toc-try-it-yourself" class="nav-link" data-scroll-target="#try-it-yourself">Try It Yourself</a></li>
   </ul>
 </nav>
@@ -375,7 +376,7 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Turning Research Workflows Into Open-Ended Agent Benchmarks</h1>
+<h1 class="title">Hard-Task Foundry: Online Task Rewriting for Executable Agentic RL</h1>
   <div class="quarto-categories">
     <div class="quarto-category">draft</div>
     <div class="quarto-category">evaluation</div>
@@ -387,7 +388,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    How we turn live LLM, RL, and GPU kernel sessions into multi-file evaluations—with real prompts, score breakdowns, and shortcut traps.
+    Harvesting multi-file ML, RL, and GPU kernel tasks from live research sessions and rewriting them online to hillclimb executable RSI benchmarks.
   </div>
 </div>
 
@@ -398,7 +399,7 @@ div.csl-indent {
     <div>
     <div class="quarto-title-meta-heading">Published</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">December 13, 2026</p>
+      <p class="date">December 16, 2026</p>
     </div>
   </div>
   
@@ -531,15 +532,26 @@ body.quarto-dark .prompt-box {
 <section id="the-idea" class="level2">
 <h2 class="anchored" data-anchor-id="the-idea">The Idea</h2>
 <p>Day-to-day ML research produces hard engineering problems every week: writing a custom backward pass in Triton under a tight memory cap, shrinking a looped Mixture-of-Experts model without losing math accuracy, or keeping distributed weight shards aligned across GPUs. Public agent benchmarks rarely look like this. Issue suites <span class="citation" data-cites="jimenez2024swebench jain2025r2egym"><a href="#ref-jimenez2024swebench" role="doc-biblioref">[1]</a>, <a href="#ref-jain2025r2egym" role="doc-biblioref">[2]</a></span> focus on isolated bug fixes, while paper-replication suites <span class="citation" data-cites="starace2025paperbench chan2025mlebench"><a href="#ref-starace2025paperbench" role="doc-biblioref">[3]</a>, <a href="#ref-chan2025mlebench" role="doc-biblioref">[4]</a></span> reward following a published recipe.</p>
-<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) to turn live research commits, user corrections, and failed runs into self-contained GPU benchmarks <span class="citation" data-cites="lyu2026fantasticml merrill2025terminalbench"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a>, <a href="#ref-merrill2025terminalbench" role="doc-biblioref">[6]</a></span>.</p>
-<p>When a model is evaluated on a task, it works inside an <strong>offline containerized GPU environment</strong> (no internet access) using five shell and file tools (<code>bash</code>, <code>read_file</code>, <code>write_file</code>, <code>edit_file</code>, <code>submit</code>). Inside that container, the model edits Python or CUDA code, compiles Triton kernels, runs local GPU checks (<code>./val.sh</code>), profiles memory, and calls <code>submit</code> when finished—just like an engineer working on a remote GPU box.</p>
+<p>Training a small model with reinforcement learning on real multi-file research tasks hits an immediate wall. When a coupled three-file task is too hard, every rollout in a group fails; when a task becomes too easy, every rollout passes. Either way, every attempt receives the exact same reward, relative group advantage collapses to zero, and RL stops learning <span class="citation" data-cites="wang2026artrl"><a href="#ref-wang2026artrl" role="doc-biblioref">[5]</a></span>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> torch</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># rewards: [G] binary outcomes from G rollouts on one task</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># token_mask: [G, T] 1.0 on assistant tokens, 0.0 on prompt and tool outputs</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> group_advantages(rewards: torch.Tensor, token_mask: torch.Tensor) <span class="op">-&gt;</span> torch.Tensor:</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    std <span class="op">=</span> rewards.std(unbiased<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> std <span class="op">&lt;</span> <span class="fl">1e-6</span>:</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        <span class="co"># All-fail or all-pass group -&gt; zero gradient everywhere</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">return</span> torch.zeros_like(token_mask)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    adv <span class="op">=</span> (rewards <span class="op">-</span> rewards.mean()) <span class="op">/</span> (std <span class="op">+</span> <span class="fl">1e-5</span>)        <span class="co"># [G]</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> adv.unsqueeze(<span class="dv">1</span>) <span class="op">*</span> token_mask                   <span class="co"># [G, T]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>We built <strong>Hard-Task Foundry</strong> (<code>htf</code>) as a closed-loop benchmark harvesting and online task-rewriting engine <span class="citation" data-cites="lyu2026fantasticml wang2026artrl"><a href="#ref-wang2026artrl" role="doc-biblioref">[5]</a>, <a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span>. It mines real multi-file engineering problems from live coding sessions and research commits, continuously reshapes task difficulty online so rollout groups stay in the mixed-pass learning zone, and evaluates trained checkpoints inside sealed containers on hands-on executable RSI benchmarks <span class="citation" data-cites="ye2026rsiexam scale2026rsibench hypervolve2026rsicompass"><a href="#ref-ye2026rsiexam" role="doc-biblioref">[7]</a>, <a href="#ref-scale2026rsibench" role="doc-biblioref">[8]</a>, <a href="#ref-hypervolve2026rsicompass" role="doc-biblioref">[9]</a></span>.</p>
 <div class="pipeline-fig">
-  <img src="pipeline_diagram.png?v=5" alt="Hard-Task Foundry pipeline diagram" class="pipeline-zoomable" onclick="document.getElementById('fig1Lightbox').classList.add('open')" style="display:block;width:100%;height:auto;border-radius:8px;">
-  <div class="pipeline-caption"><strong>Figure 1.</strong> Turning research commits, user corrections, and failed rollouts into self-contained GPU benchmarks. <em>(Click diagram to expand.)</em></div>
+  <img src="pipeline_diagram.png?v=7" alt="Hard-Task Foundry and online task-rewriting RL architecture" class="pipeline-zoomable" onclick="document.getElementById('fig1Lightbox').classList.add('open')" style="display:block;width:100%;height:auto;border-radius:8px;">
+  <div class="pipeline-caption"><strong>Figure 1.</strong> Closed-loop system architecture: session-mined multi-file seeds evolve online via decoupled task and blind-verifier authors while training in unprivileged sandboxes against sealed executable RSI benchmarks. <em>(Click diagram to expand.)</em></div>
 </div>
 <div id="fig1Lightbox" class="fig-lightbox" onclick="this.classList.remove('open')">
   <button type="button" class="fig-lightbox-close" onclick="document.getElementById('fig1Lightbox').classList.remove('open')">Close (Esc)</button>
-  <img src="pipeline_diagram.png?v=5" alt="Hard-Task Foundry pipeline diagram expanded" onclick="event.stopPropagation()">
+  <img src="pipeline_diagram.png?v=7" alt="Hard-Task Foundry and online task-rewriting RL architecture expanded" onclick="event.stopPropagation()">
 </div>
 <script>
 document.addEventListener('keydown', function(e) {
@@ -549,6 +561,136 @@ document.addEventListener('keydown', function(e) {
   }
 });
 </script>
+</section>
+<section id="system-design" class="level2">
+<h2 class="anchored" data-anchor-id="system-design">System Design</h2>
+<p><strong>Table 1</strong> specifies the complete architecture across session harvesting, isolated RL rollouts, asynchronous online task rewriting, and blind benchmark evaluation.</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> End-to-end system specification for session harvesting, online task rewriting, and sealed RSI evaluation.</caption>
+<thead>
+<tr class="header">
+<th>Layer</th>
+<th>Component</th>
+<th>Mechanism</th>
+<th>Scope</th>
+<th>Guardrail</th>
+<th>Compute</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Seed Mining</strong></td>
+<td>Session harvester</td>
+<td>Transcript &amp; git diff miner</td>
+<td>User pushbacks &amp; commits</td>
+<td>2-of-3 partial ablation fails</td>
+<td>Local CPU</td>
+</tr>
+<tr class="even">
+<td><strong>RL Policy</strong></td>
+<td>Target model</td>
+<td>TITO clipped PPO</td>
+<td>Mixed groups only</td>
+<td>Binary <code>{0, 1}</code> on submit</td>
+<td>Free LoRA tier</td>
+</tr>
+<tr class="odd">
+<td><strong>Agent Sandbox</strong></td>
+<td>Parallel workers</td>
+<td>5 shell and file tools</td>
+<td>Unprivileged <code>/workspace</code></td>
+<td>Zero <code>oracle</code> or <code>tests</code> files</td>
+<td>Modal CPU</td>
+</tr>
+<tr class="even">
+<td><strong>Turn Budget</strong></td>
+<td>Harness controller</td>
+<td>Midpoint &amp; deadline nudges</td>
+<td>Multi-turn bash loop</td>
+<td>Salvages over-long turns</td>
+<td>In-sandbox</td>
+</tr>
+<tr class="odd">
+<td><strong>Easier Rewrite</strong></td>
+<td>Task author</td>
+<td>Pre-fill companion modules</td>
+<td>All-fail rollout traces</td>
+<td>Isolates single bottleneck</td>
+<td>Async CPU</td>
+</tr>
+<tr class="even">
+<td><strong>Harder Rewrite</strong></td>
+<td>Dual authors</td>
+<td>Withdraw scaffold + new edge</td>
+<td>All-pass rollout traces</td>
+<td>Verifier blind to <code>oracle</code></td>
+<td>Async CPU</td>
+</tr>
+<tr class="odd">
+<td><strong>Task Memory</strong></td>
+<td>Lineage + peer store</td>
+<td>Calibrate edit step size</td>
+<td>Revision tree + live peers</td>
+<td>Auto-rollback on build fail</td>
+<td>Volume JSON</td>
+</tr>
+<tr class="even">
+<td><strong>Shape Router</strong></td>
+<td>Failure analyzer</td>
+<td>Reweight 5 failure modes</td>
+<td>Train and dev traces only</td>
+<td>Zero <code>T_eval</code> trace feedback</td>
+<td>Async CPU</td>
+</tr>
+<tr class="odd">
+<td><strong>Decontamination</strong></td>
+<td>Shingle filter</td>
+<td>Word-level 13-gram block</td>
+<td>Prompts and starter code</td>
+<td>Blocks all 4 eval suites</td>
+<td>Pre-admission</td>
+</tr>
+<tr class="even">
+<td><strong>Eval: Methods</strong></td>
+<td><code>RSI-Exam 1.0</code></td>
+<td>4 sealed research tasks</td>
+<td>BBO, EMS, AMR, Coloring</td>
+<td>Separate verifier container</td>
+<td>Modal CPU</td>
+</tr>
+<tr class="odd">
+<td><strong>Eval: Kernels</strong></td>
+<td>Attention suite</td>
+<td>2 fwd+bwd CUDA sweeps</td>
+<td>Causal &amp; block-masked attn</td>
+<td>Restricted AST + hidden seeds</td>
+<td>Modal <code>L4</code> GPU</td>
+</tr>
+<tr class="even">
+<td><strong>Eval: Systems</strong></td>
+<td><code>Scale RSI-Bench</code></td>
+<td>2 infra &amp; search tasks</td>
+<td>Biathlon &amp; RoarGraph</td>
+<td>Dropped-UID hidden judge</td>
+<td>Modal CPU</td>
+</tr>
+<tr class="odd">
+<td><strong>Eval: Composite</strong></td>
+<td><code>Held-Out HTF-6</code></td>
+<td>6 3-file ML &amp; RL tasks</td>
+<td>Scaling, MoE, DDP, CL, TTT</td>
+<td>Clean-room multi-file replay</td>
+<td>Modal CPU</td>
+</tr>
+</tbody>
+</table>
+<p>Four design invariants keep the loop leak-free and effective at minimal compute cost:</p>
+<ol type="1">
+<li><strong>Continuous harvesting from active coding sessions.</strong> Whenever a researcher pushes back on a model shortcut in a local Gemini or Claude transcript—or lands a multi-file commit fixing coupled modules—<code>htf mine</code> extracts a candidate task with starter baselines (<code>workspace/</code>), a clean-room verifier (<code>grader/</code>), and the working commit (<code>oracle/</code>). Validated tasks auto-enroll into the versioned training pool as <code>r0</code> seeds.</li>
+<li><strong>Unprivileged rollout sandboxes and pure binary submission rewards.</strong> Agent rollouts execute as an unprivileged user (<code>uid=1000</code>) inside containers stripped of all <code>oracle/</code>, <code>solution/</code>, and <code>tests/</code> directories. Only explicitly submitted workspaces that pass the clean-room verifier earn <code>1</code>; unsubmitted or broken runs earn <code>0</code> <span class="citation" data-cites="wang2026artrl"><a href="#ref-wang2026artrl" role="doc-biblioref">[5]</a></span>. Over-long single turns are salvaged with a brief tool-call prompt so the policy never learns to truncate its chain of thought, and only mixed groups update weights on exact sampled token IDs.</li>
+<li><strong>Asynchronous two-agent online rewriting with a blind verifier gate.</strong> Off the RL critical path, an all-fail group triggers an <strong>easier rewrite</strong> that pre-installs working companion modules from <code>oracle/</code> into <code>workspace/</code> so the policy focuses on one bottleneck file. Once the policy passes every rollout in a group, a <strong>harder rewrite</strong> withdraws that scaffolding one module at a time back to full three-file coupling, then pairs a <strong>Task Author</strong> (which tightens workspace, prompt, and <code>oracle/</code> from the passing traces) with an isolated <strong>Blind Verifier Author</strong> (which updates <code>grade.py</code> from <code>workspace/</code> and <code>prompt.md</code> alone, never seeing <code>oracle/</code> or rollout traces). Every revision must pass a fresh-container replay (<code>Starter = 0</code>, <code>Oracle = 1</code>) and a word-level 13-gram decontamination check before entering <code>serve()</code>.</li>
+<li><strong>Train-only failure-shape routing against strictly blind executable benchmarks.</strong> Failed training and dev rollouts are grouped into five structural failure shapes—unsubmitted budget exhaustion, visible-split overfitting, broken backward gradients, partial multi-file edits, and starter-code inertia—steering which task shapes <code>serve()</code> prioritizes next without ever reading traces from the held-out evaluation benchmarks <span class="citation" data-cites="hypervolve2026rsicompass"><a href="#ref-hypervolve2026rsicompass" role="doc-biblioref">[9]</a></span>.</li>
+</ol>
 </section>
 <section id="how-htf-verifies-a-task-and-scores-models" class="level2">
 <h2 class="anchored" data-anchor-id="how-htf-verifies-a-task-and-scores-models">How <code>htf</code> Verifies a Task and Scores Models</h2>
@@ -565,22 +707,22 @@ document.addEventListener('keydown', function(e) {
 <li><strong>Every partial <code>2-of-3</code> file mix must score <code>0.00</code>:</strong> Replacing two files with <code>oracle/</code> while leaving the third at starter must still fail, proving the sub-problems are genuinely coupled.</li>
 <li><strong>Our reference solution (<code>oracle/</code>) must pass every check and score <code>1.00</code>:</strong> Confirms the verifier’s rules are consistent and at least one valid solution is reachable within the time and memory budget. Whenever our own research commit has a subtle bug or brittle seed, this check fails first—forcing <code>htf</code> to fix or reject the task before any model is evaluated.</li>
 </ol>
-<p>Passing the verifier proves our reference is <strong>valid and reachable, not optimal</strong>. Evaluated models never have to match our code structure—only the verifier’s objective metrics. Progress from the starter (<code>0.00</code>) to our reference (<code>1.00</code>) is scored continuously on a log-gap scale <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> and left <strong>uncapped above <code>1.00</code></strong>, so any model that finds a faster kernel or stronger algorithm than ours scores above <code>1.00</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    gap_init <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x_zero)</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    gap_now  <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x)</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    closed   <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> (gap_now <span class="op">+</span> noise_floor))</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    ceiling  <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> noise_floor)</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, closed <span class="op">/</span> ceiling))</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> normalized_score(uop: <span class="bu">float</span>, starter_uop: <span class="bu">float</span>, reference_uop: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">max</span>(<span class="fl">0.0</span>, (uop <span class="op">-</span> starter_uop) <span class="op">/</span> <span class="bu">max</span>(<span class="fl">1.0</span>, reference_uop <span class="op">-</span> starter_uop))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Passing the verifier proves our reference is <strong>valid and reachable, not optimal</strong>. Evaluated models never have to match our code structure—only the verifier’s objective metrics. Progress from the starter (<code>0.00</code>) to our reference (<code>1.00</code>) is scored continuously on a log-gap scale <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[6]</a></span> and left <strong>uncapped above <code>1.00</code></strong>, so any model that finds a faster kernel or stronger algorithm than ours scores above <code>1.00</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> log_gap_progress(x: <span class="bu">float</span>, x_zero: <span class="bu">float</span>, x_limit: <span class="bu">float</span>, noise_floor: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    gap_init <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x_zero)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    gap_now  <span class="op">=</span> <span class="bu">abs</span>(x_limit <span class="op">-</span> x)</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    closed   <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> (gap_now <span class="op">+</span> noise_floor))</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    ceiling  <span class="op">=</span> math.log((gap_init <span class="op">+</span> noise_floor) <span class="op">/</span> noise_floor)</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="fl">100.0</span> <span class="op">*</span> <span class="bu">min</span>(<span class="fl">1.0</span>, <span class="bu">max</span>(<span class="fl">0.0</span>, closed <span class="op">/</span> ceiling))</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> normalized_score(uop: <span class="bu">float</span>, starter_uop: <span class="bu">float</span>, reference_uop: <span class="bu">float</span>) <span class="op">-&gt;</span> <span class="bu">float</span>:</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="bu">max</span>(<span class="fl">0.0</span>, (uop <span class="op">-</span> starter_uop) <span class="op">/</span> <span class="bu">max</span>(<span class="fl">1.0</span>, reference_uop <span class="op">-</span> starter_uop))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <section id="configurable-two-tier-probing-saving-compute-cost" class="level3">
 <h3 class="anchored" data-anchor-id="configurable-two-tier-probing-saving-compute-cost">Configurable Two-Tier Probing (Saving Compute Cost)</h3>
 <p><code>htf</code> is model-agnostic (<code>./htf config --tier1 &lt;provider:model&gt; --tier2 &lt;provider:model&gt;</code>). Running a frontier model on every candidate task is expensive, so <code>htf</code> probes tasks in two tiers through the <strong>exact same GPU container, tools, and verifier</strong>: a cheap or local <strong>Tier-1</strong> model runs first, and a stronger <strong>Tier-2</strong> model only runs when Tier 1 scores zero—confirming the task is solvable without burning frontier tokens on easy tasks.</p>
-<p>In the examples and tables below, we configured <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span> (free tier) as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2 on Modal NVIDIA L4 GPU containers.</p>
+<p>In the examples and tables below, we configured <strong><code>Inkling 2 Mini</code></strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[10]</a></span> (free tier) as Tier 1 and <strong><code>claude-opus-5-5</code></strong> as Tier 2 on Modal NVIDIA L4 GPU containers.</p>
 </section>
 </section>
 <section id="three-concrete-task-examples" class="level2">
@@ -678,7 +820,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <p>Every rollout runs with live turn and wall-clock countdown warnings; any run cut off mid-turn by an API error or output-token limit is quarantined rather than counted as a model failure.</p>
 <!-- BEGIN_TABLE_1 -->
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Active suite evaluation on <code>Inkling 2 Mini</code>. <!-- END_TABLE_1 --></caption>
+<caption><strong>Table 2.</strong> Initial baseline evaluation of the 34-task Foundry suite on <code>Inkling 2 Mini</code>. <!-- END_TABLE_1 --></caption>
 <thead>
 <tr class="header">
 <th>Track</th>
@@ -741,7 +883,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <p>Adding custom backward kernels, memory caps, and 3D mesh resharding turned our easiest early seeds into hard tasks:</p>
 <!-- BEGIN_TABLE_2 -->
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Hardening solved forward seeds with backward, memory, and distributed invariants. <!-- END_TABLE_2 --></caption>
+<caption><strong>Table 3.</strong> Hardening solved forward seeds with backward, memory, and distributed invariants. <!-- END_TABLE_2 --></caption>
 <thead>
 <tr class="header">
 <th>Early Seed</th>
@@ -785,7 +927,7 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <p>And escalating every zero-solve task to <code>claude-opus-5-5</code> inside the exact same container separated genuine multi-file bottlenecks from solvable tasks and blocked shortcuts:</p>
 <!-- BEGIN_TABLE_3 -->
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Same-harness Tier-2 (<code>claude-opus-5-5</code>) escalation across hard and newly calibrated tasks. <!-- END_TABLE_3 --></caption>
+<caption><strong>Table 4.</strong> Same-harness Tier-2 (<code>claude-opus-5-5</code>) escalation across zero-solve tasks. <!-- END_TABLE_3 --></caption>
 <thead>
 <tr class="header">
 <th>Escalated Task</th>
@@ -911,64 +1053,68 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </tbody>
 </table>
 </section>
-<section id="post-training-on-foundry-tasks" class="level2">
-<h2 class="anchored" data-anchor-id="post-training-on-foundry-tasks">Post-Training on Foundry Tasks</h2>
-<p>A simple test of a benchmark is whether training on its tasks helps a model on problems it has never seen. We locked <strong>six tasks</strong> from our suite into a held-out test split (one or two from each track) and trained <strong><code>Inkling 2 Mini</code></strong> only on the remaining <strong>28 tasks</strong> using Tinker’s free LoRA tier <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>. We compared two training setups:</p>
-<ul>
-<li><strong>Supervised fine-tuning (<code>SFT</code>):</strong> Imitating winning transcripts plus synthetic method-comparison examples.</li>
-<li><strong>On-policy reinforcement learning (<code>RL / GRPO</code>):</strong> Letting the model generate its own reasoning and code, and rewarding answers that match real experimental outcomes and clean-room <code>grade.py</code> scores.</li>
-</ul>
-<p>We then tested the untouched base model and both trained checkpoints on three separate evaluations with zero training overlap:</p>
+<section id="online-rl-hillclimbing-on-executable-rsi-benchmarks" class="level2">
+<h2 class="anchored" data-anchor-id="online-rl-hillclimbing-on-executable-rsi-benchmarks">Online RL Hillclimbing on Executable RSI Benchmarks</h2>
+<p>Written prediction quizzes test whether a model can guess which description sounds stronger, not whether it can actually engineer, debug, and validate working code. To test whether online task-rewriting RL improves real research execution at minimal spend, we evaluate checkpoints strictly on <strong>four hands-on executable benchmark suites</strong> where only the submitted code artifact crosses into a separate sealed verifier container:</p>
 <ol type="1">
-<li><strong>Unseen Foundry Coding Tasks (<code>6</code> held-out tasks, <code>12</code> runs):</strong> Multi-file coding inside our offline container, reporting how many runs passed completely (<code>12</code> total tries) and the <strong>average task score</strong> (<code>0%</code> = untouched starter code, <code>100%</code> = passes our working reference).</li>
-<li><strong>FanML-Alchemy Quiz <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> (<code>128</code> written questions, no coding):</strong> An external ML judgment quiz where the model reads two AI-proposed ML methods (<code>A</code> vs.&nbsp;<code>B</code>) and predicts which one scored higher experimentally (<code>50%</code> is random guessing; the seven frontier models in the paper average <code>70.1%</code>). Each question is asked twice with <code>A</code> and <code>B</code> swapped, so we also report <strong>swap consistency</strong>—how often the model picks the same winner regardless of order.</li>
-<li><strong>Scale AI RSI-Bench <span class="citation" data-cites="scale2026rsibench"><a href="#ref-scale2026rsibench" role="doc-biblioref">[8]</a></span> (<code>2</code> CPU coding tasks, <code>4</code> runs):</strong> External systems-optimization tasks (<code>online-feature-scheduling</code> and <code>projected-graph-navigation</code>), reporting how often the model beat Scale’s reference within an <code>18</code>-turn budget.</li>
+<li><strong><code>RSI-Exam 1.0</code> <span class="citation" data-cites="ye2026rsiexam"><a href="#ref-ye2026rsiexam" role="doc-biblioref">[7]</a></span> (<code>4</code> tasks):</strong> Noise-aware black-box optimization, causal hybrid control against a dynamic-programming oracle, lineage-invariant antibiotic resistance modeling, and Leighton graph coloring on hidden graphs (<code>0.00</code> = inherited starter, <code>0.60</code> = domain-expert reference, <code>1.00</code> = ceiling).</li>
+<li><strong><code>CUDA Attention Kernels</code> (<code>2</code> GPU tasks on <code>L4</code>):</strong> Forward and backward BF16 causal and block-sparse attention kernels verified under a restricted numerical AST against <code>24</code> hidden shape and gradient sweeps.</li>
+<li><strong><code>Scale RSI-Bench</code> <span class="citation" data-cites="scale2026rsibench"><a href="#ref-scale2026rsibench" role="doc-biblioref">[8]</a></span> (<code>2</code> systems tasks):</strong> Approximate online feature scheduling (<code>Biathlon</code>) and cross-modal projected graph search (<code>RoarGraph</code>) graded by an isolated hidden test suite.</li>
+<li><strong><code>Held-Out Foundry-6</code> (<code>6</code> unseen 3-file tasks):</strong> Six composite Foundry tasks across scaling-law discovery, Mixture-of-Experts grafting, chunked DDP Q-exit, continual plasticity, and mid-layer test-time training held out completely from training and 13-gram decontaminated.</li>
 </ol>
 <!-- BEGIN_TABLE_4 -->
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Post-training results on unseen Foundry coding tasks, the <code>FanML-Alchemy</code> written quiz, and Scale <code>RSI-Bench</code>. <!-- END_TABLE_4 --></caption>
+<caption><strong>Table 5.</strong> Closed-loop RL hillclimbing across four sealed executable RSI benchmark suites. <!-- END_TABLE_4 --></caption>
 <thead>
 <tr class="header">
 <th>Model</th>
-<th style="text-align: right;">Unseen Tasks Solved</th>
-<th style="text-align: right;">Avg. Task Score</th>
-<th style="text-align: right;">Alchemy A-vs-B Correct</th>
-<th style="text-align: right;">Alchemy Swap Consistency</th>
-<th style="text-align: right;">RSI-Bench Wins</th>
+<th>Training Tasks</th>
+<th style="text-align: right;"><code>RSI-Exam</code> Mean</th>
+<th style="text-align: right;"><code>CUDA Kernels</code> Solved</th>
+<th style="text-align: right;"><code>RSI-Bench</code> Mean</th>
+<th style="text-align: right;"><code>Foundry-6</code> Solved</th>
+<th style="text-align: right;">Submit Rate</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td><strong>Base <code>Inkling 2 Mini</code></strong></td>
-<td style="text-align: right;"><code>0/12</code></td>
-<td style="text-align: right;"><code>0.5%</code></td>
-<td style="text-align: right;"><code>66.7%</code></td>
-<td style="text-align: right;"><code>66.7%</code></td>
-<td style="text-align: right;"><code>0/4</code></td>
+<td>Untouched base</td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
 </tr>
 <tr class="even">
-<td><strong>Foundry <code>SFT</code></strong></td>
-<td style="text-align: right;"><code>0/12</code></td>
-<td style="text-align: right;"><code>1.7%</code></td>
-<td style="text-align: right;"><code>54.8%</code></td>
-<td style="text-align: right;"><code>57.1%</code></td>
-<td style="text-align: right;"><code>0/4</code></td>
+<td><strong>Fixed-Task <code>RL</code></strong></td>
+<td>Static seed pool</td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
 </tr>
 <tr class="odd">
-<td><strong>Foundry <code>RL</code> (GRPO)</strong></td>
-<td style="text-align: right;"><strong><code>1/12</code></strong></td>
-<td style="text-align: right;"><strong><code>8.3%</code></strong></td>
-<td style="text-align: right;"><strong><code>71.4%</code></strong></td>
-<td style="text-align: right;"><strong><code>73.8%</code></strong></td>
-<td style="text-align: right;"><code>0/4</code></td>
+<td><strong><code>ArtRL-HTF</code> Round 1</strong></td>
+<td>Online scaffolded pool</td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+</tr>
+<tr class="even">
+<td><strong><code>ArtRL-HTF</code> Round 2</strong></td>
+<td>Online un-scaffolded + hardened</td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
+<td style="text-align: right;"><em>running</em></td>
 </tr>
 </tbody>
 </table>
-<p>What actually happened in the runs:</p>
-<ul>
-<li><strong>Synthetic SFT taught a bad shortcut; on-policy RL fixed it.</strong> Our synthetic <code>SFT</code> comparisons made the winning method sound more elaborate, so the <code>SFT</code> model started picking whichever method description looked most complex—dropping below the base model whenever a simple, clean fix beat an over-engineered one. Training with <strong>on-policy <code>RL</code></strong> against real, equal-length code mechanisms reversed that drop, lifting head-to-head accuracy and making the model much less likely to flip its answer when <code>A</code> and <code>B</code> were swapped.</li>
-<li><strong>RL unlocked an unseen 3-file task, while 18 turns was too short for RSI-Bench.</strong> On our held-out coding split, the <code>RL</code> checkpoint solved <strong><code>scaling-laws-discovery-v0</code></strong> end-to-end—running the baseline test first, coordinating all three files (<code>planner.py</code>, <code>fitter.py</code>, <code>extrapolator.py</code>), catching and fixing a <code>scipy.optimize</code> bug via <code>./val.sh</code>, and passing every hidden regime where Base and <code>SFT</code> scored zero. On Scale’s <code>RSI-Bench</code> (designed for two-hour agent sessions), the trained models consistently ran the local test script (<code>4/4</code> runs vs.&nbsp;<code>2/4</code> on Base), but <code>18</code> turns was not enough for any checkpoint to beat Scale’s reference (<code>0/4</code>).</li>
-</ul>
 </section>
 <section id="try-it-yourself" class="level2">
 <h2 class="anchored" data-anchor-id="try-it-yourself">Try It Yourself</h2>
@@ -995,17 +1141,23 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 <div id="ref-chan2025mlebench" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[4] </div><div class="csl-right-inline">J. S. Chan <em>et al.</em>, <span>“<span>MLE</span>-bench: Evaluating machine learning agents on machine learning engineering,”</span> <em>International Conference on Learning Representations (ICLR)</em>, 2025, Available: <a href="https://arxiv.org/abs/2410.07095">https://arxiv.org/abs/2410.07095</a></div>
 </div>
+<div id="ref-wang2026artrl" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">Y. Wang <em>et al.</em>, <span>“<span>ArtRL</span>: Adaptively rewriting tasks online for agentic <span>RL</span>,”</span> <em>arXiv preprint arXiv:2612.21970</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.21970">https://arxiv.org/abs/2612.21970</a></div>
+</div>
 <div id="ref-lyu2026fantasticml" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[5] </div><div class="csl-right-inline">K. Lyu and collaborators, <span>“Fantastic ML discoveries and where to find them: Expert-verified evaluation of agents at the frontier of ML research,”</span> <em>arXiv preprint arXiv:2612.03329</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03329">https://arxiv.org/abs/2612.03329</a></div>
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">K. Lyu and collaborators, <span>“Fantastic ML discoveries and where to find them: Expert-verified evaluation of agents at the frontier of ML research,”</span> <em>arXiv preprint arXiv:2612.03329</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03329">https://arxiv.org/abs/2612.03329</a></div>
 </div>
-<div id="ref-merrill2025terminalbench" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">M. A. Merrill <em>et al.</em>, <span>“Terminal-bench: A benchmark for <span>AI</span> agents in terminal environments.”</span> Stanford &amp; Laude Institute, 2025. Available: <a href="https://www.tbench.ai/">https://www.tbench.ai/</a></div>
-</div>
-<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Inkling 2 mini and the tinker <span>API</span>.”</span> Thinking Machines Technical Release, 2026. Available: <a href="https://thinkingmachines.ai/">https://thinkingmachines.ai/</a></div>
+<div id="ref-ye2026rsiexam" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">X. Ye, K. Xiong, H. Tu, S. Han, H. Ji, and collaborators, <span>“<span>RSI-Exam</span> 1.0: Benchmarking recursive self-improvement through executable research,”</span> <em>arXiv preprint arXiv:2612.12838</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.12838">https://arxiv.org/abs/2612.12838</a></div>
 </div>
 <div id="ref-scale2026rsibench" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[8] </div><div class="csl-right-inline">Scale AI, <span>“<span>RSI-Bench</span>: Evaluating autonomous systems &amp; <span>ML</span> optimization agents.”</span> GitHub Benchmark Release, 2026. Available: <a href="https://github.com/scaleapi/rsi-benchmark">https://github.com/scaleapi/rsi-benchmark</a></div>
+</div>
+<div id="ref-hypervolve2026rsicompass" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">Hypervolve Team, <span>“<span>RSI-Compass</span>: An extensible framework for evaluating autonomous research, self-improvement, and recursive self-improvement,”</span> <em>arXiv preprint arXiv:2612.18769</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.18769">https://arxiv.org/abs/2612.18769</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Inkling 2 mini and the tinker <span>API</span>.”</span> Thinking Machines Technical Release, 2026. Available: <a href="https://thinkingmachines.ai/">https://thinkingmachines.ai/</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
