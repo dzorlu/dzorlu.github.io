@@ -360,6 +360,7 @@ div.csl-indent {
   </ul></li>
   <li><a href="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" id="toc-how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps" class="nav-link" data-scroll-target="#how-user-pushbacks-turn-into-tasks-and-anti-cheat-traps">How User Pushbacks Turn Into Tasks and Anti-Cheat Traps</a></li>
   <li><a href="#suite-results" id="toc-suite-results" class="nav-link" data-scroll-target="#suite-results">Suite Results</a></li>
+  <li><a href="#post-training-on-foundry-tasks" id="toc-post-training-on-foundry-tasks" class="nav-link" data-scroll-target="#post-training-on-foundry-tasks">Post-Training on Foundry Tasks</a></li>
   <li><a href="#try-it-yourself" id="toc-try-it-yourself" class="nav-link" data-scroll-target="#try-it-yourself">Try It Yourself</a></li>
   </ul>
 </nav>
@@ -910,6 +911,72 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </tbody>
 </table>
 </section>
+<section id="post-training-on-foundry-tasks" class="level2">
+<h2 class="anchored" data-anchor-id="post-training-on-foundry-tasks">Post-Training on Foundry Tasks</h2>
+<p>A natural test of any agent benchmark is whether training on its tasks actually transfers to unseen research problems. We split our calibrated suite into a strict training set and six stratified held-out tasks spanning all four tracks, with zero overlap against external benchmarks. Using Tinker’s free LoRA post-training tier <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[7]</a></span>, we compared two recipes on <strong><code>Inkling 2 Mini</code></strong>: off-policy supervised fine-tuning (<code>HTF-SFT</code>), which mixes winning agent rollouts with synthetic method-comparison templates, and <strong>pure on-policy verifiable RL (<code>HTF-GRPO</code>)</strong>, which samples from the base model’s native reasoning distribution against real code mechanisms, dual-order consistency checks, and clean-room <code>grade.py</code> rewards.</p>
+<p>We evaluated the untouched base model and both checkpoints through the identical harness across three disjoint suites: <strong>FanML-Alchemy</strong> <span class="citation" data-cites="lyu2026fantasticml"><a href="#ref-lyu2026fantasticml" role="doc-biblioref">[5]</a></span> (research-method ranking and pairwise selection across frontier ML tasks), two deterministic CPU tasks from <strong>RSI-Bench</strong> <span class="citation" data-cites="scale2026rsibench"><a href="#ref-scale2026rsibench" role="doc-biblioref">[8]</a></span> (<code>online-feature-scheduling</code> and <code>projected-graph-navigation</code> under a fixed short turn budget), and our unseen <strong>Held-Out HTF-6</strong> split.</p>
+<!-- BEGIN_TABLE_4 -->
+<table class="caption-top table">
+<caption><strong>Table 4.</strong> Disjoint post-training evaluation across <code>FanML-Alchemy</code>, <code>Held-Out HTF-6</code>, and <code>RSI-Bench</code>. <!-- END_TABLE_4 --></caption>
+<thead>
+<tr class="header">
+<th>Checkpoint</th>
+<th style="text-align: right;">Alchemy G1</th>
+<th style="text-align: right;">Alchemy G2</th>
+<th style="text-align: right;">Alchemy G3</th>
+<th style="text-align: right;">G3 Consistency</th>
+<th style="text-align: right;">Alchemy Score</th>
+<th style="text-align: right;">Pred. FanML</th>
+<th style="text-align: right;">HTF-6 Solve</th>
+<th style="text-align: right;">HTF-6 Progress</th>
+<th style="text-align: right;">RSI-Bench Val</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Base <code>Inkling 2 Mini</code></strong></td>
+<td style="text-align: right;"><code>62.2%</code></td>
+<td style="text-align: right;"><code>66.2%</code></td>
+<td style="text-align: right;"><code>66.7%</code></td>
+<td style="text-align: right;"><code>66.7%</code></td>
+<td style="text-align: right;"><code>-1.51</code></td>
+<td style="text-align: right;"><code>24.4</code></td>
+<td style="text-align: right;"><code>0/12</code></td>
+<td style="text-align: right;"><code>0.005</code></td>
+<td style="text-align: right;"><code>2/4</code></td>
+</tr>
+<tr class="even">
+<td><strong>Off-Policy <code>HTF-SFT</code></strong></td>
+<td style="text-align: right;"><strong><code>63.4%</code></strong></td>
+<td style="text-align: right;"><code>66.2%</code></td>
+<td style="text-align: right;"><code>54.8%</code></td>
+<td style="text-align: right;"><code>57.1%</code></td>
+<td style="text-align: right;"><code>-2.05</code></td>
+<td style="text-align: right;"><code>22.7</code></td>
+<td style="text-align: right;"><code>0/12</code></td>
+<td style="text-align: right;"><code>0.017</code></td>
+<td style="text-align: right;"><strong><code>4/4</code></strong></td>
+</tr>
+<tr class="odd">
+<td><strong>On-Policy <code>HTF-GRPO</code></strong></td>
+<td style="text-align: right;"><code>61.6%</code></td>
+<td style="text-align: right;"><code>65.6%</code></td>
+<td style="text-align: right;"><strong><code>71.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>73.8%</code></strong></td>
+<td style="text-align: right;"><strong><code>-1.34</code></strong></td>
+<td style="text-align: right;"><strong><code>24.9</code></strong></td>
+<td style="text-align: right;"><strong><code>1/12</code></strong></td>
+<td style="text-align: right;"><strong><code>0.083</code></strong></td>
+<td style="text-align: right;"><strong><code>4/4</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>Two clear lessons stood out from the traces:</p>
+<ul>
+<li><strong>Off-policy synthetic templates induce a complexity bias.</strong> <code>HTF-SFT</code> shortened the base model’s natural chain-of-thought and taught it to favor whichever candidate description sounded most elaborate, hurting pairwise agent-method discrimination whenever a clean single-mechanism patch beat an over-engineered one. Pure on-policy RL (<code>HTF-GRPO</code>) against length-balanced real code mechanisms cured that failure mode, surpassing the seven-model frontier average on pairwise agent-method selection while sharpening listing-order consistency.</li>
+<li><strong>On-policy verification transfers to unseen multi-file workflows.</strong> Both post-trained checkpoints ran local <code>./val.sh</code> checks reliably before submitting, though neither beat the multi-hour upstream <code>RSI-Bench</code> references within our short turn cap. On our unseen held-out split, <code>HTF-GRPO</code> solved the three-module <strong><code>scaling-laws-discovery-v0</code></strong> lab end-to-end—measuring the baseline first, coordinating the compute-aware experiment planner, robust nonlinear fitter, and optimal extrapolator, catching a <code>scipy.optimize</code> keyword mismatch via <code>./val.sh</code>, and passing all four hidden scaling and null-control regimes where the base model scored zero.</li>
+</ul>
+</section>
 <section id="try-it-yourself" class="level2">
 <h2 class="anchored" data-anchor-id="try-it-yourself">Try It Yourself</h2>
 <p>Building tasks straight out of active research pays back twice: failed runs expose brittle proxies in our own stack, and winning runs—like <code>Inkling 2 Mini</code>’s Triton backward kernel and <code>Opus 5.5</code>’s readout-subspace critic—hand back better code than our reference.</p>
@@ -943,6 +1010,9 @@ Edit only optimizer.py. Validate locally via ./val.sh.</div>
 </div>
 <div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[7] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Inkling 2 mini and the tinker <span>API</span>.”</span> Thinking Machines Technical Release, 2026. Available: <a href="https://thinkingmachines.ai/">https://thinkingmachines.ai/</a></div>
+</div>
+<div id="ref-scale2026rsibench" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Scale AI, <span>“<span>RSI-Bench</span>: Evaluating autonomous systems &amp; <span>ML</span> optimization agents.”</span> GitHub Benchmark Release, 2026. Available: <a href="https://github.com/scaleapi/rsi-benchmark">https://github.com/scaleapi/rsi-benchmark</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
