@@ -371,7 +371,7 @@ div.csl-indent {
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
-</nav>
+<div class="quarto-alternate-formats"><h2>Other Formats</h2><ul><li><a href="index.pdf"><i class="bi bi-file-pdf"></i>PDF</a></li></ul></div></nav>
 </nav>
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
@@ -1926,7 +1926,6 @@ body.quarto-dark .ink-df-wrap {
   </div>
 </div>
 
-
 <table class="caption-top table">
 <caption><strong>Table 6.</strong> Per-token active compute and 64K-context inference VRAM at batch size 8 under per-pass versus shared final-pass caching.</caption>
 <thead>
@@ -2220,30 +2219,32 @@ body.quarto-dark .bi-hs-fig {
 </div>
 
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> hc4_step(H, sublayer_fn, mixer):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 on local/MoE, R=3 on global full-attention layers)</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 on local/MoE, R=3 on global layers)</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    Hn <span class="op">=</span> unit_rms_norm(H.<span class="bu">float</span>())</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    a  <span class="op">=</span> mixer.a_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_a) <span class="op">*</span> torch.tanh(torch.einsum(<span class="st">"tnd,rnd-&gt;trn"</span>, Hn, mixer.W_a))</span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    xs <span class="op">=</span> [unit_rms_norm(x).to(H.dtype) <span class="cf">for</span> x <span class="kw">in</span> torch.einsum(<span class="st">"trn,tnd-&gt;trd"</span>, a, Hn).unbind(<span class="dv">1</span>)]</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    v_out, q_ctx <span class="op">=</span> sublayer_fn(xs)                                    <span class="co"># post-sublayer v_out &amp; pre-sublayer q_ctx: [T, 2304]</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    v_out, q_ctx <span class="op">=</span> sublayer_fn(xs)                    <span class="co"># post- &amp; pre-sublayer: [T, 2304]</span></span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    M  <span class="op">=</span> mixer.M_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_m) <span class="op">*</span> torch.tanh(torch.einsum(<span class="st">"tnd,md-&gt;tnm"</span>, Hn, mixer.W_m))</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    b  <span class="op">=</span> mixer.b_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_b) <span class="op">*</span> torch.tanh(unit_rms_norm(q_ctx.<span class="bu">float</span>()) <span class="op">@</span> mixer.W_b.T)</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> unit_rms_norm(torch.einsum(<span class="st">"tij,tjd-&gt;tid"</span>, M, H.<span class="bu">float</span>()) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_out.<span class="bu">float</span>().unsqueeze(<span class="dv">1</span>)).to(H.dtype)</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v_out, q_ctx, S, cell):</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Per-token fp32 delta memory S: [T, 8, 256] updated along the loop axis after each core sublayer</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    vn, qn <span class="op">=</span> unit_rms_norm(v_out.<span class="bu">float</span>()), unit_rms_norm(q_ctx.<span class="bu">float</span>())</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    k, q   <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.w_k.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>), F.normalize(qn <span class="op">@</span> cell.w_q.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    alpha  <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_alpha.weight.<span class="bu">float</span>(), cell.w_alpha.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    beta   <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_beta.weight.<span class="bu">float</span>(),  cell.w_beta.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    S_dec  <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                                  <span class="co"># 1. fade stale rows</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    err    <span class="op">=</span> (v_out.<span class="bu">float</span>() <span class="op">@</span> cell.w_down.weight.<span class="bu">float</span>().T) <span class="op">-</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, k, S_dec)</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    cell.last_write_surprise <span class="op">=</span> (beta.norm(dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">*</span> err.norm(dim<span class="op">=-</span><span class="dv">1</span>)).detach()</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    S_new  <span class="op">=</span> S_dec <span class="op">+</span> (beta <span class="op">*</span> k).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> err.unsqueeze(<span class="dv">1</span>)      <span class="co"># 2. delta-rule error write</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    mem    <span class="op">=</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, q, S_new) <span class="op">@</span> cell.w_up.weight.<span class="bu">float</span>().T</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    g      <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new           <span class="co"># 3. gated memory blend</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    H_mix <span class="op">=</span> torch.einsum(<span class="st">"tij,tjd-&gt;tid"</span>, M, H.<span class="bu">float</span>()) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_out.<span class="bu">float</span>().unsqueeze(<span class="dv">1</span>)</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> unit_rms_norm(H_mix).to(H.dtype)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v_out, q_ctx, S, cell):</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Per-token fp32 delta memory S: [T, 8, 256] updated along loop axis per sublayer</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    vn, qn <span class="op">=</span> unit_rms_norm(v_out.<span class="bu">float</span>()), unit_rms_norm(q_ctx.<span class="bu">float</span>())</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    k <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.w_k.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    q <span class="op">=</span> F.normalize(qn <span class="op">@</span> cell.w_q.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_alpha.weight.<span class="bu">float</span>(), cell.w_alpha.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_beta.weight.<span class="bu">float</span>(),  cell.w_beta.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    S_dec <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                   <span class="co"># 1. fade stale rows</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> (v_out.<span class="bu">float</span>() <span class="op">@</span> cell.w_down.weight.<span class="bu">float</span>().T) <span class="op">-</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, k, S_dec)</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    cell.last_write_surprise <span class="op">=</span> (beta.norm(dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">*</span> err.norm(dim<span class="op">=-</span><span class="dv">1</span>)).detach()</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    S_new <span class="op">=</span> S_dec <span class="op">+</span> (beta <span class="op">*</span> k).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> err.unsqueeze(<span class="dv">1</span>)  <span class="co"># 2. delta-rule write</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    mem   <span class="op">=</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, q, S_new) <span class="op">@</span> cell.w_up.weight.<span class="bu">float</span>().T</span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new      <span class="co"># 3. gated blend</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="multi-exit-outcome-training-and-post-hoc-halting-gate" class="level3">
 <h3 class="anchored" data-anchor-id="multi-exit-outcome-training-and-post-hoc-halting-gate">3. Multi-Exit Outcome Training and Post-Hoc Halting Gate</h3>
@@ -2354,13 +2355,13 @@ body.quarto-dark .bi-qx-fig {
         <line x1="674" y1="118" x2="674" y2="75" marker-end="url(#qx-ce)"></line>
         <line x1="796" y1="118" x2="796" y2="75" marker-end="url(#qx-ce)"></line>
       </g>
-      <g font-size="8.5" font-weight="700" class="mono" fill="var(--q-ce)" text-anchor="middle">
-        <text x="206" y="99">Coda → L₁</text>
-        <text x="328" y="99">Coda → L₂</text>
-        <text x="450" y="99">Coda → L₄</text>
-        <text x="572" y="99">Coda → L₈</text>
-        <text x="697" y="99">Coda → L₁₆</text>
-        <text x="819" y="99">Coda → L₃₂</text>
+      <g font-size="8.5" font-weight="700" class="mono" fill="var(--q-ce)" text-anchor="start">
+        <text x="193" y="99">Coda → L₁</text>
+        <text x="315" y="99">Coda → L₂</text>
+        <text x="437" y="99">Coda → L₄</text>
+        <text x="559" y="99">Coda → L₈</text>
+        <text x="681" y="99">Coda → L₁₆</text>
+        <text x="803" y="99">Coda → L₃₂</text>
       </g>
 
       <!-- ================= MIDDLE RAIL: UNROLLED SHARED CORE EXITS ================= -->
