@@ -365,11 +365,11 @@ div.csl-indent {
   <li><a href="#evaluation-suite" id="toc-evaluation-suite" class="nav-link" data-scroll-target="#evaluation-suite">Data and Evaluation Suite</a></li>
   <li><a href="#related-work" id="toc-related-work" class="nav-link" data-scroll-target="#related-work">Related Work</a></li>
   <li><a href="#limitations-and-future-work" id="toc-limitations-and-future-work" class="nav-link" data-scroll-target="#limitations-and-future-work">Limitations and Future Work</a></li>
+  <li><a href="#acknowledgments-and-disclosure" id="toc-acknowledgments-and-disclosure" class="nav-link" data-scroll-target="#acknowledgments-and-disclosure">Acknowledgments and Disclosure</a></li>
   <li><a href="#appendix-benchmarks" id="toc-appendix-benchmarks" class="nav-link" data-scroll-target="#appendix-benchmarks">Appendix A: Additional Benchmark Details and Full 16-Pass Table</a></li>
   <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix B: Training Setup, <code>H × S</code> Ablation, and Exit-Head Check</a></li>
-  <li><a href="#acknowledgments-and-disclosure" id="toc-acknowledgments-and-disclosure" class="nav-link" data-scroll-target="#acknowledgments-and-disclosure">Acknowledgments and Disclosure</a></li>
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
-  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  <li><a href="#references-1" id="toc-references-1" class="nav-link" data-scroll-target="#references-1">References</a></li>
   </ul>
 <div class="quarto-alternate-formats"><h2>Other Formats</h2><ul><li><a href="index.pdf"><i class="bi bi-file-pdf"></i>PDF</a></li></ul></div></nav>
 </nav>
@@ -2214,32 +2214,36 @@ body.quarto-dark .bi-hs-fig {
 </div>
 
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> hc4_step(H, sublayer_fn, mixer):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 on local/MoE, R=3 on global layers)</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># H: [T, 4, 2304] -&gt; R unit-RMS readouts (R=1 local/MoE, R=3 global)</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    Hn <span class="op">=</span> unit_rms_norm(H.<span class="bu">float</span>())</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    a  <span class="op">=</span> mixer.a_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_a) <span class="op">*</span> torch.tanh(torch.einsum(<span class="st">"tnd,rnd-&gt;trn"</span>, Hn, mixer.W_a))</span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    xs <span class="op">=</span> [unit_rms_norm(x).to(H.dtype) <span class="cf">for</span> x <span class="kw">in</span> torch.einsum(<span class="st">"trn,tnd-&gt;trd"</span>, a, Hn).unbind(<span class="dv">1</span>)]</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    v_out, q_ctx <span class="op">=</span> sublayer_fn(xs)                    <span class="co"># post- &amp; pre-sublayer: [T, 2304]</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    M  <span class="op">=</span> mixer.M_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_m) <span class="op">*</span> torch.tanh(torch.einsum(<span class="st">"tnd,md-&gt;tnm"</span>, Hn, mixer.W_m))</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    b  <span class="op">=</span> mixer.b_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_b) <span class="op">*</span> torch.tanh(unit_rms_norm(q_ctx.<span class="bu">float</span>()) <span class="op">@</span> mixer.W_b.T)</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    H_mix <span class="op">=</span> torch.einsum(<span class="st">"tij,tjd-&gt;tid"</span>, M, H.<span class="bu">float</span>()) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_out.<span class="bu">float</span>().unsqueeze(<span class="dv">1</span>)</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> unit_rms_norm(H_mix).to(H.dtype)</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v_out, q_ctx, S, cell):</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Per-token fp32 delta memory S: [T, 8, 256] updated along loop axis per sublayer</span></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    vn, qn <span class="op">=</span> unit_rms_norm(v_out.<span class="bu">float</span>()), unit_rms_norm(q_ctx.<span class="bu">float</span>())</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    k <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.w_k.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    q <span class="op">=</span> F.normalize(qn <span class="op">@</span> cell.w_q.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_alpha.weight.<span class="bu">float</span>(), cell.w_alpha.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_beta.weight.<span class="bu">float</span>(),  cell.w_beta.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    S_dec <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                   <span class="co"># 1. fade stale rows</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> (v_out.<span class="bu">float</span>() <span class="op">@</span> cell.w_down.weight.<span class="bu">float</span>().T) <span class="op">-</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, k, S_dec)</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    cell.last_write_surprise <span class="op">=</span> (beta.norm(dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">*</span> err.norm(dim<span class="op">=-</span><span class="dv">1</span>)).detach()</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    S_new <span class="op">=</span> S_dec <span class="op">+</span> (beta <span class="op">*</span> k).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> err.unsqueeze(<span class="dv">1</span>)  <span class="co"># 2. delta-rule write</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    mem   <span class="op">=</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, q, S_new) <span class="op">@</span> cell.w_up.weight.<span class="bu">float</span>().T</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new      <span class="co"># 3. gated blend</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    a <span class="op">=</span> mixer.a_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_a) <span class="op">*</span> torch.tanh(</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        torch.einsum(<span class="st">"tnd,rnd-&gt;trn"</span>, Hn, mixer.W_a)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    xs <span class="op">=</span> [unit_rms_norm(x).to(H.dtype) <span class="cf">for</span> x <span class="kw">in</span> torch.einsum(<span class="st">"trn,tnd-&gt;trd"</span>, a, Hn).unbind(<span class="dv">1</span>)]</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    v_out, q_ctx <span class="op">=</span> sublayer_fn(xs)                    <span class="co"># post- &amp; pre-sublayer: [T, 2304]</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    M <span class="op">=</span> mixer.M_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_m) <span class="op">*</span> torch.tanh(</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        torch.einsum(<span class="st">"tnd,md-&gt;tnm"</span>, Hn, mixer.W_m)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    b <span class="op">=</span> mixer.b_base <span class="op">+</span> (<span class="fl">0.01</span> <span class="op">+</span> mixer.s_b) <span class="op">*</span> torch.tanh(unit_rms_norm(q_ctx.<span class="bu">float</span>()) <span class="op">@</span> mixer.W_b.T)</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    H_mix <span class="op">=</span> torch.einsum(<span class="st">"tij,tjd-&gt;tid"</span>, M, H.<span class="bu">float</span>()) <span class="op">+</span> b.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> v_out.<span class="bu">float</span>().unsqueeze(<span class="dv">1</span>)</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> unit_rms_norm(H_mix).to(H.dtype)</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> delta_step(v_out, q_ctx, S, cell):</span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Per-token fp32 delta memory S: [T, 8, 256] updated along loop axis</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    vn, qn <span class="op">=</span> unit_rms_norm(v_out.<span class="bu">float</span>()), unit_rms_norm(q_ctx.<span class="bu">float</span>())</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    k <span class="op">=</span> F.normalize(vn <span class="op">@</span> cell.w_k.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    q <span class="op">=</span> F.normalize(qn <span class="op">@</span> cell.w_q.weight.<span class="bu">float</span>().T, dim<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    alpha <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_alpha.weight.<span class="bu">float</span>(), cell.w_alpha.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    beta  <span class="op">=</span> torch.sigmoid(F.linear(vn, cell.w_beta.weight.<span class="bu">float</span>(),  cell.w_beta.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    S_dec <span class="op">=</span> alpha.unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> S                   <span class="co"># 1. fade stale rows</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>    err   <span class="op">=</span> (v_out.<span class="bu">float</span>() <span class="op">@</span> cell.w_down.weight.<span class="bu">float</span>().T) <span class="op">-</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, k, S_dec)</span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    cell.last_write_surprise <span class="op">=</span> (beta.norm(dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">*</span> err.norm(dim<span class="op">=-</span><span class="dv">1</span>)).detach()</span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    S_new <span class="op">=</span> S_dec <span class="op">+</span> (beta <span class="op">*</span> k).unsqueeze(<span class="op">-</span><span class="dv">1</span>) <span class="op">*</span> err.unsqueeze(<span class="dv">1</span>)  <span class="co"># 2. delta-rule write</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    mem   <span class="op">=</span> torch.einsum(<span class="st">"tr,trd-&gt;td"</span>, q, S_new) <span class="op">@</span> cell.w_up.weight.<span class="bu">float</span>().T</span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>    g     <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new      <span class="co"># 3. gated blend</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="multi-exit-outcome-training-and-post-hoc-halting-gate" class="level3">
 <h3 class="anchored" data-anchor-id="multi-exit-outcome-training-and-post-hoc-halting-gate">3. Multi-Exit Outcome Training and Post-Hoc Halting Gate</h3>
@@ -2432,19 +2436,22 @@ body.quarto-dark .bi-qx-fig {
   </div>
 </div>
 
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step A: Multi-exit answer SFT across EXITS = (1, 2, 4, 8, 16, 32) for 180 steps (~2,650 sampled items)</span></span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>exit_losses <span class="op">=</span> [cross_entropy_on_answer(coda_and_head(H_p), target_ids) <span class="cf">for</span> H_p <span class="kw">in</span> run_core_exits(tokens, EXITS)]</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>backbone_loss <span class="op">=</span> <span class="bu">sum</span>(w_k <span class="op">*</span> L_k <span class="cf">for</span> w_k, L_k <span class="kw">in</span> <span class="bu">zip</span>(DEPTH_WEIGHTS, exit_losses))</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>backbone_loss.backward()</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Step B: Post-hoc 95K GRU gate fit on 240 held-out prompts with backbone frozen</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    u_last, surprise, margin, exit_ce <span class="op">=</span> extract_frozen_exit_trajectories(frozen_model, cal_tokens, EXITS)</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> k <span class="kw">in</span> <span class="bu">range</span>(<span class="bu">len</span>(EXITS) <span class="op">-</span> <span class="dv">1</span>):</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    feat_k <span class="op">=</span> concat(gate.proj(u_last[k]), surprise[k], margin[k], gate.pass_emb[k])</span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    h_gru  <span class="op">=</span> gate.gru_cell(feat_k, h_gru)                             <span class="co"># h_gru: [B, 128] trajectory summary</span></span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    p_cont <span class="op">=</span> torch.sigmoid(gate.head(h_gru))                          <span class="co"># continue if future gain &gt; loop fee</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>gate_loss <span class="op">=</span> stick_breaking_expected_cost(p_cont, exit_ce, LOOP_FEES)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step A: Multi-exit answer SFT across EXITS = (1, 2, 4, 8, 16, 32) for 180 steps</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>exit_losses <span class="op">=</span> [</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    cross_entropy_on_answer(coda_and_head(H_p), target_ids)</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> H_p <span class="kw">in</span> run_core_exits(tokens, EXITS)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>backbone_loss <span class="op">=</span> <span class="bu">sum</span>(w_k <span class="op">*</span> L_k <span class="cf">for</span> w_k, L_k <span class="kw">in</span> <span class="bu">zip</span>(DEPTH_WEIGHTS, exit_losses))</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>backbone_loss.backward()</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Step B: Post-hoc 95K GRU gate fit on held-out prompts with backbone frozen</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    u_last, surprise, margin, exit_ce <span class="op">=</span> extract_frozen_trajectories(frozen_model, cal_tokens)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> k <span class="kw">in</span> <span class="bu">range</span>(<span class="bu">len</span>(EXITS) <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    feat_k <span class="op">=</span> concat(gate.proj(u_last[k]), surprise[k], margin[k], gate.pass_emb[k])</span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    h_gru  <span class="op">=</span> gate.gru_cell(feat_k, h_gru)               <span class="co"># [B, 128] trajectory summary</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    p_cont <span class="op">=</span> torch.sigmoid(gate.head(h_gru))            <span class="co"># continue if gain &gt; loop fee</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>gate_loss <span class="op">=</span> stick_breaking_expected_cost(p_cont, exit_ce, LOOP_FEES)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="evaluation-suite" class="level2">
@@ -2470,6 +2477,10 @@ body.quarto-dark .bi-qx-fig {
 <li><strong>Pruning trade-offs, direct-answer scope, and lookahead limits.</strong> Pruning to <code>1.98B</code> without code-weighted expert selection drops <code>MMLU</code> to random chance and <code>HumanEval</code> and <code>LiveCodeBench</code> to near zero. Multi-digit <code>GSM8K</code> fails without scratchpads, verbal chain-of-thought on our <code>1.98B</code> distilled model degrades at 16 passes, and on <code>SokoBench</code> the model solves only 3 of 11 short 1–4 move boards (only 1 of 108 boards when wall bumps are disallowed) and 0 of 97 boards requiring 5 or more moves.</li>
 </ul>
 <p><strong>Future work.</strong> First, we plan to run matched LoRA direct-answer training on the 3-pass <code>26.1B</code> parent, evaluate <code>TML-d24-varloop-research</code>, add multi-seed confidence intervals on larger test splits, and calibrate post-hoc gates against tuned KL and margin thresholds across diverse prompt formats. Second, picking one pass count at prefill for the whole answer was a simple shortcut to output <code>\boxed{}</code> answers and is not the right design for long generation or chain of thought. Next, we plan to test <strong>per-token loop allocation</strong> inside joint chain-of-thought training, so the model runs 1 pass on easy words and spends deep loops only on hard math, branching, or grid steps. We also plan to explore more robust memory and residual connection structures, removing <code>S</code> if Stage-2 ablations confirm <code>H</code> suffices, to propagate information across passes more efficiently and adaptively.</p>
+</section>
+<section id="acknowledgments-and-disclosure" class="level2">
+<h2 class="anchored" data-anchor-id="acknowledgments-and-disclosure">Acknowledgments and Disclosure</h2>
+<p>AI tools helped with code, evaluation scripts, reference checks, and editing. The author designed the experiments, ran the GPU jobs, and checked all numbers and claims.</p>
 </section>
 <section id="appendix-benchmarks" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-benchmarks">Appendix A: Additional Benchmark Details and Full 16-Pass Table</h2>
@@ -2716,23 +2727,19 @@ body.quarto-dark .bi-qx-fig {
 </tbody>
 </table>
 </section>
-<section id="acknowledgments-and-disclosure" class="level2">
-<h2 class="anchored" data-anchor-id="acknowledgments-and-disclosure">Acknowledgments and Disclosure</h2>
-<p>AI tools helped with code, evaluation scripts, reference checks, and editing. The author designed the experiments, ran the GPU jobs, and checked all numbers and claims.</p>
-</section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026inklingbaby</span>,</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Pruning a Pretrained Looped {MoE} to a 10-Slot Multi-Pass Reasoning Core},</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Pruning a Looped {MoE} into a Compact Multi-Pass Reasoning Core},</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = <span class="st">dec</span>,</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
 <span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">url</span>          = {https://tinkerings.dev/posts/baby-inkling/},</span>
 <span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="references" class="level2">
-<h2 class="anchored" data-anchor-id="references">References</h2>
+<section id="references-1" class="level2">
+<h2 class="anchored" data-anchor-id="references-1">References</h2>
 <div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
 <div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[1] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
