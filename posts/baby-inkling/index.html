@@ -8,7 +8,7 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-17">
-<meta name="description" content="We prune a 26.1B looped MoE down to 1.98B on a 10-slot KV cache. It stops after 1 pass on trivia, loops up to 16 passes on hard logic, and beats its 26.1B parent on deep chains.">
+<meta name="description" content="We prune Inkling-2-Mini (26.1B, fixed at 3 passes) to a 1.98B looped model on a flat 10-slot KV cache. Trained on direct answers across deep loops, it solves 65% of 6-8 hop lookups where its untrained 3-pass parent scores 5%, and a post-hoc halting gate saves 58% of passes on 1-16 hop chains.">
 
 <title>Inkling Baby – Tinkerings</title>
 <style>
@@ -351,22 +351,22 @@ div.csl-indent {
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
-  <li><a href="#reasoning-effort-scales-with-objective-difficulty" id="toc-reasoning-effort-scales-with-objective-difficulty" class="nav-link" data-scroll-target="#reasoning-effort-scales-with-objective-difficulty">1. Reasoning Effort Scales With Objective Difficulty</a></li>
-  <li><a href="#iso-compute-comparison-against-the-26.1b-parent" id="toc-iso-compute-comparison-against-the-26.1b-parent" class="nav-link" data-scroll-target="#iso-compute-comparison-against-the-26.1b-parent">2. Iso-Compute Comparison Against the <code>26.1B</code> Parent</a></li>
-  <li><a href="#breaking-the-teacher-ceiling-and-unseen-puzzle-scaling-1..32-passes" id="toc-breaking-the-teacher-ceiling-and-unseen-puzzle-scaling-1..32-passes" class="nav-link" data-scroll-target="#breaking-the-teacher-ceiling-and-unseen-puzzle-scaling-1..32-passes">3. Breaking the Teacher Ceiling and Unseen Puzzle Scaling (<code>1..32</code> Passes)</a></li>
-  <li><a href="#early-stopping-regret-and-compute-savings" id="toc-early-stopping-regret-and-compute-savings" class="nav-link" data-scroll-target="#early-stopping-regret-and-compute-savings">4. Early-Stopping Regret and Compute Savings</a></li>
+  <li><a href="#post-hoc-gate-allocation-on-n-hop-versus-uncalibrated-formats" id="toc-post-hoc-gate-allocation-on-n-hop-versus-uncalibrated-formats" class="nav-link" data-scroll-target="#post-hoc-gate-allocation-on-n-hop-versus-uncalibrated-formats">1. Post-Hoc Gate Allocation on <code>N-Hop</code> Versus Uncalibrated Formats</a></li>
+  <li><a href="#iso-compute-comparison-against-the-zero-shot-26.1b-parent" id="toc-iso-compute-comparison-against-the-zero-shot-26.1b-parent" class="nav-link" data-scroll-target="#iso-compute-comparison-against-the-zero-shot-26.1b-parent">2. Iso-Compute Comparison Against the Zero-Shot <code>26.1B</code> Parent</a></li>
+  <li><a href="#deep-loop-scaling-1..32-passes-controls-and-unseen-puzzles" id="toc-deep-loop-scaling-1..32-passes-controls-and-unseen-puzzles" class="nav-link" data-scroll-target="#deep-loop-scaling-1..32-passes-controls-and-unseen-puzzles">3. Deep-Loop Scaling (<code>1..32</code> Passes), Controls, and Unseen Puzzles</a></li>
+  <li><a href="#early-stopping-regret-versus-fixed-pass-budgets" id="toc-early-stopping-regret-versus-fixed-pass-budgets" class="nav-link" data-scroll-target="#early-stopping-regret-versus-fixed-pass-budgets">4. Early-Stopping Regret Versus Fixed Pass Budgets</a></li>
   </ul></li>
   <li><a href="#how-inkling-baby-works" id="toc-how-inkling-baby-works" class="nav-link" data-scroll-target="#how-inkling-baby-works">How Inkling Baby Works</a>
   <ul class="collapse">
   <li><a href="#carving-1.98b-out-of-26.1b-on-a-ten-slot-1-kv-cache" id="toc-carving-1.98b-out-of-26.1b-on-a-ten-slot-1-kv-cache" class="nav-link" data-scroll-target="#carving-1.98b-out-of-26.1b-on-a-ten-slot-1-kv-cache">1. Carving <code>1.98B</code> Out of <code>26.1B</code> on a Ten-Slot <code>1×</code> KV Cache</a></li>
-  <li><a href="#four-lane-highway-h-delta-memory-s-and-trajectory-halting" id="toc-four-lane-highway-h-delta-memory-s-and-trajectory-halting" class="nav-link" data-scroll-target="#four-lane-highway-h-delta-memory-s-and-trajectory-halting">2. Four-Lane Highway <code>H</code>, Delta Memory <code>S</code>, and Trajectory Halting</a></li>
-  <li><a href="#joint-multi-exit-and-halting-gate-training" id="toc-joint-multi-exit-and-halting-gate-training" class="nav-link" data-scroll-target="#joint-multi-exit-and-halting-gate-training">3. Joint Multi-Exit and Halting-Gate Training</a></li>
+  <li><a href="#four-lane-highway-h-delta-memory-s-and-cross-pass-ablation" id="toc-four-lane-highway-h-delta-memory-s-and-cross-pass-ablation" class="nav-link" data-scroll-target="#four-lane-highway-h-delta-memory-s-and-cross-pass-ablation">2. Four-Lane Highway <code>H</code>, Delta Memory <code>S</code>, and Cross-Pass Ablation</a></li>
+  <li><a href="#multi-exit-outcome-training-and-post-hoc-halting-gate" id="toc-multi-exit-outcome-training-and-post-hoc-halting-gate" class="nav-link" data-scroll-target="#multi-exit-outcome-training-and-post-hoc-halting-gate">3. Multi-Exit Outcome Training and Post-Hoc Halting Gate</a></li>
   </ul></li>
   <li><a href="#evaluation-suite" id="toc-evaluation-suite" class="nav-link" data-scroll-target="#evaluation-suite">Data and Evaluation Suite</a></li>
   <li><a href="#related-work" id="toc-related-work" class="nav-link" data-scroll-target="#related-work">Related Work</a></li>
   <li><a href="#limitations-and-future-work" id="toc-limitations-and-future-work" class="nav-link" data-scroll-target="#limitations-and-future-work">Limitations and Future Work</a></li>
   <li><a href="#appendix-benchmarks" id="toc-appendix-benchmarks" class="nav-link" data-scroll-target="#appendix-benchmarks">Appendix A: Additional Benchmark Details and Full 16-Pass Table</a></li>
-  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix B: Training Hyperparameters and Halting Feature Check</a></li>
+  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix B: Training Setup, <code>H × S</code> Ablation, and Exit-Head Check</a></li>
   <li><a href="#acknowledgments-and-disclosure" id="toc-acknowledgments-and-disclosure" class="nav-link" data-scroll-target="#acknowledgments-and-disclosure">Acknowledgments and Disclosure</a></li>
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
@@ -394,7 +394,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    We prune a 26.1B looped MoE down to 1.98B on a 10-slot KV cache. It stops after 1 pass on trivia, loops up to 16 passes on hard logic, and beats its 26.1B parent on deep chains.
+    We prune Inkling-2-Mini (26.1B, fixed at 3 passes) to a 1.98B looped model on a flat 10-slot KV cache. Trained on direct answers across deep loops, it solves 65% of 6-8 hop lookups where its untrained 3-pass parent scores 5%, and a post-hoc halting gate saves 58% of passes on 1-16 hop chains.
   </div>
 </div>
 
@@ -425,23 +425,24 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Abstract</span></p>
-<p><strong>Inkling Baby</strong> is a <code>1.98B</code> looped language model pruned from pretrained <strong>Inkling-2-Mini</strong> (<code>26.1B</code>). Its looping is a function of task difficulty. Its key-value (<code>KV</code>) cache does not grow with loop depth. On factual trivia, extra loops cannot bring back pruned away missing knowledge, so the model stops after <code>1</code> pass. On simple constraint grids it stops in <code>2</code> passes. On multi-step lookups, grid induction, and symbolic logic, it runs more loops. Early stopping keeps regret under <code>1</code> point on core tasks at less than half the compute, and beats the <code>26.1B</code> <code>3</code>-pass parent on deep chains.</p>
+<p>Inkling Baby is a <code>1.98B</code> looped language model pruned from pretrained Inkling-2-Mini (<code>26.1B</code>), which is fixed at 3 passes. Its key-value (<code>KV</code>) cache stays fixed at 10 slots regardless of loop depth. After direct-answer training across deep loops, it solves 65% of 6–8 hop lookups at 8 passes and 50% of 12–16 hop lookups at 32 passes. On those same 6–8 hop chains, a 1-pass trained control stays at 10% and the untrained 3-pass <code>26.1B</code> parent scores 5%. Fitting a <code>95K</code>-parameter halting gate post-hoc on 240 held-out prompts reaches 76.9% across 1–16 hop lookups in 6.65 average passes, keeping regret under 1 point against fixed 16 passes and beating fixed 8 passes in fewer loops. Off <code>N-Hop</code>, on prompt formats absent from those 240 calibration items, the gate does not yet beat a fixed 4-pass schedule, and pruning drops closed-book <code>MMLU</code> to random chance.</p>
 <p>We used three ingredients to make this work.</p>
 <ul>
-<li>Removed the parent model’s <code>3</code>-pass state reset and carried a <code>4</code>-lane residual highway <code>H</code> plus per-token delta memory <code>S</code> on one shared <code>10</code>-slot KV cache.</li>
-<li>Trained direct answers across six loop exits so deeper passes beat the <code>3</code>-pass parent and early passes stay accurate.</li>
-<li>Bolted on a small trajectory gate that reads pass history and memory surprise before the output layers to decide when to stop.</li>
+<li>Removed the parent model’s 3-pass residual reset and carried a 4-lane prompt-anchored highway <code>H</code> plus an exploratory per-token delta memory <code>S</code> on one shared 10-slot KV cache.</li>
+<li>Trained direct answers across six loop exits from 1 to 32 passes so deep passes solve long lookup chains while early passes stay calibrated for early exit.</li>
+<li>Fit a post-hoc <code>GRU</code> trajectory gate on frozen-backbone pass states after joint gate training collapsed to early exit.</li>
 </ul>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>A model should have adaptive compute! Chain-of-thought models think longer by writing more words, so their KV cache grows with every token. Looped Transformers <span class="citation" data-cites="saunshi2025looped karpathy2025cognitivecore"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[2]</a></span> work differently. They refine hidden states in place across recurrent passes at fixed sequence length <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>. To actually save compute, the model has to stop early when it is done and keep looping when the answer is not ready. Simple one-step settling rules failed to do this in earlier looped language models <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span>.</p>
-<p>Instead of pretraining a looped model from scratch on trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>, we start from pretrained <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a></span>. Its middle layers already loop <code>3</code> times during pretraining, and over <code>90%</code> of its <code>26.1B</code> parameters sit in sparse <code>MoE</code> experts. We prune <code>92%</code> of those weights down to <strong><code>1.98B</code></strong> (<code>0.74B</code> active per pass) on a flat <strong><code>10</code>-slot KV cache</strong>. This gives <strong>Inkling Baby</strong> and four main results:</p>
+<p>A reasoning model should spend fewer passes on simple lookups and more passes on multi-step chains. Chain-of-thought models think longer by writing more tokens, so their KV cache grows linearly with scratchpad length. Looped Transformers <span class="citation" data-cites="saunshi2025looped karpathy2025cognitivecore"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[2]</a></span> instead refine hidden states in place across recurrent passes at fixed sequence length <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>.</p>
+<p>Instead of pretraining a looped model from scratch on trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>, we start from pretrained Inkling-2-Mini <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a></span>, released alongside Thinking Machines’ variable-loop research checkpoint <code>TML-d24-varloop-research</code> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>. Its middle layers already loop 3 times during pretraining, and over 90% of its <code>26.1B</code> weights sit in sparse <code>MoE</code> experts. We prune 92% of those static weights down to <code>1.98B</code> on a flat 10-slot KV cache to create Inkling Baby.</p>
+<p>To isolate what drives multi-pass gains, we evaluate Inkling Baby across six candidate exits from 1 to 32 passes against three same-size <code>1.98B</code> controls. <code>Teacher-Distilled Baseline</code> only imitates the 3-pass teacher before direct-answer training. <code>1-Pass Baseline</code> trains on the same direct-answer batches at Pass 1 only. <code>Fixed-16 Ablation</code> trains on the same direct-answer batches with answer loss applied at Pass 16 only. Comparing all four <code>1.98B</code> models and the zero-shot <code>26.1B</code> 3-pass parent gives four main findings:</p>
 <ol type="1">
-<li><strong>Looping effort scales with task difficulty.</strong> On <code>N-Hop</code> lookups with clear step counts (Figure 1A), chosen passes go up steadily with chain length. For datasets without built-in difficulty levels (Figure 1B), we use the <code>26.1B</code> parent model’s error rate as an external proxy for difficulty. Each point in Figure 1B is one dataset. <strong>Inkling Baby</strong> never sees the parent model at test time, yet its gate exits <code>MMLU</code> trivia after <code>1</code> pass and scales up to <code>16</code> passes on the hardest tasks.</li>
-<li><strong>Iso-compute looping beats the <code>26.1B</code> parent on serial reasoning.</strong> Early stopping is not iso-compute, so we also test fixed pass budgets. Running <code>16</code> passes of <strong>Inkling Baby</strong> uses the same active FLOPs per token as <code>3</code> passes of <code>26.1B</code> <code>Inkling-2-Mini</code>, with <code>13×</code> fewer weights and almost <code>5×</code> fewer KV slots. At equal compute, and even at half compute (<code>8</code> passes), <strong>Inkling Baby</strong> beats the <code>26.1B</code> parent on <code>N-Hop</code> and <code>ZebraLogic</code>. On unseen puzzle benchmarks, looping closes most of the <code>13×</code> size gap zero-shot.</li>
-<li><strong>Multi-exit answer training breaks the <code>3</code>-pass teacher ceiling.</strong> Imitating the <code>3</code>-pass teacher cannot solve <code>6</code> to <code>16</code> serial hops, even if we run <code>32</code> passes at test time. Training a <code>1</code>-pass model on the exact same puzzle data also fails. Training across multiple loop exits scales cleanly to <code>32</code> passes and improves zero-shot accuracy on unseen <code>Enigmata</code> <span class="citation" data-cites="chen2025enigmata"><a href="#ref-chen2025enigmata" role="doc-biblioref">[7]</a></span>, <code>HardcoreLogic</code> <span class="citation" data-cites="liang2025hardcorelogic"><a href="#ref-liang2025hardcorelogic" role="doc-biblioref">[8]</a></span>, and <code>Pencil Puzzle Bench</code> <span class="citation" data-cites="waugh2026pencilpuzzle"><a href="#ref-waugh2026pencilpuzzle" role="doc-biblioref">[9]</a></span> tasks.</li>
-<li><strong>Early stopping has low regret and saves over half the passes.</strong> We define regret in a simple way: the best fixed-pass accuracy across <code>1..32</code> passes minus the halting-gate accuracy. On <code>MMLU</code>, <code>N-Hop</code>, and <code>ARC-AGI-2</code>, <strong>Inkling Baby</strong> loses less than <code>1</code> point of regret and cuts <code>31%</code> to <code>93%</code> of <code>16</code>-pass loops. If we train only at Pass 16 (<code>Fixed-16 Ablation</code>), <code>N-Hop</code> regret jumps more than <code>11×</code> and the gate wastes <code>22</code> passes on simple trivia.</li>
+<li><strong>Deep-loop outcome training unlocks 6–16 serial hops, while multi-exit training calibrates early passes.</strong> Both Inkling Baby and <code>Fixed-16 Ablation</code> solve deep 6–16 hop lookups, whereas <code>1-Pass Baseline</code> fails even when looped to 16 passes at test time. Multi-exit supervision does not raise peak 16-pass accuracy, but it lifts early passes over <code>Fixed-16 Ablation</code> across <code>N-Hop</code> and unseen <code>Enigmata</code>.</li>
+<li><strong>At matched or half per-token FLOPs, 8–16 passes beat the untrained 3-pass <code>26.1B</code> parent on multi-hop chains.</strong> Running 16 passes of Inkling Baby matches the per-token active FLOPs of 3 passes of <code>26.1B</code> Inkling-2-Mini in <code>13×</code> fewer weights and <code>4.8×</code> fewer KV slots. On <code>N-Hop</code> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, 8 and 16 passes beat the zero-shot 3-pass parent by a wide margin, though the parent was not fine-tuned on our direct-answer mix.</li>
+<li><strong>Same-weight looping transfers zero-shot to unseen grid induction, while above-chance symbolic recall stays flat.</strong> Pass 1 and Pass 16 share identical weights, so extra passes lift unseen <code>HardcoreLogic-Grid</code> <span class="citation" data-cites="liang2025hardcorelogic"><a href="#ref-liang2025hardcorelogic" role="doc-biblioref">[8]</a></span> and <code>ARC-AGI-2</code> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[9]</a></span> purely through extra recurrent compute. Above-chance <code>BIG-Bench Hard</code> stays flat across all 32 passes, while pruning drops closed-book <code>MMLU</code> and binary <code>SATBench</code> to chance.</li>
+<li><strong>A post-hoc halting gate saves 58% of passes on <code>N-Hop</code>, while joint gate training and off-format extrapolation show clear limits.</strong> Training the gate jointly with the backbone collapsed to roughly 2 passes outside <code>N-Hop</code>, confirming Popescu et al. <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[10]</a></span>. Refitting the <code>95K</code> gate post-hoc on 240 held-out <code>N-Hop</code> and procedural <code>Einstein</code> prompts keeps regret under 1 point on <code>N-Hop</code> and beats <code>Fixed-16</code>’s gate. Outside <code>N-Hop</code>, on prompt formats absent from those 240 calibration items, a fixed 4-pass schedule still beats the gate.</li>
 </ol>
 <style>
 .bi-ds-fig {
@@ -520,18 +521,18 @@ body.quarto-dark .bi-ds-fig {
 
 <div class="bi-ds-fig">
   <div class="bi-ds-leg">
-    <span class="bi-ds-item"><span class="bi-ds-line" style="color:var(--ds-tier)"></span>Within-Task Hop Depth (N-Hop)</span>
-    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:var(--ds-baby)"></span>In-Domain Datasets</span>
-    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:var(--ds-ood)"></span>Unseen OOD Datasets</span>
-    <span class="bi-ds-item"><span class="bi-ds-line dash" style="color:var(--ds-baby)"></span>Log-Pass Trend (R² = 0.88, ρ = +0.94)</span>
-    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:transparent;border:2px solid var(--ds-warn)"></span>Fixed-16 Misfire (22.5p)</span>
+    <span class="bi-ds-item"><span class="bi-ds-line" style="color:var(--ds-tier)"></span>All 8 N-Hop Tiers (1..16h, ρ = +0.36)</span>
+    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:var(--ds-baby)"></span>Calibrated Format (Einstein 3–4h)</span>
+    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:var(--ds-ood)"></span>Uncalibrated Formats (9 Benchmarks, ρ = +0.38)</span>
+    <span class="bi-ds-item"><span class="bi-ds-line dash" style="color:var(--r-muted)"></span>Fixed-4 Reference (4.0p)</span>
+    <span class="bi-ds-item"><span class="bi-ds-dot" style="background:transparent;border:2px solid var(--ds-warn)"></span>Fixed-16 MMLU (22.5p)</span>
   </div>
 
-  <svg viewbox="0 0 940 332" role="img" aria-label="Two upward-sloping effort-versus-difficulty plots. Panel A plots adaptive passes chosen by Inkling Baby against explicit serial hop count on N-Hop, rising monotonically from 2.40p (1-hop) to 4.00p (2-hop), 4.80p (3-hop), 7.00p (4-hop), and 8.75p mean up to 11.2p (6-16 hops). Panel B plots adaptive passes (log2 scale, 1p to 32p) against 26.1B Parent Error Rate (100% minus Parent 3p accuracy) across seven non-hop datasets and subtasks, showing a clean upward-sloping diagonal from MMLU OOD (20.6% error, 1.05p) through Stack, ZebraLogic, and FOLIO up to GSM8K Direct, Reasoning Core, and Navigation OOD (15.6p to 32.0p).">
-    <!-- ================= PANEL A: EXPLICIT STEP COUNT (N-HOP 1 -> 2 -> 3 -> 4 -> 6-16 HOPS) ================= -->
-    <!-- x positions: 76 (1h), 156 (2h), 236 (3h), 316 (4h), 404 (6-16h) across x=[56..428] -->
+  <svg viewbox="0 0 940 332" role="img" aria-label="Two panels showing post-hoc halting gate pass counts across all eight N-Hop tiers (Panel A) and all ten non-hop benchmarks plotted against 26.1B parent error rate (Panel B). Panel A plots 1h (2.4p), 2h (4.0p), 3h (4.8p), 4h (7.0p), 6h (11.2p), 8h (5.0p), 12h (8.5p), and 16h (10.3p), reaching 76.9% accuracy at 6.65 mean passes versus 69.4% at fixed 8 passes. Panel B plots all ten non-hop benchmarks without omissions: ARC-AGI-2 (3.5% error, 11.0p), MMLU (20.6%, 1.05p), Hardcore-Grid (27.3%, 1.00p), Pencil Puzzle (31.2%, 1.00p), BBH (41.3%, 30.6p), Einstein 3-4h (41.7%, 2.12p), Enigmata (42.2%, 3.95p), SATBench (47.5%, 2.75p), Hardcore-Contra (54.8%, 6.96p), and Reasoning Core (69.8%, 15.6p).">
+    <!-- ================= PANEL A: ALL 8 N-HOP TIERS (1, 2, 3, 4, 6, 8, 12, 16 HOPS) ================= -->
+    <!-- x positions: 68, 117, 166, 215, 264, 313, 362, 411 across x=[56..430] -->
     <!-- y=[44..284] (height 240, 0..12 passes -> 20 px per pass: y = 284 - p * 20) -->
-    <text x="20" y="20" fill="var(--r-ink)" font-size="12.0" font-weight="700">Panel A · Tasks With Step Labels (Serial Hop Depth)</text>
+    <text x="20" y="20" fill="var(--r-ink)" font-size="12.0" font-weight="700">Panel A · All 8 N-Hop Tiers (20 Items / Tier)</text>
 
     <!-- Horizontal gridlines: 0p (284), 3p (224), 6p (164), 9p (104), 12p (44) -->
     <line x1="56" y1="284" x2="430" y2="284" stroke="var(--r-line)" stroke-width="1.2"></line>
@@ -548,50 +549,53 @@ body.quarto-dark .bi-ds-fig {
       <text x="48" y="48">12p</text>
     </g>
 
-    <g fill="var(--r-ink)" font-size="10.0" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="82" y1="284" x2="82" y2="289" stroke="var(--r-muted)"></line><text x="82" y="302">1-Hop</text>
-      <line x1="160" y1="284" x2="160" y2="289" stroke="var(--r-muted)"></line><text x="160" y="302">2-Hop</text>
-      <line x1="238" y1="284" x2="238" y2="289" stroke="var(--r-muted)"></line><text x="238" y="302">3-Hop</text>
-      <line x1="316" y1="284" x2="316" y2="289" stroke="var(--r-muted)"></line><text x="316" y="302">4-Hop</text>
-      <line x1="398" y1="284" x2="398" y2="289" stroke="var(--r-muted)"></line><text x="398" y="302">6–16h</text>
+    <g fill="var(--r-ink)" font-size="9.5" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
+      <line x1="68" y1="284" x2="68" y2="289" stroke="var(--r-muted)"></line><text x="68" y="302">1h</text>
+      <line x1="117" y1="284" x2="117" y2="289" stroke="var(--r-muted)"></line><text x="117" y="302">2h</text>
+      <line x1="166" y1="284" x2="166" y2="289" stroke="var(--r-muted)"></line><text x="166" y="302">3h</text>
+      <line x1="215" y1="284" x2="215" y2="289" stroke="var(--r-muted)"></line><text x="215" y="302">4h</text>
+      <line x1="264" y1="284" x2="264" y2="289" stroke="var(--r-muted)"></line><text x="264" y="302">6h</text>
+      <line x1="313" y1="284" x2="313" y2="289" stroke="var(--r-muted)"></line><text x="313" y="302">8h</text>
+      <line x1="362" y1="284" x2="362" y2="289" stroke="var(--r-muted)"></line><text x="362" y="302">12h</text>
+      <line x1="411" y1="284" x2="411" y2="289" stroke="var(--r-muted)"></line><text x="411" y="302">16h</text>
     </g>
-    <text x="243" y="323" text-anchor="middle" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">Required Lookup Hops → Chosen Passes</text>
+    <text x="243" y="323" text-anchor="middle" fill="var(--r-muted)" font-size="10.2" font-family="ui-monospace, monospace">Required Hops · Mean 6.65p (76.9% vs Fixed-8 69.4%)</text>
 
-    <!-- Shaded area under Panel A curve:
-         1h: 2.40p->236.0, 2h: 4.00p->204.0, 3h: 4.80p->188.0, 4h: 7.00p->144.0, 6-16h: 8.75p->109.0 (whisker up to 11.2p->60.0) -->
-    <polygon fill="var(--ds-tier-bg)" points="82,284 82,236.0 160,204.0 238,188.0 316,144.0 398,109.0 398,284"></polygon>
+    <!-- Shaded area under Panel A curve -->
+    <polygon fill="var(--ds-tier-bg)" points="68,284 68,236.0 117,204.0 166,188.0 215,144.0 264,60.0 313,184.0 362,114.0 411,78.0 411,284"></polygon>
 
-    <!-- Range whisker on 6-16h up to 6-hop peak 11.2p (y=60.0) -->
-    <line x1="398" y1="109.0" x2="398" y2="60.0" stroke="var(--ds-tier)" stroke-width="1.8" stroke-dasharray="3,2.5"></line>
-    <line x1="392" y1="60.0" x2="404" y2="60.0" stroke="var(--ds-tier)" stroke-width="1.8"></line>
-    <text x="386" y="64" text-anchor="end" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-tier)">up to 11.2p</text>
-
-    <polyline fill="none" stroke="var(--ds-tier)" stroke-width="3.0" stroke-linejoin="round" stroke-linecap="round" points="82,236.0 160,204.0 238,188.0 316,144.0 398,109.0"></polyline>
+    <polyline fill="none" stroke="var(--ds-tier)" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" points="68,236.0 117,204.0 166,188.0 215,144.0 264,60.0 313,184.0 362,114.0 411,78.0"></polyline>
     <g fill="var(--ds-tier)" stroke="var(--r-bg)" stroke-width="1.4">
-      <circle cx="82" cy="236.0" r="4.6"></circle>
-      <circle cx="160" cy="204.0" r="4.6"></circle>
-      <circle cx="238" cy="188.0" r="4.6"></circle>
-      <circle cx="316" cy="144.0" r="4.6"></circle>
-      <circle cx="398" cy="109.0" r="5.0"></circle>
+      <circle cx="68" cy="236.0" r="4.3"></circle>
+      <circle cx="117" cy="204.0" r="4.3"></circle>
+      <circle cx="166" cy="188.0" r="4.3"></circle>
+      <circle cx="215" cy="144.0" r="4.3"></circle>
+      <circle cx="264" cy="60.0" r="4.5"></circle>
+      <circle cx="313" cy="184.0" r="4.3"></circle>
+      <circle cx="362" cy="114.0" r="4.3"></circle>
+      <circle cx="411" cy="78.0" r="4.5"></circle>
     </g>
 
-    <g font-size="9.3" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-tier)" text-anchor="middle">
-      <text x="82" y="225">2.4p</text>
-      <text x="160" y="193">4.0p</text>
-      <text x="238" y="177">4.8p</text>
-      <text x="316" y="133">7.0p</text>
-      <text x="398" y="125">8.8p</text>
+    <g font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-tier)" text-anchor="middle">
+      <text x="68" y="226">2.4p</text>
+      <text x="117" y="194">4.0p</text>
+      <text x="166" y="178">4.8p</text>
+      <text x="215" y="134">7.0p</text>
+      <text x="264" y="51">11.2p</text>
+      <text x="313" y="199">5.0p</text>
+      <text x="362" y="104">8.5p</text>
+      <text x="411" y="68">10.3p</text>
     </g>
 
-    <!-- ================= PANEL B: DATASETS WITHOUT STEP LABELS (PARENT 26.1B ERROR VS CHOSEN PASSES) ================= -->
-    <!-- x=[516..900] (width 384, Parent Error 15%..75% -> 6.4 px per %) -->
+    <!-- ================= PANEL B: ALL 10 NON-HOP BENCHMARKS (NO OMISSIONS) ================= -->
+    <!-- x=[516..900] (width 384, Parent Error 0%..75% -> 5.12 px per %: x = 516 + err * 5.12) -->
     <!-- y=[44..284] (height 240, log2 passes 1p..32p -> 48 px per octave: 1p=284, 2p=236, 4p=188, 8p=140, 16p=92, 32p=44) -->
-    <text x="486" y="20" fill="var(--r-ink)" font-size="12.0" font-weight="700">Panel B · Tasks Without Step Labels (Parent Error Proxy)</text>
+    <text x="486" y="20" fill="var(--r-ink)" font-size="12.0" font-weight="700">Panel B · All 10 Non-Hop Benchmarks vs. Parent Error</text>
 
-    <!-- Horizontal gridlines: 1p (284), 2p (236), 4p (188), 8p (140), 16p (92), 32p (44) -->
+    <!-- Horizontal gridlines -->
     <line x1="516" y1="284" x2="904" y2="284" stroke="var(--r-line)" stroke-width="1.2"></line>
     <line x1="516" y1="236" x2="904" y2="236" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="516" y1="188" x2="904" y2="188" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <line x1="516" y1="188" x2="904" y2="188" stroke="var(--r-muted)" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.7"></line>
     <line x1="516" y1="140" x2="904" y2="140" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
     <line x1="516" y1="92" x2="904" y2="92" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
     <line x1="516" y1="44" x2="904" y2="44" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
@@ -605,61 +609,67 @@ body.quarto-dark .bi-ds-fig {
       <text x="508" y="48">32p</text>
     </g>
 
-    <!-- X ticks: 20% (548.0), 35% (644.0), 50% (740.0), 65% (836.0) -->
+    <!-- X ticks: 0% (516), 20% (618.4), 40% (720.8), 60% (823.2), 75% (900) -->
     <g fill="var(--r-ink)" font-size="10.0" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="548" y1="284" x2="548" y2="289" stroke="var(--r-muted)"></line><text x="548" y="302">20%</text>
-      <line x1="644" y1="284" x2="644" y2="289" stroke="var(--r-muted)"></line><text x="644" y="302">35%</text>
-      <line x1="740" y1="284" x2="740" y2="289" stroke="var(--r-muted)"></line><text x="740" y="302">50%</text>
-      <line x1="836" y1="284" x2="836" y2="289" stroke="var(--r-muted)"></line><text x="836" y="302">65%</text>
+      <line x1="516.0" y1="284" x2="516.0" y2="289" stroke="var(--r-muted)"></line><text x="516.0" y="302">0%</text>
+      <line x1="618.4" y1="284" x2="618.4" y2="289" stroke="var(--r-muted)"></line><text x="618.4" y="302">20%</text>
+      <line x1="720.8" y1="284" x2="720.8" y2="289" stroke="var(--r-muted)"></line><text x="720.8" y="302">40%</text>
+      <line x1="823.2" y1="284" x2="823.2" y2="289" stroke="var(--r-muted)"></line><text x="823.2" y="302">60%</text>
+      <line x1="900.0" y1="284" x2="900.0" y2="289" stroke="var(--r-muted)"></line><text x="900.0" y="302">75%</text>
     </g>
-    <text x="710" y="323" text-anchor="middle" fill="var(--r-muted)" font-size="10.5" font-family="ui-monospace, monospace">26.1B Parent Error Rate (100% − Parent 3p Acc) → Harder</text>
+    <text x="710" y="323" text-anchor="middle" fill="var(--r-muted)" font-size="10.2" font-family="ui-monospace, monospace">26.1B Parent Error Rate (100% − Parent 3p Acc)</text>
 
-    <!-- Upward-sloping OLS trendline in log2(passes): (577.4, 284.0) -> (887.2, 44.1) -->
-    <line x1="577.4" y1="284.0" x2="887.2" y2="44.1" stroke="var(--ds-baby)" stroke-width="2.2" stroke-dasharray="6,4" opacity="0.75"></line>
+    <!-- Fixed-16 Ablation MMLU misfire outlier at (621.5, 68.4) -->
+    <line x1="621.5" y1="273" x2="621.5" y2="76" stroke="var(--ds-warn)" stroke-width="1.2" stroke-dasharray="3,3" opacity="0.7"></line>
+    <circle cx="621.5" cy="68.4" r="4.8" fill="none" stroke="var(--ds-warn)" stroke-width="2.0"></circle>
+    <text x="613" y="66" text-anchor="end" font-size="8.3" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-warn)">Fix-16 MMLU 22.5p</text>
 
-    <!-- Fixed-16 Ablation MMLU misfire outlier at (551.8, 68.4) directly above MMLU (551.8, 280.6) -->
-    <line x1="551.8" y1="273" x2="551.8" y2="76" stroke="var(--ds-warn)" stroke-width="1.3" stroke-dasharray="3,3" opacity="0.7"></line>
-    <circle cx="551.8" cy="68.4" r="5.2" fill="none" stroke="var(--ds-warn)" stroke-width="2.1"></circle>
-    <text x="562" y="67" font-size="8.7" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-warn)">Fixed-16 MMLU</text>
-    <text x="562" y="78" font-size="8.4" font-family="ui-monospace, monospace" fill="var(--ds-warn)">wastes 22.5p</text>
+    <!-- All 10 Non-Hop Benchmark Points -->
+    <!-- 1. ARC-AGI-2 (3.5%, 10.97p): (533.9, 118.1) -->
+    <circle cx="533.9" cy="118.1" r="4.8" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="542" y="121" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">ARC-AGI-2 11.0p</text>
 
-    <!-- 7 Dataset / Subtask Points -->
-    <!-- 1. MMLU [OOD]: (551.8, 280.6) -->
-    <circle cx="551.8" cy="280.6" r="5.2" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="561" y="277" font-size="8.9" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">MMLU [OOD] 1.05p</text>
+    <!-- 2. MMLU (20.6%, 1.05p): (621.5, 280.6) -->
+    <circle cx="621.5" cy="280.6" r="4.8" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="613" y="276" text-anchor="end" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">MMLU 1.05p</text>
 
-    <!-- 2. Enigmata Stack [OOD]: (676.0, 236.0) -->
-    <circle cx="676.0" cy="236.0" r="5.0" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="668" y="249" text-anchor="end" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Stack [OOD] 2.0p</text>
+    <!-- 3 & 4. Hardcore-Grid (27.3%, 1.0p) & Pencil Puzzle (31.2%, 1.0p) -->
+    <circle cx="656.0" cy="284.0" r="4.6" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <circle cx="675.9" cy="284.0" r="4.6" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="684" y="276" font-size="8.3" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Hardcore &amp; Pencil 1.0p</text>
 
-    <!-- 3. ZebraLogic: (686.9, 232.0) -->
-    <circle cx="686.9" cy="232.0" r="5.0" fill="var(--ds-baby)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="696" y="235" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-baby)">ZebraLogic 2.1p</text>
+    <!-- 5. BBH (41.3%, 30.61p): (727.3, 47.1) -->
+    <circle cx="727.3" cy="47.1" r="4.8" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="736" y="51" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">BBH 30.6p</text>
 
-    <!-- 4. Enigmata FOLIO [OOD]: (692.0, 191.6) -->
-    <circle cx="692.0" cy="191.6" r="5.0" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="683" y="188" text-anchor="end" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">FOLIO [OOD] 3.8p</text>
+    <!-- 6. Einstein 3-4h (41.7%, 2.12p): (729.4, 232.0) -->
+    <circle cx="729.4" cy="232.0" r="5.0" fill="var(--ds-baby)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="721" y="235" text-anchor="end" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-baby)">Einstein 3–4h 2.1p</text>
 
-    <!-- 5. GSM8K Direct: (793.1, 80.1) -->
-    <circle cx="793.1" cy="80.1" r="5.0" fill="var(--ds-baby)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="784" y="78" text-anchor="end" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-baby)">GSM8K Direct 19.0p</text>
+    <!-- 7. Enigmata (42.2%, 3.95p): (731.9, 188.9) -->
+    <circle cx="731.9" cy="188.9" r="4.8" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="723" y="184" text-anchor="end" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Enigmata 4.0p</text>
 
-    <!-- 6. Reasoning Core: (866.7, 93.9) -->
-    <circle cx="866.7" cy="93.9" r="5.2" fill="var(--ds-baby)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="860" y="110" text-anchor="end" font-size="8.9" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-baby)">Reasoning Core 15.6p</text>
+    <!-- 8. SATBench (47.5%, 2.75p): (759.2, 213.9) -->
+    <circle cx="759.2" cy="213.9" r="4.6" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="768" y="217" font-size="8.3" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">SATBench 2.8p</text>
 
-    <!-- 7. Enigmata Navigation [OOD]: (846.9, 44.0) -->
-    <circle cx="846.9" cy="44.0" r="5.0" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="838" y="48" text-anchor="end" font-size="8.8" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Nav [OOD] 32.0p</text>
+    <!-- 9. Hardcore-Contra (54.8%, 6.96p): (796.6, 149.6) -->
+    <circle cx="796.6" cy="149.6" r="4.6" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="805" y="153" font-size="8.3" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Contra 7.0p</text>
+
+    <!-- 10. Reasoning Core (69.8%, 15.56p): (873.3, 93.9) -->
+    <circle cx="873.3" cy="93.9" r="5.0" fill="var(--ds-ood)" stroke="var(--r-bg)" stroke-width="1.3"></circle>
+    <text x="865" y="92" text-anchor="end" font-size="8.4" font-weight="700" font-family="ui-monospace, monospace" fill="var(--ds-ood)">Reasoning Core 15.6p</text>
   </svg>
 
   <div class="bi-ds-cap">
-    <strong>Figure 1.</strong> Passes chosen by <code>Inkling Baby</code> rise with hop count on <code>N-Hop</code> (Panel A) and track the <code>26.1B</code> parent model's error rate across benchmarks without step labels (Panel B).
+    <strong>Figure 1.</strong> Post-hoc halting gate pass counts across all eight <code>N-Hop</code> tiers (Panel A) and all ten non-hop benchmarks plotted against 3-pass <code>26.1B</code> parent error rate (Panel B).
   </div>
 </div>
 
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Model size, KV cache slots, reasoning accuracy, and trivia pass counts for Inkling-2-Mini versus Inkling Baby.</caption>
+<caption><strong>Table 1.</strong> Model size, KV cache slots, direct-answer accuracy, and N-Hop pass usage for pretrained Inkling-2-Mini versus Inkling Baby.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Model</th>
@@ -668,128 +678,128 @@ body.quarto-dark .bi-ds-fig {
 <th style="text-align: right;" data-quarto-table-cell-role="th">Schedule</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">N-Hop 2–8h</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Hard 6–8h</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ZebraLogic</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Enigmata OOD</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">MMLU Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Einstein 3–4h</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Hardcore-Grid</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">BBH</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>Inkling-2-Mini</code></td>
+<td><code>Inkling-2-Mini (Zero-Shot)</code></td>
 <td style="text-align: right;"><code>26.1B</code></td>
 <td style="text-align: right;"><code>48</code></td>
 <td style="text-align: right;"><code>Fixed 3p</code></td>
 <td class="grp-left" style="text-align: right;"><code>48.0%</code></td>
 <td style="text-align: right;"><code>5.0%</code></td>
 <td style="text-align: right;"><code>58.3%</code></td>
-<td style="text-align: right;"><strong><code>57.8%</code></strong></td>
-<td class="grp-left" style="text-align: right;"><strong><code>79.4%</code></strong></td>
-<td style="text-align: right;"><code>3.00p</code></td>
+<td style="text-align: right;"><strong><code>72.7%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>58.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>79.4%</code></strong></td>
 </tr>
 <tr class="even">
-<td><strong><code>Inkling Baby</code></strong></td>
+<td><code>Inkling Baby</code></td>
 <td style="text-align: right;"><strong><code>1.98B</code></strong></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
 <td style="text-align: right;"><code>Fixed 16p</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>85.0%</code></strong></td>
 <td style="text-align: right;"><strong><code>65.0%</code></strong></td>
 <td style="text-align: right;"><strong><code>61.7%</code></strong></td>
-<td style="text-align: right;"><code>54.2%</code></td>
-<td class="grp-left" style="text-align: right;"><code>24.8%</code></td>
-<td style="text-align: right;"><code>16.00p</code></td>
+<td style="text-align: right;"><code>64.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.8%</code></td>
+<td style="text-align: right;"><code>24.8%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Inkling Baby · Adaptive</code></strong></td>
+<td><code>Inkling Baby · Post-Hoc Gate</code></td>
 <td style="text-align: right;"><strong><code>1.98B</code></strong></td>
 <td style="text-align: right;"><strong><code>10</code></strong></td>
-<td style="text-align: right;"><strong><code>Halting Gate</code></strong></td>
+<td style="text-align: right;"><code>6.4p on 2–8h</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>85.0%</code></strong></td>
 <td style="text-align: right;"><code>62.5%</code></td>
 <td style="text-align: right;"><strong><code>61.7%</code></strong></td>
-<td style="text-align: right;"><code>49.4%</code></td>
-<td class="grp-left" style="text-align: right;"><code>25.0%</code></td>
-<td style="text-align: right;"><strong><code>1.05p</code></strong></td>
+<td style="text-align: right;"><code>58.8%</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.9%</code></td>
+<td style="text-align: right;"><code>25.0%</code></td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<section id="reasoning-effort-scales-with-objective-difficulty" class="level3">
-<h3 class="anchored" data-anchor-id="reasoning-effort-scales-with-objective-difficulty">1. Reasoning Effort Scales With Objective Difficulty</h3>
-<p>At test time, the halting gate picks a pass count once at the end of prefill. Every answer token then runs that same number of passes on the shared <code>10</code>-slot KV cache. To check if effort grows with task difficulty, we look at two settings. On <code>N-Hop</code> (Figure 1A), the number of hops gives an exact step count. For datasets that do not have clear difficulty tiers (Figure 1B), we measure task hardness using the <code>26.1B</code> parent model’s error rate on <code>3</code> passes. Each dot in Figure 1B is a benchmark. Even though <strong>Inkling Baby</strong> never sees the parent model at test time, its chosen pass count climbs cleanly with parent error rate.</p>
-<p>Table 2 shows why multi-exit training is needed for this behavior. We compare <strong><code>Inkling Baby</code></strong> against two controls of the exact same size. <strong><code>Fixed-16 Ablation</code></strong> trains on the same <code>15,274</code> problems, but applies answer loss only at Pass 16. <strong><code>Teacher-Distilled Baseline</code></strong> only imitates the <code>3</code>-pass teacher before outcome training.</p>
+<section id="post-hoc-gate-allocation-on-n-hop-versus-uncalibrated-formats" class="level3">
+<h3 class="anchored" data-anchor-id="post-hoc-gate-allocation-on-n-hop-versus-uncalibrated-formats">1. Post-Hoc Gate Allocation on <code>N-Hop</code> Versus Uncalibrated Formats</h3>
+<p>At test time, our halting gate chooses one pass count at the end of prefill, and every decoded answer token runs that pass count against the shared 10-slot KV cache. Training this <code>95K</code>-parameter <code>GRU</code> gate jointly with the backbone during Stage 2 collapsed to roughly 2 passes on almost every benchmark outside <code>N-Hop</code>. That failure matches Popescu et al.’s finding that joint halting heads drift while backbone representations are still changing <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[10]</a></span>. All reported adaptive results therefore refit the <code>95K</code> gate from scratch after Stage 2 on 240 held-out <code>N-Hop</code> and procedural <code>Einstein</code> prompts with the backbone frozen, using the exact same fitting script across Inkling Baby, <code>Fixed-16 Ablation</code>, and <code>Teacher-Distilled Baseline</code>.</p>
+<p>Figure 1 plots every evaluated tier and benchmark without omissions. In Figure 1A, chosen passes across all eight <code>N-Hop</code> tiers climb from 1-hop to 6-hop, dip at 8-hop, and rise again on 12-hop and 16-hop, beating fixed 8-pass accuracy in fewer average passes. In Figure 1B, across all ten non-hop benchmarks ordered by 3-pass <code>26.1B</code> parent error rate, the 240-prompt gate separates <code>MMLU</code>, procedural <code>Einstein</code> grids, <code>Enigmata</code>, and <code>Reasoning Core</code>, but misfires on unseen formats absent from calibration. In particular, it stops at Pass 1 on binary <code>Hardcore-Grid</code> and <code>Pencil Puzzle</code> boards and over-loops on <code>ARC-AGI-2</code> and <code>BIG-Bench Hard</code>.</p>
+<p>Table 2 compares the collapsed joint gate against identical post-hoc gate fitting across all three <code>1.98B</code> backbones:</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Chosen pass counts across hop tiers and benchmarks ordered by 26.1B parent error rate, plus Pass-1 Enigmata accuracy.</caption>
+<caption><strong>Table 2.</strong> Joint versus post-hoc halting gate behavior across 1.98B backbones on N-Hop 1–16h, Pass-1 Enigmata accuracy, and selected pass counts.</caption>
 <thead>
 <tr class="header">
-<th data-quarto-table-cell-role="th">Model + Halting Gate</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ZebraLogic</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Enigmata</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Hop 2h</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Hop 3–4h</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Hop 6–8h</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Reasoning Core</th>
+<th data-quarto-table-cell-role="th">Backbone &amp; Gate Fit</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">N-Hop Acc</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">N-Hop Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Hop ρ</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Enigmata 1p</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Einstein</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Enigmata</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">BBH</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>26.1B Parent Error</code></td>
-<td class="grp-left" style="text-align: right;"><em><code>20.6%</code></em></td>
-<td style="text-align: right;"><em><code>41.7%</code></em></td>
-<td style="text-align: right;"><em><code>42.2%</code></em></td>
-<td style="text-align: right;"><em><code>0.0%</code></em></td>
-<td style="text-align: right;"><em><code>35.0%</code></em></td>
-<td style="text-align: right;"><em><code>95.0%</code></em></td>
-<td style="text-align: right;"><em><code>69.8%</code></em></td>
-<td class="grp-left" style="text-align: right;"><code>—</code></td>
+<td><code>Inkling Baby · Joint Gate</code></td>
+<td class="grp-left" style="text-align: right;"><code>61.9%</code></td>
+<td style="text-align: right;"><code>5.22p</code></td>
+<td style="text-align: right;"><code>+0.22</code></td>
+<td class="grp-left" style="text-align: right;"><code>47.0%</code></td>
+<td style="text-align: right;"><code>2.00p</code></td>
+<td style="text-align: right;"><code>2.00p</code></td>
+<td style="text-align: right;"><code>2.39p</code></td>
+<td style="text-align: right;"><code>2.00p</code></td>
 </tr>
 <tr class="even">
-<td><code>Teacher-Distilled Baseline</code></td>
-<td class="grp-left" style="text-align: right;"><code>3.16p</code></td>
+<td><code>Teacher-Distilled · Post-Hoc</code></td>
+<td class="grp-left" style="text-align: right;"><code>43.8%</code></td>
+<td style="text-align: right;"><code>7.89p</code></td>
+<td style="text-align: right;"><code>+0.61</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>53.0%</code></strong></td>
+<td style="text-align: right;"><code>3.16p</code></td>
 <td style="text-align: right;"><code>8.83p</code></td>
 <td style="text-align: right;"><code>4.00p</code></td>
-<td style="text-align: right;"><code>3.0p</code></td>
-<td style="text-align: right;"><code>6.3p</code></td>
-<td style="text-align: right;"><code>13.1p</code></td>
-<td style="text-align: right;"><code>4.42p</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>53.0%</code></strong></td>
+<td style="text-align: right;"><code>3.73p</code></td>
 </tr>
 <tr class="odd">
-<td><code>Fixed-16 Ablation</code></td>
-<td class="grp-left" style="text-align: right;"><code>22.50p</code></td>
+<td><code>Fixed-16 Ablation · Post-Hoc</code></td>
+<td class="grp-left" style="text-align: right;"><code>71.3%</code></td>
+<td style="text-align: right;"><code>6.12p</code></td>
+<td style="text-align: right;"><strong><code>+0.62</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>32.5%</code></td>
+<td style="text-align: right;"><code>22.50p</code></td>
 <td style="text-align: right;"><code>2.25p</code></td>
 <td style="text-align: right;"><code>2.82p</code></td>
-<td style="text-align: right;"><code>2.8p</code></td>
-<td style="text-align: right;"><code>4.5p</code></td>
-<td style="text-align: right;"><code>7.2p</code></td>
-<td style="text-align: right;"><code>2.85p</code></td>
-<td class="grp-left" style="text-align: right;"><code>32.5%</code></td>
+<td style="text-align: right;"><code>4.51p</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Inkling Baby</code></strong></td>
-<td class="grp-left" style="text-align: right;"><strong><code>1.05p</code></strong></td>
-<td style="text-align: right;"><strong><code>2.12p</code></strong></td>
-<td style="text-align: right;"><strong><code>3.95p</code></strong></td>
-<td style="text-align: right;"><strong><code>4.0p</code></strong></td>
-<td style="text-align: right;"><strong><code>5.9p</code></strong></td>
-<td style="text-align: right;"><strong><code>8.1p</code></strong></td>
-<td style="text-align: right;"><strong><code>15.56p</code></strong></td>
+<td><code>Inkling Baby · Post-Hoc</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>76.9%</code></strong></td>
+<td style="text-align: right;"><code>6.65p</code></td>
+<td style="text-align: right;"><code>+0.36</code></td>
 <td class="grp-left" style="text-align: right;"><code>47.0%</code></td>
+<td style="text-align: right;"><code>1.05p</code></td>
+<td style="text-align: right;"><code>2.12p</code></td>
+<td style="text-align: right;"><code>3.95p</code></td>
+<td style="text-align: right;"><code>30.61p</code></td>
 </tr>
 </tbody>
 </table>
-<p>Why not use a simple one-step settling rule? We tested standard hidden-state and memory settling <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span> on the same frozen model (<a href="#appendix-setup">Table 8 in Appendix B</a>). It ran all <code>32</code> passes on every prompt and showed zero correlation with difficulty. Intermediate vectors keep shifting slightly even after the final answer is ready. By feeding pass history and delta-memory surprise into a small <code>GRU</code>, our gate tells easy and hard tasks apart.</p>
-<p>Multi-exit loss is just as important. When <code>Fixed-16 Ablation</code> only gets graded at Pass 16, Passes <code>1</code> to <code>8</code> never learn to output clean answer probabilities. Its Pass-1 accuracy drops on unseen <code>Enigmata</code> puzzles, and the gate gets confused. It wastes over <code>22</code> passes on easy <code>MMLU</code> trivia and stops too early on <code>Reasoning Core</code>.</p>
+<p>Even though <code>Fixed-16 Ablation</code> has higher rank correlation across hop tiers, its uncalibrated early exits cost it <code>5.6</code> points of adaptive <code>N-Hop</code> accuracy under the exact same post-hoc gate, lower its Pass-1 <code>Enigmata</code> accuracy sharply, and make its gate loop over 22 times on four-choice <code>MMLU</code>. At the same time, neither post-hoc gate saw multiple-choice prompts during calibration, causing Inkling Baby’s gate to over-loop on <code>BBH</code> where accuracy is flat across passes.</p>
 </section>
-<section id="iso-compute-comparison-against-the-26.1b-parent" class="level3">
-<h3 class="anchored" data-anchor-id="iso-compute-comparison-against-the-26.1b-parent">2. Iso-Compute Comparison Against the <code>26.1B</code> Parent</h3>
-<p>Early stopping changes compute per question, so it is not an iso-compute comparison. To test fixed compute fairly, we match active FLOPs per token (<a href="#how-inkling-baby-works">Table 6</a>). One pass of <strong>Inkling Baby</strong> costs one-fourth the active FLOPs of one <code>Inkling-2-Mini</code> pass. So <code>16</code> passes of <code>1.98B</code> <strong>Inkling Baby</strong> match <code>3</code> passes of <code>26.1B</code> <code>Inkling-2-Mini</code>, and <code>8</code> passes use half the parent’s FLOPs. Table 3 compares fixed <code>1</code>, <code>8</code>, and <code>16</code> passes against the <code>3</code>-pass parent.</p>
+<section id="iso-compute-comparison-against-the-zero-shot-26.1b-parent" class="level3">
+<h3 class="anchored" data-anchor-id="iso-compute-comparison-against-the-zero-shot-26.1b-parent">2. Iso-Compute Comparison Against the Zero-Shot <code>26.1B</code> Parent</h3>
+<p>Early stopping varies compute per prompt, so we also test fixed per-token compute budgets (<a href="#how-inkling-baby-works">Table 6</a>). One pass of Inkling Baby uses roughly one-fourth the active FLOPs of one Inkling-2-Mini pass. That means 16 passes of <code>1.98B</code> Inkling Baby match the per-token active FLOPs of 3 passes of <code>26.1B</code> Inkling-2-Mini, and 8 passes use half the parent’s active FLOPs. Table 3 compares fixed 1, 8, and 16 passes of Inkling Baby against the zero-shot 3-pass <code>26.1B</code> parent:</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Fixed-pass accuracy and active FLOPs comparing 3-pass 26.1B Inkling-2-Mini against 1.98B Inkling Baby at 1 pass, half compute, and equal compute.</caption>
+<caption><strong>Table 3.</strong> Fixed-pass accuracy and active FLOPs comparing zero-shot 3-pass 26.1B Inkling-2-Mini against 1.98B Inkling Baby at 1 pass, half compute, and equal compute.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Model &amp; Fixed Budget</th>
@@ -797,11 +807,11 @@ body.quarto-dark .bi-ds-fig {
 <th style="text-align: right;" data-quarto-table-cell-role="th">FLOPs/tok</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">N-Hop 2–8h</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Hard 6–8h</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ZebraLogic</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-AGI-2</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Enigmata OOD</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Pencil OOD</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Einstein 3–4h</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">ARC-AGI-2 Cell</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Hardcore-Grid</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">BBH</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
 </tr>
 </thead>
 <tbody>
@@ -813,9 +823,9 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;"><code>5.0%</code></td>
 <td style="text-align: right;"><code>58.3%</code></td>
 <td style="text-align: right;"><strong><code>96.5%</code></strong></td>
-<td style="text-align: right;"><strong><code>57.8%</code></strong></td>
-<td style="text-align: right;"><strong><code>68.8%</code></strong></td>
-<td class="grp-left" style="text-align: right;"><strong><code>79.4%</code></strong></td>
+<td style="text-align: right;"><strong><code>72.7%</code></strong></td>
+<td class="grp-left" style="text-align: right;"><strong><code>58.7%</code></strong></td>
+<td style="text-align: right;"><strong><code>79.4%</code></strong></td>
 </tr>
 <tr class="even">
 <td><code>Inkling Baby · 1p</code></td>
@@ -825,41 +835,41 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;"><code>2.5%</code></td>
 <td style="text-align: right;"><code>51.7%</code></td>
 <td style="text-align: right;"><code>90.2%</code></td>
-<td style="text-align: right;"><code>47.0%</code></td>
-<td style="text-align: right;"><code>61.9%</code></td>
-<td class="grp-left" style="text-align: right;"><code>25.0%</code></td>
+<td style="text-align: right;"><code>58.8%</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.5%</code></td>
+<td style="text-align: right;"><code>25.0%</code></td>
 </tr>
 <tr class="odd">
-<td><strong><code>Inkling Baby · 8p · Half FLOPs</code></strong></td>
+<td><code>Inkling Baby · 8p (Half FLOPs)</code></td>
 <td style="text-align: right;"><strong><code>1.98B</code></strong></td>
 <td style="text-align: right;"><code>5.04G</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>86.0%</code></strong></td>
 <td style="text-align: right;"><strong><code>65.0%</code></strong></td>
 <td style="text-align: right;"><code>60.0%</code></td>
 <td style="text-align: right;"><code>93.5%</code></td>
-<td style="text-align: right;"><code>54.2%</code></td>
-<td style="text-align: right;"><code>64.2%</code></td>
-<td class="grp-left" style="text-align: right;"><code>24.8%</code></td>
+<td style="text-align: right;"><code>64.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>36.6%</code></td>
+<td style="text-align: right;"><code>24.8%</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Inkling Baby · 16p · Iso-FLOPs</code></strong></td>
+<td><code>Inkling Baby · 16p (Iso-FLOPs)</code></td>
 <td style="text-align: right;"><strong><code>1.98B</code></strong></td>
 <td style="text-align: right;"><code>9.44G</code></td>
 <td class="grp-left" style="text-align: right;"><code>85.0%</code></td>
 <td style="text-align: right;"><strong><code>65.0%</code></strong></td>
 <td style="text-align: right;"><strong><code>61.7%</code></strong></td>
 <td style="text-align: right;"><code>93.3%</code></td>
-<td style="text-align: right;"><code>54.2%</code></td>
-<td style="text-align: right;"><code>64.2%</code></td>
-<td class="grp-left" style="text-align: right;"><code>24.8%</code></td>
+<td style="text-align: right;"><code>64.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.8%</code></td>
+<td style="text-align: right;"><code>24.8%</code></td>
 </tr>
 </tbody>
 </table>
-<p>At equal FLOPs, and even at half FLOPs (<code>8</code> passes), <strong>Inkling Baby</strong> beats the <code>26.1B</code> parent on <code>N-Hop</code> lookups and <code>ZebraLogic</code> grids. It does this with <code>13×</code> smaller weights and almost <code>5×</code> fewer KV cache slots. On unseen <code>ARC-AGI-2</code>, <code>Enigmata</code>, <code>Pencil Puzzle Bench</code>, and <code>HardcoreLogic-Grid</code> tasks, going from <code>1</code> pass to <code>16</code> passes closes half to two-thirds of the size gap zero-shot. On <code>MMLU</code> trivia, extra passes do nothing: running <code>16</code> passes gives the same score as Pass 1.</p>
+<p>On 6–8 hop lookups, 8 and 16 passes of Inkling Baby beat the untrained 3-pass <code>26.1B</code> parent in <code>13×</code> less weight memory and <code>4.8×</code> fewer KV slots, while procedural 3–4 house <code>Einstein</code> grids are statistically tied (<code>37/60</code> vs.&nbsp;<code>35/60</code>). Two caveats apply here: the <code>26.1B</code> parent was not fine-tuned on direct-answer <code>N-Hop</code> lookups, and we have not yet evaluated Thinking Machines’ 1–5 pass <code>TML-d24-varloop-research</code> checkpoint <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> on this split. However, running native <code>26.1B</code> Inkling-2-Mini beyond its pretrained 3-pass horizon degrades its accuracy across <code>Einstein</code> and <code>Reasoning Core</code>, and §3 shows that direct-answer training without deep loops (<code>1-Pass Baseline</code>) cannot solve 6–16 hops either.</p>
 </section>
-<section id="breaking-the-teacher-ceiling-and-unseen-puzzle-scaling-1..32-passes" class="level3">
-<h3 class="anchored" data-anchor-id="breaking-the-teacher-ceiling-and-unseen-puzzle-scaling-1..32-passes">3. Breaking the Teacher Ceiling and Unseen Puzzle Scaling (<code>1..32</code> Passes)</h3>
-<p>Figure 2 and Table 4 show accuracy from <code>1</code> to <code>32</code> passes against <code>Teacher-Distilled Baseline</code> and <code>1-Pass Baseline</code>. Both controls use the exact same <code>1.98B</code> architecture, and <code>1-Pass Baseline</code> trains on the same <code>15,274</code> problems at Pass 1 only.</p>
+<section id="deep-loop-scaling-1..32-passes-controls-and-unseen-puzzles" class="level3">
+<h3 class="anchored" data-anchor-id="deep-loop-scaling-1..32-passes-controls-and-unseen-puzzles">3. Deep-Loop Scaling (<code>1..32</code> Passes), Controls, and Unseen Puzzles</h3>
+<p>Figure 2 and Table 4 report the full 1 to 32 pass curves alongside <code>Teacher-Distilled Baseline</code>, <code>1-Pass Baseline</code> at both 1 and 16 test-time passes, and <code>Fixed-16 Ablation</code>:</p>
 <style>
 .ci-pass-widget {
   --r-bg: #fcfcfb;
@@ -869,6 +879,7 @@ body.quarto-dark .bi-ds-fig {
   --r-line: #dcdad4;
 
   --cp-stud:  #059669;
+  --cp-fix16: #2563eb;
   --cp-gate:  #0f766e;
   --cp-opd:   #64748b;
   --cp-p1:    #d97706;
@@ -889,6 +900,7 @@ body.quarto-dark .ci-pass-widget {
   --r-line: #343430;
 
   --cp-stud:  #6ee7b7;
+  --cp-fix16: #60a5fa;
   --cp-gate:  #2dd4bf;
   --cp-opd:   #94a3b8;
   --cp-p1:    #fbbf24;
@@ -995,10 +1007,11 @@ body.quarto-dark .ci-pass-widget {
   </div>
 
   <div class="ci-pass-legend" id="ciPassLegend">
-    <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-stud)"></span>Inkling Baby (1.98B)</span>
-    <span class="ci-pass-leg-item"><span class="ci-pass-dot" style="background:var(--cp-stud);border:1.8px solid var(--r-ink)"></span>Inkling Baby (Adaptive Gate)</span>
-    <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-opd)"></span>Teacher-Distilled Baseline (1.98B)</span>
-    <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-p1)"></span>1-Pass Baseline (1.98B)</span>
+    <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-stud)"></span>Inkling Baby (Multi-Exit)</span>
+    <span class="ci-pass-leg-item"><span class="ci-pass-dot" style="background:var(--cp-stud);border:1.8px solid var(--r-ink)"></span>Inkling Baby (Post-Hoc Gate)</span>
+    <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-fix16)"></span>Fixed-16 Ablation</span>
+    <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-opd)"></span>Teacher-Distilled</span>
+    <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-p1)"></span>1-Pass Baseline</span>
     <span class="ci-pass-leg-item"><span class="ci-pass-dot" style="background:var(--cp-teach)"></span>Inkling-2-Mini (26.1B · 3p)</span>
   </div>
 
@@ -1028,7 +1041,22 @@ body.quarto-dark .ci-pass-widget {
     enig:   [46.99, 44.58, 48.19, 54.22, 54.22, 53.01],
     hcgrid: [58.83, 61.79, 63.83, 64.01, 63.95, 64.07],
     pencil: [61.92, 63.08, 63.85, 64.16, 64.23, 64.20],
+    bbh:    [35.49, 35.71, 36.23, 36.57, 35.83, 35.77],
     mmlu:   [25.00, 24.80, 24.80, 24.80, 24.80, 24.80]
+  };
+
+  const FIX16 = {
+    nhop28: [9.00,  30.00, 60.00, 84.00, 85.00, 82.00],
+    deep68: [5.00,  12.50, 15.00, 65.00, 70.00, 65.00],
+    ext12:  [2.50,  2.50,  5.00,  2.50,  52.50, 50.00],
+    zebra:  [56.67, 68.33, 70.00, 68.33, 63.33, 61.67],
+    rcore:  [13.54, 15.62, 18.75, 15.62, 15.62, 14.58],
+    arc2:   [89.61, 91.03, 92.63, 93.34, 93.36, 93.14],
+    enig:   [32.53, 44.58, 44.58, 51.81, 53.01, 51.81],
+    hcgrid: [54.94, 60.06, 61.05, 60.93, 61.91, 60.74],
+    pencil: [60.43, 60.74, 61.27, 62.31, 63.01, 63.46],
+    bbh:    [35.89, 35.37, 36.23, 34.57, 34.97, 35.14],
+    mmlu:   [25.40, 24.40, 25.00, 24.80, 24.40, 24.60]
   };
 
   const GATE = {
@@ -1041,6 +1069,7 @@ body.quarto-dark .ci-pass-widget {
     enig:   { p: 3.95,  v: 49.40 },
     hcgrid: { p: 1.00,  v: 58.83 },
     pencil: { p: 1.00,  v: 61.94 },
+    bbh:    { p: 30.61, v: 35.89 },
     mmlu:   { p: 1.05,  v: 25.00 }
   };
 
@@ -1054,6 +1083,7 @@ body.quarto-dark .ci-pass-widget {
     enig:   [53.01, 42.17, 42.17, 43.37, 45.78, 44.58],
     hcgrid: [53.77, 57.90, 59.63, 61.17, 61.67, 59.81],
     pencil: [59.95, 60.98, 62.26, 62.56, 63.24, 62.13],
+    bbh:    [35.60, 35.54, 36.00, 36.06, 35.66, 35.54],
     mmlu:   [22.00, 22.00, 22.00, 22.00, 22.20, 22.20]
   };
 
@@ -1067,6 +1097,7 @@ body.quarto-dark .ci-pass-widget {
     enig:   [43.37, 50.60, 48.19],
     hcgrid: [60.12, 61.85, 62.84],
     pencil: [63.63, 64.91, 64.97],
+    bbh:    [35.14, 35.37, 35.83],
     mmlu:   [26.60, 24.20, 24.00]
   };
 
@@ -1080,27 +1111,29 @@ body.quarto-dark .ci-pass-widget {
     enig:   57.83,
     hcgrid: 72.65,
     pencil: 68.77,
+    bbh:    58.74,
     mmlu:   79.40
   };
 
   const REAS_TASKS = [
-    { m: "nhop28", lbl: "N-Hop (2..8h)",   ymin: 5.0,  ymax: 92.0, title: "Matched N-Hop 2..8 Lookup (%)" },
-    { m: "deep68", lbl: "Hard (6..8h)",    ymin: 0.0,  ymax: 72.0, title: "Matched Hard Hops 6..8 (%)" },
-    { m: "ext12",  lbl: "Extreme (12..16h)", ymin: 0.0, ymax: 56.0, title: "Extreme Serial Hops 12..16 (%)" },
-    { m: "zebra",  lbl: "ZebraLogic",      ymin: 46.0, ymax: 68.0, title: "ZebraLogic (%)" },
-    { m: "rcore",  lbl: "Reasoning Core",  ymin: 8.0,  ymax: 33.0, title: "Reasoning Core (%)" },
-    { m: "arc2",   lbl: "ARC-AGI-2",       ymin: 88.0, ymax: 98.0, title: "ARC-AGI-2 Cell (%)" }
+    { m: "nhop28", lbl: "N-Hop (2..8h)",     ymin: 5.0,  ymax: 92.0, title: "Matched N-Hop 2..8 Lookup (%)" },
+    { m: "deep68", lbl: "Hard (6..8h)",      ymin: 0.0,  ymax: 75.0, title: "Matched Hard Hops 6..8 (%)" },
+    { m: "ext12",  lbl: "Extreme (12..16h)", ymin: 0.0,  ymax: 58.0, title: "Extreme Serial Hops 12..16 (%)" },
+    { m: "zebra",  lbl: "Einstein 3–4h",     ymin: 46.0, ymax: 73.0, title: "Procedural Einstein Grids 3–4h (%)" },
+    { m: "rcore",  lbl: "Reasoning Core",    ymin: 8.0,  ymax: 33.0, title: "Reasoning Core (%)" },
+    { m: "arc2",   lbl: "ARC-AGI-2 Cell",    ymin: 88.0, ymax: 98.0, title: "ARC-AGI-2 TF Cell (%)" }
   ];
 
   const OOD_TASKS = [
-    { m: "enig",   lbl: "Enigmata",        ymin: 38.0, ymax: 61.0, title: "Enigmata OOD (%)" },
-    { m: "hcgrid", lbl: "Hardcore-Grid",   ymin: 52.0, ymax: 75.0, title: "HardcoreLogic-Grid Cell (%)" },
-    { m: "pencil", lbl: "Pencil Puzzle",   ymin: 58.0, ymax: 71.0, title: "Pencil Puzzle Bench Cell (%)" },
-    { m: "mmlu",   lbl: "MMLU (Trivia)",   ymin: 18.0, ymax: 84.0, title: "MMLU Closed-Book (%)" }
+    { m: "hcgrid", lbl: "Hardcore-Grid",   ymin: 52.0, ymax: 75.0, title: "HardcoreLogic-Grid TF Cell (%)" },
+    { m: "enig",   lbl: "Enigmata",        ymin: 30.0, ymax: 61.0, title: "Enigmata OOD (%)" },
+    { m: "pencil", lbl: "Pencil Puzzle",   ymin: 58.0, ymax: 71.0, title: "Pencil Puzzle TF Cell (%)" },
+    { m: "bbh",    lbl: "BBH (Flat)",      ymin: 30.0, ymax: 62.0, title: "BIG-Bench Hard 7-Task (%)" },
+    { m: "mmlu",   lbl: "MMLU (Chance)",   ymin: 18.0, ymax: 84.0, title: "MMLU 4-Choice (%)" }
   ];
 
   let curReas = "nhop28";
-  let curOod = "enig";
+  let curOod = "hcgrid";
 
   function el(t, a = {}, txt = null) {
     const n = document.createElementNS(NS, t);
@@ -1210,6 +1243,21 @@ body.quarto-dark .ci-pass-widget {
       svg.appendChild(c);
     });
 
+    // 3b. Fixed-16 Ablation (1..32p)
+    const fArr = FIX16[key];
+    svg.appendChild(el("polyline", {
+      points: PASSES.map((p, i) => `${ax.xm(p)},${ax.yp(fArr[i])}`).join(" "),
+      style: "fill:none;stroke:var(--cp-fix16);stroke-width:2.0;stroke-dasharray:5 3"
+    }));
+    PASSES.forEach((p, i) => {
+      const c = el("circle", {
+        cx: ax.xm(p), cy: ax.yp(fArr[i]), r: p === 16 ? 4.0 : 3.1,
+        style: "fill:var(--cp-fix16);stroke:var(--r-bg);stroke-width:1.0"
+      });
+      c.appendChild(el("title", {}, `Fixed-16 Ablation (${p}p): ${fArr[i].toFixed(1)}%`));
+      svg.appendChild(c);
+    });
+
     // 4. Inkling Baby (1..32p)
     const bArr = BABY[key];
     svg.appendChild(el("polyline", {
@@ -1261,13 +1309,14 @@ body.quarto-dark .ci-pass-widget {
 </script>
 
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Direct-answer accuracy across 1 to 32 passes comparing Inkling Baby against 26.1B Inkling-2-Mini, Teacher-Distilled Baseline, and 1-Pass Baseline.</caption>
+<caption><strong>Table 4.</strong> Direct-answer accuracy across 1 to 32 passes comparing Inkling Baby against zero-shot 26.1B Inkling-2-Mini and all three 1.98B training controls.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Benchmark</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">26.1B 3p</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Teacher-Dist</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">1-Pass Base</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Teach-Dist 16p</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">1-Pass (1p/16p)</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Fixed-16 (16p)</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Baby 1p</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Baby 2p</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Baby 4p</th>
@@ -1281,7 +1330,8 @@ body.quarto-dark .ci-pass-widget {
 <td><code>N-Hop 2–8h</code></td>
 <td class="grp-left" style="text-align: right;"><code>48.0%</code></td>
 <td style="text-align: right;"><code>50.0%</code></td>
-<td style="text-align: right;"><code>11.0%</code></td>
+<td style="text-align: right;"><code>11.0 / 51.0%</code></td>
+<td style="text-align: right;"><code>85.0%</code></td>
 <td class="grp-left" style="text-align: right;"><code>13.0%</code></td>
 <td style="text-align: right;"><code>31.0%</code></td>
 <td style="text-align: right;"><code>64.0%</code></td>
@@ -1290,58 +1340,50 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>84.0%</code></td>
 </tr>
 <tr class="even">
-<td><code>N-Hop 2–4h</code></td>
-<td class="grp-left" style="text-align: right;"><code>76.7%</code></td>
-<td style="text-align: right;"><code>80.0%</code></td>
-<td style="text-align: right;"><code>11.7%</code></td>
-<td class="grp-left" style="text-align: right;"><code>20.0%</code></td>
-<td style="text-align: right;"><code>48.3%</code></td>
-<td style="text-align: right;"><code>98.3%</code></td>
-<td style="text-align: right;"><strong><code>100.0%</code></strong></td>
-<td style="text-align: right;"><code>98.3%</code></td>
-<td style="text-align: right;"><code>98.3%</code></td>
-</tr>
-<tr class="odd">
 <td><code>N-Hop 6–8h</code></td>
 <td class="grp-left" style="text-align: right;"><code>5.0%</code></td>
 <td style="text-align: right;"><code>5.0%</code></td>
-<td style="text-align: right;"><code>10.0%</code></td>
+<td style="text-align: right;"><code>10.0 / 10.0%</code></td>
+<td style="text-align: right;"><strong><code>70.0%</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>2.5%</code></td>
 <td style="text-align: right;"><code>5.0%</code></td>
 <td style="text-align: right;"><code>12.5%</code></td>
-<td style="text-align: right;"><strong><code>65.0%</code></strong></td>
-<td style="text-align: right;"><strong><code>65.0%</code></strong></td>
+<td style="text-align: right;"><code>65.0%</code></td>
+<td style="text-align: right;"><code>65.0%</code></td>
 <td style="text-align: right;"><code>62.5%</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>N-Hop 12–16h</code></td>
 <td class="grp-left" style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>5.0%</code></td>
-<td style="text-align: right;"><code>10.0%</code></td>
+<td style="text-align: right;"><code>10.0 / 2.5%</code></td>
+<td style="text-align: right;"><strong><code>52.5%</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>10.0%</code></td>
 <td style="text-align: right;"><code>15.0%</code></td>
 <td style="text-align: right;"><code>10.0%</code></td>
 <td style="text-align: right;"><code>12.5%</code></td>
 <td style="text-align: right;"><code>47.5%</code></td>
-<td style="text-align: right;"><strong><code>50.0%</code></strong></td>
+<td style="text-align: right;"><code>50.0%</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>N-Hop 1–16h</code></td>
 <td class="grp-left" style="text-align: right;"><code>—</code></td>
 <td style="text-align: right;"><code>45.0%</code></td>
-<td style="text-align: right;"><code>21.3%</code></td>
+<td style="text-align: right;"><code>21.3 / 45.0%</code></td>
+<td style="text-align: right;"><strong><code>78.1%</code></strong></td>
 <td class="grp-left" style="text-align: right;"><code>18.8%</code></td>
 <td style="text-align: right;"><code>35.6%</code></td>
 <td style="text-align: right;"><code>55.0%</code></td>
 <td style="text-align: right;"><code>69.4%</code></td>
-<td style="text-align: right;"><strong><code>77.5%</code></strong></td>
-<td style="text-align: right;"><strong><code>77.5%</code></strong></td>
+<td style="text-align: right;"><code>77.5%</code></td>
+<td style="text-align: right;"><code>77.5%</code></td>
 </tr>
-<tr class="even">
-<td><code>ZebraLogic</code></td>
+<tr class="odd">
+<td><code>Einstein 3–4h</code></td>
 <td class="grp-left" style="text-align: right;"><code>58.3%</code></td>
 <td style="text-align: right;"><code>56.7%</code></td>
-<td style="text-align: right;"><code>53.3%</code></td>
+<td style="text-align: right;"><code>53.3 / 58.3%</code></td>
+<td style="text-align: right;"><code>63.3%</code></td>
 <td class="grp-left" style="text-align: right;"><code>51.7%</code></td>
 <td style="text-align: right;"><code>61.7%</code></td>
 <td style="text-align: right;"><strong><code>63.3%</code></strong></td>
@@ -1349,11 +1391,12 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>61.7%</code></td>
 <td style="text-align: right;"><code>60.0%</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>Reasoning Core</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>30.2%</code></strong></td>
 <td style="text-align: right;"><code>12.5%</code></td>
-<td style="text-align: right;"><code>10.4%</code></td>
+<td style="text-align: right;"><code>10.4 / 16.7%</code></td>
+<td style="text-align: right;"><code>15.6%</code></td>
 <td class="grp-left" style="text-align: right;"><code>13.5%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
 <td style="text-align: right;"><code>17.7%</code></td>
@@ -1361,11 +1404,12 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>17.7%</code></td>
 <td style="text-align: right;"><code>18.8%</code></td>
 </tr>
-<tr class="even">
-<td><code>ARC-AGI-2</code></td>
+<tr class="odd">
+<td><code>ARC-AGI-2 TF Cell</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>96.5%</code></strong></td>
 <td style="text-align: right;"><code>92.3%</code></td>
-<td style="text-align: right;"><code>91.4%</code></td>
+<td style="text-align: right;"><code>91.4 / 92.3%</code></td>
+<td style="text-align: right;"><code>93.4%</code></td>
 <td class="grp-left" style="text-align: right;"><code>90.2%</code></td>
 <td style="text-align: right;"><code>92.1%</code></td>
 <td style="text-align: right;"><code>93.2%</code></td>
@@ -1373,11 +1417,38 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>93.3%</code></td>
 <td style="text-align: right;"><code>93.1%</code></td>
 </tr>
+<tr class="even">
+<td><code>Hardcore-Grid Cell (Bal 0/1)</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>72.7%</code></strong></td>
+<td style="text-align: right;"><code>61.7 (57.7)%</code></td>
+<td style="text-align: right;"><code>60.1 / 62.8%</code></td>
+<td style="text-align: right;"><code>61.9 (57.1)%</code></td>
+<td class="grp-left" style="text-align: right;"><code>58.8 (54.6)%</code></td>
+<td style="text-align: right;"><code>61.8 (57.6)%</code></td>
+<td style="text-align: right;"><code>63.8 (59.5)%</code></td>
+<td style="text-align: right;"><code>64.0 (59.6)%</code></td>
+<td style="text-align: right;"><code>64.0 (59.1)%</code></td>
+<td style="text-align: right;"><code>64.1 (59.2)%</code></td>
+</tr>
 <tr class="odd">
+<td><code>Pencil Puzzle Cell (Bal 0/1)</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>68.8 (60.9)%</code></strong></td>
+<td style="text-align: right;"><code>63.2 (57.7)%</code></td>
+<td style="text-align: right;"><code>63.6 / 65.0%</code></td>
+<td style="text-align: right;"><code>63.0 (56.4)%</code></td>
+<td class="grp-left" style="text-align: right;"><code>61.9 (55.2)%</code></td>
+<td style="text-align: right;"><code>63.1 (56.9)%</code></td>
+<td style="text-align: right;"><code>63.9 (57.3)%</code></td>
+<td style="text-align: right;"><code>64.2 (57.6)%</code></td>
+<td style="text-align: right;"><code>64.2 (57.5)%</code></td>
+<td style="text-align: right;"><code>64.2 (57.2)%</code></td>
+</tr>
+<tr class="even">
 <td><code>Enigmata OOD</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>57.8%</code></strong></td>
 <td style="text-align: right;"><code>45.8%</code></td>
-<td style="text-align: right;"><code>43.4%</code></td>
+<td style="text-align: right;"><code>43.4 / 48.2%</code></td>
+<td style="text-align: right;"><code>53.0%</code></td>
 <td class="grp-left" style="text-align: right;"><code>47.0%</code></td>
 <td style="text-align: right;"><code>44.6%</code></td>
 <td style="text-align: right;"><code>48.2%</code></td>
@@ -1385,35 +1456,38 @@ body.quarto-dark .ci-pass-widget {
 <td style="text-align: right;"><code>54.2%</code></td>
 <td style="text-align: right;"><code>53.0%</code></td>
 </tr>
+<tr class="odd">
+<td><code>BBH 7-Task</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>58.7%</code></strong></td>
+<td style="text-align: right;"><code>35.7%</code></td>
+<td style="text-align: right;"><code>35.1 / 35.8%</code></td>
+<td style="text-align: right;"><code>35.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>35.5%</code></td>
+<td style="text-align: right;"><code>35.7%</code></td>
+<td style="text-align: right;"><code>36.2%</code></td>
+<td style="text-align: right;"><code>36.6%</code></td>
+<td style="text-align: right;"><code>35.8%</code></td>
+<td style="text-align: right;"><code>35.8%</code></td>
+</tr>
 <tr class="even">
-<td><code>Hardcore-Grid OOD</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>72.7%</code></strong></td>
-<td style="text-align: right;"><code>61.7%</code></td>
-<td style="text-align: right;"><code>60.1%</code></td>
-<td class="grp-left" style="text-align: right;"><code>58.8%</code></td>
-<td style="text-align: right;"><code>61.8%</code></td>
-<td style="text-align: right;"><code>63.8%</code></td>
-<td style="text-align: right;"><code>64.0%</code></td>
-<td style="text-align: right;"><code>64.0%</code></td>
-<td style="text-align: right;"><code>64.1%</code></td>
+<td><code>SATBench / Contra [OOD]</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>52.5 / 45.2%</code></strong></td>
+<td style="text-align: right;"><code>50.0 / 50.0%</code></td>
+<td style="text-align: right;"><code>50.0 / 50.0%</code></td>
+<td style="text-align: right;"><code>50.0 / 50.0%</code></td>
+<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
 </tr>
 <tr class="odd">
-<td><code>Pencil Puzzle OOD</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>68.8%</code></strong></td>
-<td style="text-align: right;"><code>63.2%</code></td>
-<td style="text-align: right;"><code>63.6%</code></td>
-<td class="grp-left" style="text-align: right;"><code>61.9%</code></td>
-<td style="text-align: right;"><code>63.1%</code></td>
-<td style="text-align: right;"><code>63.9%</code></td>
-<td style="text-align: right;"><code>64.2%</code></td>
-<td style="text-align: right;"><code>64.2%</code></td>
-<td style="text-align: right;"><code>64.2%</code></td>
-</tr>
-<tr class="even">
-<td><code>MMLU Trivia</code></td>
+<td><code>MMLU (4-Choice Chance)</code></td>
 <td class="grp-left" style="text-align: right;"><strong><code>79.4%</code></strong></td>
 <td style="text-align: right;"><code>22.2%</code></td>
-<td style="text-align: right;"><code>26.6%</code></td>
+<td style="text-align: right;"><code>26.6 / 24.0%</code></td>
+<td style="text-align: right;"><code>24.4%</code></td>
 <td class="grp-left" style="text-align: right;"><code>25.0%</code></td>
 <td style="text-align: right;"><code>24.8%</code></td>
 <td style="text-align: right;"><code>24.8%</code></td>
@@ -1423,118 +1497,138 @@ body.quarto-dark .ci-pass-widget {
 </tr>
 </tbody>
 </table>
-<p>Two things are needed to solve deep chains: looping at test time and training beyond the teacher. On <code>6</code> to <code>16</code> hops, the <code>3</code>-pass <code>26.1B</code> parent hits a wall near zero. <code>Teacher-Distilled Baseline</code> copies that exact <code>3</code>-pass limit even when we run it for <code>32</code> passes. <code>1-Pass Baseline</code> sees the same <code>1..16</code>-hop data during training and also fails, which shows the model is not just memorizing answers. <strong>Inkling Baby</strong> solves deeper hops as we add passes, stays stable up to <code>32</code> passes without overthinking collapse, and beats the <code>26.1B</code> teacher on <code>ZebraLogic</code>.</p>
-<p>These loop gains also transfer zero-shot to new puzzle families. Pass 1 and Pass 16 share the exact same weights, so any gain on unseen <code>Enigmata</code>, <code>HardcoreLogic-Grid</code>, and <code>Pencil Puzzle Bench</code> puzzles comes from extra thinking passes. By contrast, pruned <code>MMLU</code> facts drop once after pruning and stay flat across all <code>32</code> passes.</p>
+<p>Two clear lessons emerge from Table 4. First, <strong>deep-loop outcome training</strong> is what unlocks 6–16 hop chains: both <code>Fixed-16 Ablation</code> and Inkling Baby solve deep hops up to 16 passes and stay stable at 32 passes, whereas <code>Teacher-Distilled Baseline</code> and <code>1-Pass Baseline</code> hit a wall at 4 hops even when run for 16 passes at test time. Multi-exit supervision instead lifts <strong>early-pass accuracy across Passes 1 to 8</strong> compared to <code>Fixed-16 Ablation</code>.</p>
+<p>Second, zero-shot loop gains on unseen puzzles are solid on grid induction (<code>Hardcore-Grid</code> balanced <code>0/1</code> accuracy and <code>ARC-AGI-2</code> cell accuracy both climb across Passes 1 to 8, beating all three <code>1.98B</code> baselines), but modest elsewhere. On <code>Enigmata</code>, Pass-8 gains on <code>FOLIO</code> mostly recover what Stage 2 lost at Pass 1 relative to <code>Teacher-Distilled Baseline</code>, while <code>Enigmata Stack</code> sits flat at 60%. On <code>Pencil Puzzle</code>, looped <code>1-Pass Baseline</code> matches or edges out Inkling Baby at 16 passes, and binary <code>SATBench</code> and <code>Hardcore-Contra</code> sit at 50% chance across all <code>1.98B</code> models. On above-chance <code>BIG-Bench Hard</code>, extra passes leave accuracy flat, showing on a non-chance benchmark that looping does not restore missing knowledge.</p>
 </section>
-<section id="early-stopping-regret-and-compute-savings" class="level3">
-<h3 class="anchored" data-anchor-id="early-stopping-regret-and-compute-savings">4. Early-Stopping Regret and Compute Savings</h3>
-<p>How much accuracy do we give up when we stop early to save passes? We define <strong>regret</strong> as each model’s best fixed-pass accuracy across <code>1..32</code> passes minus its halting-gate accuracy. Table 5 compares accuracy, average passes, pass savings versus <code>16</code> fixed passes, and regret for <strong>Inkling Baby</strong> and <code>Fixed-16 Ablation</code>.</p>
+<section id="early-stopping-regret-versus-fixed-pass-budgets" class="level3">
+<h3 class="anchored" data-anchor-id="early-stopping-regret-versus-fixed-pass-budgets">4. Early-Stopping Regret Versus Fixed Pass Budgets</h3>
+<p>We define <strong>regret</strong> as each model’s best fixed-pass accuracy across <code>1..32</code> passes minus its post-hoc halting-gate accuracy. Because a useful stopping rule must also beat a cheap fixed pass count of similar cost, Table 5 compares Inkling Baby’s post-hoc gate against <strong>Fixed 4 Passes</strong> and against <strong><code>Fixed-16 Ablation</code> + Post-Hoc Gate</strong>:</p>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> Best fixed-pass accuracy, halting-gate accuracy, pass reduction versus 16 passes, and early-stopping regret across all eight benchmarks.</caption>
+<caption><strong>Table 5.</strong> Fixed 4-pass accuracy, best fixed-pass accuracy, post-hoc gate accuracy, average passes, and regret for Inkling Baby versus Fixed-16 Ablation.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Benchmark</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Best Fixed</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Fixed 4p</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Best Fixed</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Baby Gate</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Passes</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">vs. 16p</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Baby Regret</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Fixed-16 Regret</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Fixed-16 Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Baby Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Baby Regret</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Fix-16 Gate</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Fix-16 Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Fix-16 Regret</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>MMLU Trivia [OOD]</code></td>
-<td class="grp-left" style="text-align: right;"><code>25.0%</code></td>
-<td style="text-align: right;"><strong><code>25.0%</code></strong></td>
-<td style="text-align: right;"><strong><code>1.05p</code></strong></td>
-<td style="text-align: right;"><strong><code>-93%</code></strong></td>
-<td class="grp-left" style="text-align: right;"><strong><code>0.0 pt</code></strong></td>
-<td style="text-align: right;"><code>0.6 pt</code></td>
-<td style="text-align: right;"><code>22.50p</code></td>
-</tr>
-<tr class="even">
 <td><code>N-Hop 1–16h</code></td>
-<td class="grp-left" style="text-align: right;"><code>77.5%</code></td>
+<td class="grp-left" style="text-align: right;"><code>55.0%</code></td>
+<td style="text-align: right;"><code>77.5%</code></td>
 <td style="text-align: right;"><strong><code>76.9%</code></strong></td>
 <td style="text-align: right;"><code>6.65p</code></td>
-<td style="text-align: right;"><code>-58%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>0.6 pt</code></strong></td>
-<td style="text-align: right;"><code>6.9 pt</code></td>
+<td style="text-align: right;"><strong><code>0.6 pt</code></strong></td>
+<td class="grp-left" style="text-align: right;"><code>71.3%</code></td>
 <td style="text-align: right;"><code>6.12p</code></td>
-</tr>
-<tr class="odd">
-<td><code>ARC-AGI-2 [OOD]</code></td>
-<td class="grp-left" style="text-align: right;"><code>93.5%</code></td>
-<td style="text-align: right;"><strong><code>92.7%</code></strong></td>
-<td style="text-align: right;"><code>10.97p</code></td>
-<td style="text-align: right;"><code>-31%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>0.8 pt</code></strong></td>
-<td style="text-align: right;"><code>3.5 pt</code></td>
-<td style="text-align: right;"><code>1.28p</code></td>
+<td style="text-align: right;"><code>6.9 pt</code></td>
 </tr>
 <tr class="even">
-<td><code>ZebraLogic</code></td>
+<td><code>Einstein 3–4h</code></td>
 <td class="grp-left" style="text-align: right;"><code>63.3%</code></td>
+<td style="text-align: right;"><code>63.3%</code></td>
 <td style="text-align: right;"><code>61.7%</code></td>
-<td style="text-align: right;"><strong><code>2.12p</code></strong></td>
-<td style="text-align: right;"><strong><code>-87%</code></strong></td>
-<td class="grp-left" style="text-align: right;"><code>1.7 pt</code></td>
-<td style="text-align: right;"><strong><code>0.0 pt</code></strong></td>
+<td style="text-align: right;"><code>2.12p</code></td>
+<td style="text-align: right;"><code>1.7 pt</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>70.0%</code></strong></td>
 <td style="text-align: right;"><code>2.25p</code></td>
+<td style="text-align: right;"><strong><code>0.0 pt</code></strong></td>
 </tr>
 <tr class="odd">
+<td><code>ARC-AGI-2 TF Cell [OOD]</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>93.2%</code></strong></td>
+<td style="text-align: right;"><code>93.5%</code></td>
+<td style="text-align: right;"><code>92.7%</code></td>
+<td style="text-align: right;"><code>10.97p</code></td>
+<td style="text-align: right;"><strong><code>0.8 pt</code></strong></td>
+<td style="text-align: right;"><code>89.8%</code></td>
+<td style="text-align: right;"><code>1.28p</code></td>
+<td style="text-align: right;"><code>3.5 pt</code></td>
+</tr>
+<tr class="even">
 <td><code>Reasoning Core</code></td>
-<td class="grp-left" style="text-align: right;"><code>18.8%</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>17.7%</code></strong></td>
+<td style="text-align: right;"><code>18.8%</code></td>
 <td style="text-align: right;"><code>16.7%</code></td>
 <td style="text-align: right;"><code>15.56p</code></td>
-<td style="text-align: right;"><code>-3%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>2.1 pt</code></strong></td>
-<td style="text-align: right;"><strong><code>2.1 pt</code></strong></td>
+<td style="text-align: right;"><code>2.1 pt</code></td>
+<td style="text-align: right;"><code>16.7%</code></td>
 <td style="text-align: right;"><code>2.85p</code></td>
+<td style="text-align: right;"><code>2.1 pt</code></td>
+</tr>
+<tr class="odd">
+<td><code>BBH 7-Task [OOD]</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>36.2%</code></strong></td>
+<td style="text-align: right;"><code>36.6%</code></td>
+<td style="text-align: right;"><code>35.9%</code></td>
+<td style="text-align: right;"><code>30.61p</code></td>
+<td style="text-align: right;"><strong><code>0.7 pt</code></strong></td>
+<td style="text-align: right;"><code>35.3%</code></td>
+<td style="text-align: right;"><code>4.51p</code></td>
+<td style="text-align: right;"><code>0.9 pt</code></td>
 </tr>
 <tr class="even">
-<td><code>Pencil Puzzle [OOD]</code></td>
-<td class="grp-left" style="text-align: right;"><code>64.2%</code></td>
-<td style="text-align: right;"><strong><code>61.9%</code></strong></td>
+<td><code>Pencil Puzzle Cell [OOD]</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>63.9%</code></strong></td>
+<td style="text-align: right;"><code>64.2%</code></td>
+<td style="text-align: right;"><code>61.9%</code></td>
 <td style="text-align: right;"><code>1.00p</code></td>
-<td style="text-align: right;"><code>-94%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>2.3 pt</code></strong></td>
+<td style="text-align: right;"><strong><code>2.3 pt</code></strong></td>
+<td style="text-align: right;"><code>60.3%</code></td>
+<td style="text-align: right;"><code>1.00p</code></td>
 <td style="text-align: right;"><code>3.2 pt</code></td>
-<td style="text-align: right;"><code>1.00p</code></td>
 </tr>
 <tr class="odd">
 <td><code>Enigmata [OOD]</code></td>
-<td class="grp-left" style="text-align: right;"><code>54.2%</code></td>
+<td class="grp-left" style="text-align: right;"><code>48.2%</code></td>
+<td style="text-align: right;"><code>54.2%</code></td>
 <td style="text-align: right;"><strong><code>49.4%</code></strong></td>
 <td style="text-align: right;"><code>3.95p</code></td>
-<td style="text-align: right;"><code>-75%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>4.8 pt</code></strong></td>
-<td style="text-align: right;"><code>7.2 pt</code></td>
+<td style="text-align: right;"><strong><code>4.8 pt</code></strong></td>
+<td style="text-align: right;"><code>45.8%</code></td>
 <td style="text-align: right;"><code>2.82p</code></td>
+<td style="text-align: right;"><code>7.2 pt</code></td>
 </tr>
 <tr class="even">
-<td><code>Hardcore-Grid [OOD]</code></td>
-<td class="grp-left" style="text-align: right;"><code>64.1%</code></td>
-<td style="text-align: right;"><strong><code>58.8%</code></strong></td>
+<td><code>Hardcore-Grid Cell [OOD]</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>63.8%</code></strong></td>
+<td style="text-align: right;"><code>64.1%</code></td>
+<td style="text-align: right;"><code>58.8%</code></td>
 <td style="text-align: right;"><code>1.00p</code></td>
-<td style="text-align: right;"><code>-94%</code></td>
-<td class="grp-left" style="text-align: right;"><strong><code>5.2 pt</code></strong></td>
+<td style="text-align: right;"><strong><code>5.2 pt</code></strong></td>
+<td style="text-align: right;"><code>54.9%</code></td>
+<td style="text-align: right;"><code>1.00p</code></td>
 <td style="text-align: right;"><code>7.0 pt</code></td>
-<td style="text-align: right;"><code>1.00p</code></td>
+</tr>
+<tr class="odd">
+<td><code>MMLU (4-Choice Chance)</code></td>
+<td class="grp-left" style="text-align: right;"><code>24.8%</code></td>
+<td style="text-align: right;"><code>25.0%</code></td>
+<td style="text-align: right;"><strong><code>25.0%</code></strong></td>
+<td style="text-align: right;"><code>1.05p</code></td>
+<td style="text-align: right;"><strong><code>0.0 pt</code></strong></td>
+<td style="text-align: right;"><code>24.8%</code></td>
+<td style="text-align: right;"><code>22.50p</code></td>
+<td style="text-align: right;"><code>0.6 pt</code></td>
 </tr>
 </tbody>
 </table>
-<p>On <code>MMLU</code>, <code>N-Hop</code>, and <code>ARC-AGI-2</code>, the gate cuts <code>31%</code> to <code>93%</code> of <code>16</code>-pass loops with less than <code>1</code> point of regret. Compared to <code>Fixed-16 Ablation</code>, our multi-exit model has over <code>11×</code> lower regret on <code>N-Hop</code>, <code>4×</code> lower regret on <code>ARC-AGI-2</code>, and no <code>22</code>-pass waste on trivia. Regret is higher on unseen binary grids and <code>Enigmata</code>. On those tasks, high confidence on the first output cell makes the gate stop at Pass 1 (<a href="#limitations-and-future-work">Limitations</a>).</p>
+<p>On <code>N-Hop 1–16h</code>, where items span a wide depth range and match the gate’s calibration format, adaptive stopping is a clear win. Inkling Baby cuts 58% of 16-pass loops at <code>0.6</code> points of regret, beating Fixed 4 Passes, Fixed 8 Passes, and <code>Fixed-16</code>’s gate, though multi-seed runs are needed because a single item on 160 prompts equals <code>0.6</code> points. Outside <code>N-Hop</code>, however, <code>Fixed-16</code> scores higher on procedural <code>Einstein</code> grids and uses five times fewer passes for the same <code>Reasoning Core</code> score. Averaged across the seven non-<code>N-Hop</code>, non-<code>BBH</code> benchmarks in Table 5, <strong>Fixed 4 Passes beats our 240-prompt gate on both mean accuracy (<code>53.6%</code> vs.&nbsp;<code>52.3%</code>) and pass count (<code>4.00</code> vs.&nbsp;<code>5.09</code> passes)</strong>. Calibrating the gate on a wider prompt mix beyond <code>N-Hop</code> and <code>Einstein</code> is needed before adaptive halting beats a fixed 4-pass budget out of distribution.</p>
 </section>
 </section>
 <section id="how-inkling-baby-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-inkling-baby-works">How Inkling Baby Works</h2>
 <section id="carving-1.98b-out-of-26.1b-on-a-ten-slot-1-kv-cache" class="level3">
 <h3 class="anchored" data-anchor-id="carving-1.98b-out-of-26.1b-on-a-ten-slot-1-kv-cache">1. Carving <code>1.98B</code> Out of <code>26.1B</code> on a Ten-Slot <code>1×</code> KV Cache</h3>
-<p>Pretrained <code>Inkling-2-Mini</code> has <code>24</code> layers split into four <code>6</code>-layer blocks. It runs an input <strong>Prelude <code>B1</code></strong>, loops two <strong>Core</strong> blocks <strong><code>B2</code></strong> and <strong><code>B3</code></strong> three times, and finishes with an output <strong>Coda <code>B4</code></strong>. Each block has <code>5</code> sliding-window attention layers, <code>1</code> global full-attention layer, and <code>128</code> routed experts (<code>8</code> active per token). When we profile layer change <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[10]</a></span> and expert output norms <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[11]</a></span> across Passes <code>1</code> to <code>3</code>, <code>B2</code> and <code>B3</code> act very differently. <code>B2</code> reuses over <code>75%</code> of the same experts on every pass. <code>B3</code> switches to fresh experts on each pass, with zero overlap in top-<code>8</code> experts between Pass 1 and Pass 3 at its global attention layer.</p>
-<p>So we drop <code>B2</code> and keep <code>10</code> physical layers (<code>2 + 6 + 2</code>, Figure 3). Every stage keeps local attention followed by global attention. The Prelude and Coda each keep <code>2</code> layers with <code>8</code> experts (<code>2</code> active). <strong><code>Core B3</code></strong> keeps all <code>6</code> layers with <strong><code>24</code></strong> pass-rotating experts per layer (<code>2</code> active), and we trim the vocabulary to <code>64,000</code> common tokens <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[12]</a></span>. At decode time, a token loops through <code>B3</code> and saves only its final-pass keys, values, and short conv state into <code>10</code> fixed <code>1×</code> cache slots. During parallel training, we match this <code>1×</code> cache using a detached two-sweep final-pass replay <span class="citation" data-cites="licakova2026kvreplay prairie2026benice"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[13]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[14]</a></span>. Because we pick experts on general text, math, and logic, pruning drops rare trivia and niche Python library calls along with the removed experts. To keep coding APIs, one can weight code higher during expert selection. Table 6 compares active FLOPs and <code>64K</code>-context GPU memory.</p>
+<p>Pretrained Inkling-2-Mini has 24 layers split into four 6-layer blocks: an input Prelude <code>B1</code>, two Core blocks <code>B2</code> and <code>B3</code> looped 3 times, and an output Coda <code>B4</code>. Each block pairs 5 sliding-window attention layers with 1 global full-attention layer and 128 routed experts, activating 8 per token. Profiling layer change <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[11]</a></span> and expert output norms <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a></span> across Passes 1 to 3 shows that <code>B2</code> reuses over 75% of the same experts on every pass, while <code>B3</code> switches to fresh experts on each pass with zero top-8 overlap between Pass 1 and Pass 3 at its global attention layer.</p>
+<p>We drop <code>B2</code> and keep 10 physical layers (<code>2 + 6 + 2</code>, Figure 3), preserving local-then-global attention in every stage. The Prelude and Coda keep 2 layers each with 8 experts and 2 active, <code>Core B3</code> keeps all 6 layers with 24 pass-rotating experts per layer and 2 active, and the vocabulary is trimmed to <code>64,000</code> common tokens <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[13]</a></span>. During decoding, each token loops through <code>B3</code> and writes only its final-pass keys, values, and short conv state into 10 fixed <code>1×</code> cache slots, matched during parallel training via detached two-sweep final-pass replay <span class="citation" data-cites="licakova2026kvreplay prairie2026benice"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[14]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[15]</a></span>. Because we select experts on general prose, math, and logic without code weighting, pruning drops closed-book <code>MMLU</code> to random chance and wipes out Python code generation, lowering <code>HumanEval</code> from <code>57.3%</code> to <code>0%–4%</code> and <code>LiveCodeBench</code> from <code>36.5%</code> to <code>0%</code>. Table 6 compares active FLOPs and <code>64K</code>-context GPU memory.</p>
 <style>
 .ink-df-wrap {
   --df-bg: #f6f7f9;
@@ -1683,8 +1777,8 @@ body.quarto-dark .ink-df-wrap {
       <text class="bd" x="92" y="333" text-anchor="middle">pass-1 experts</text>
       <path class="e e-loop" d="M92 342V360" marker-end="url(#d1-loop)"></path>
       <rect class="box-loop" x="34" y="360" width="116" height="42" rx="5"></rect>
-      <text class="bt" x="92" y="377" text-anchor="middle">64-dim Gate</text>
-      <text class="bd" x="92" y="392" text-anchor="middle">1-pass bottleneck</text>
+      <text class="bt" x="92" y="377" text-anchor="middle">Rank-64 Gate</text>
+      <text class="bd" x="92" y="392" text-anchor="middle">resets residual</text>
 
       <path class="e e-loop" d="M150 381H166V263H182" marker-end="url(#d1-loop)"></path>
       <circle class="f-loop" cx="166" cy="321" r="3"></circle>
@@ -1702,8 +1796,8 @@ body.quarto-dark .ink-df-wrap {
       <text class="bd" x="240" y="333" text-anchor="middle">pass-2 experts</text>
       <path class="e e-loop" d="M240 342V360" marker-end="url(#d1-loop)"></path>
       <rect class="box-loop" x="182" y="360" width="116" height="42" rx="5"></rect>
-      <text class="bt" x="240" y="377" text-anchor="middle">64-dim Gate</text>
-      <text class="bd" x="240" y="392" text-anchor="middle">1-pass bottleneck</text>
+      <text class="bt" x="240" y="377" text-anchor="middle">Rank-64 Gate</text>
+      <text class="bd" x="240" y="392" text-anchor="middle">resets residual</text>
 
       <path class="e e-loop" d="M298 381H314V263H330" marker-end="url(#d1-loop)"></path>
       <circle class="f-loop" cx="314" cy="321" r="3"></circle>
@@ -1885,9 +1979,10 @@ body.quarto-dark .ink-df-wrap {
 </tbody>
 </table>
 </section>
-<section id="four-lane-highway-h-delta-memory-s-and-trajectory-halting" class="level3">
-<h3 class="anchored" data-anchor-id="four-lane-highway-h-delta-memory-s-and-trajectory-halting">2. Four-Lane Highway <code>H</code>, Delta Memory <code>S</code>, and Trajectory Halting</h3>
-<p>In native <code>Inkling-2-Mini</code>, the residual stream resets back to the Prelude output after Pass 1 and Pass 2. Only a tiny bottleneck vector crosses pass boundaries through <code>3</code>-pass gates <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[15]</a></span>. That locks the model to <code>3</code> passes. We remove the reset, rescale pretrained weight rows back to their original norms after each optimizer step <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[16]</a></span>, and carry two small per-token states across passes (Figure 4). The first state is a <strong><code>4</code>-lane residual highway <code>H</code></strong> <span class="citation" data-cites="zhu2025hc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[17]</a></span>. On every pass, <code>Lane 0</code> is pinned back to the Prelude output so the model never loses the prompt <span class="citation" data-cites="prairie2026parcae feng2026recurloop"><a href="#ref-prairie2026parcae" role="doc-biblioref">[18]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[19]</a></span>, while <code>Lanes 1–3</code> mix scratch features at unit RMS scale. The second state is a private <code>8</code>-row <code>fp32</code> <strong>delta memory <code>S</code></strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[20]</a></span> per token. It updates across loop passes after every core sublayer and records detached <strong>memory write surprise</strong> for the halting gate:</p>
+<section id="four-lane-highway-h-delta-memory-s-and-cross-pass-ablation" class="level3">
+<h3 class="anchored" data-anchor-id="four-lane-highway-h-delta-memory-s-and-cross-pass-ablation">2. Four-Lane Highway <code>H</code>, Delta Memory <code>S</code>, and Cross-Pass Ablation</h3>
+<p>In native Inkling-2-Mini, the main residual stream resets back to the Prelude output after Pass 1 and Pass 2 while mixing in a full-width message from the previous loop through a <code>rank-64</code> gate controller <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[16]</a></span>. Because those controllers are only trained across 3 passes, running the native model beyond 3 passes degrades accuracy (§2). We remove the reset, rescale pretrained weight rows back to their initial vector norms after each optimizer step <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[17]</a></span>, and carry a <strong>4-lane residual highway <code>H</code></strong> <span class="citation" data-cites="zhu2025hc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[18]</a></span> across passes (Figure 4). On every pass, <code>Lane 0</code> is re-pinned to the Prelude output so the model preserves the prompt anchor <span class="citation" data-cites="prairie2026parcae feng2026recurloop"><a href="#ref-prairie2026parcae" role="doc-biblioref">[19]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[20]</a></span>, while <code>Lanes 1–3</code> mix scratch features at unit RMS scale.</p>
+<p>We also attach private 8-row <code>fp32</code> <strong>delta memory tables <code>S</code></strong> <span class="citation" data-cites="yang2025gateddelta"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[21]</a></span> updated along the loop axis after each core sublayer. However, our <code>2×2</code> Stage-1 distillation ablation in <a href="#appendix-setup">Table 9</a> shows that <strong>the 4-lane highway <code>H</code> accounts for almost all of the cross-pass gain</strong>, whereas <code>S</code> adds <code>14.9M</code> parameters for negligible extra KL reduction and minimal change in gate correlation. We keep <code>S</code> in this <code>1.98B</code> checkpoint because Stage 2 started from that <code>H + S</code> run, while treating <code>H</code> as the primary verified loop carrier:</p>
 <style>
 .bi-hs-fig {
   --f-bg: #fcfcfb;
@@ -2150,14 +2245,13 @@ body.quarto-dark .bi-hs-fig {
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    g      <span class="op">=</span> torch.tanh(F.linear(qn, cell.w_g.weight.<span class="bu">float</span>(), cell.w_g.bias.<span class="bu">float</span>()))</span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> (v_out.<span class="bu">float</span>() <span class="op">+</span> g <span class="op">*</span> mem).to(v_out.dtype), S_new           <span class="co"># 3. gated memory blend</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="joint-multi-exit-and-halting-gate-training" class="level3">
-<h3 class="anchored" data-anchor-id="joint-multi-exit-and-halting-gate-training">3. Joint Multi-Exit and Halting-Gate Training</h3>
-<p>After pruning, we train <strong>Inkling Baby</strong> in two stages (<a href="#appendix-setup">Table 8 in Appendix B</a>):</p>
+<section id="multi-exit-outcome-training-and-post-hoc-halting-gate" class="level3">
+<h3 class="anchored" data-anchor-id="multi-exit-outcome-training-and-post-hoc-halting-gate">3. Multi-Exit Outcome Training and Post-Hoc Halting Gate</h3>
+<p>After pruning, we train Inkling Baby in two stages (<a href="#appendix-setup">Table 8 in Appendix B</a>):</p>
 <ol type="1">
-<li><strong>Stage 1: Language distillation.</strong> We distill the pruned <code>10</code>-layer model from the frozen <code>3</code>-pass teacher across <code>1</code> to <code>16</code> passes on web text, math, code, and chat, followed by on-policy teacher rollouts <span class="citation" data-cites="agarwal2024gkd ko2024distillm"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[21]</a>, <a href="#ref-ko2024distillm" role="doc-biblioref">[22]</a></span>. This recovers language fluency after pruning and adapts the model to the shared <code>10</code>-slot cache. We call this checkpoint <code>Teacher-Distilled Baseline</code>.</li>
-<li><strong>Stage 2: Joint multi-exit and gate training.</strong> Starting from Stage 1, we unroll the core up to <code>32</code> passes on <code>15,274</code> direct-answer problems and train two losses at the same time (Figure 5). Why two losses? <strong>Loss 1</strong> trains the main model across all six candidate exits (<code>1, 2, 4, 8, 16,</code> and <code>32</code> passes), giving deeper exits higher weight so early passes stay accurate while later passes keep improving. <strong>Loss 2</strong> trains only the <code>95K</code>-parameter <code>GRU</code> halting gate on detached core states, attention-pooled memory surprise, and first-token margin. The gate learns to stop when the expected drop in answer loss is smaller than a per-pass loop fee.</li>
+<li><strong>Stage 1: Language distillation.</strong> We distill the pruned 10-layer model from the frozen 3-pass teacher across 1 to 16 passes on packed web text, math, code, and chat, followed by on-policy teacher rollouts <span class="citation" data-cites="agarwal2024gkd ko2024distillm"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[22]</a>, <a href="#ref-ko2024distillm" role="doc-biblioref">[23]</a></span>. This recovers language fluency after pruning and adapts the model to the shared 10-slot cache, producing <code>Teacher-Distilled Baseline</code>.</li>
+<li><strong>Stage 2: Multi-exit direct-answer SFT followed by post-hoc gate fitting.</strong> Starting from Stage 1, we pack <code>15,274</code> direct-answer items into <code>4,149</code> microbatches and run <code>180</code> optimizer steps, sampling roughly <code>2,650</code> problems or 17% of one epoch. <strong>Step A</strong> unrolls the shared core to 32 passes and averages direct-answer cross-entropy across all six exits from 1 to 32 passes with depth-ramped weights. All three SFT arms train on the exact same <code>180</code> steps with one seed per arm. Because a gate trained jointly during Step A collapsed to roughly 2 passes off <code>N-Hop</code> (Table 2), <strong>Step B</strong> freezes each trained backbone and fits a fresh <code>95K</code>-parameter <code>GRU</code> halting gate from scratch on 240 held-out <code>N-Hop</code> and procedural <code>Einstein</code> prompts, halting whenever predicted future loss drop falls below a per-pass loop fee (Figure 5):</li>
 </ol>
-<p>All three SFT models (<code>Inkling Baby</code>, <code>1-Pass Baseline</code>, and <code>Fixed-16 Ablation</code>) train for the exact same <code>180</code> steps on the same data. After that, we run a shared <code>240</code>-prompt held-out gate calibration pass so <code>Inkling Baby</code> and <code>Fixed-16 Ablation</code> use the same fee rule. At test time, the gate picks one pass count at the end of prefill, and every answer token runs that pass count on the <code>10</code>-slot KV cache:</p>
 <style>
 .bi-qx-fig {
   --q-bg: #fcfcfb;
@@ -2246,9 +2340,9 @@ body.quarto-dark .bi-qx-fig {
         </marker>
       </defs>
 
-      <!-- ================= TOP RAIL: LOSS 1 (MULTI-EXIT ANSWER LOSS) ================= -->
+      <!-- ================= TOP RAIL: STEP A (MULTI-EXIT ANSWER SFT) ================= -->
       <rect x="134" y="12" width="788" height="60" rx="8" fill="var(--q-ce-bg)" stroke="var(--q-ce)" stroke-width="1.6"></rect>
-      <text x="152" y="33" font-size="11.0" font-weight="700" fill="var(--q-ink)">Loss 1 · Multi-Exit Answer Cross-Entropy (updates Core, H + S, and Coda)</text>
+      <text x="152" y="33" font-size="11.0" font-weight="700" fill="var(--q-ink)">Step A · Multi-Exit Answer SFT (180 steps; updates Core, H + S, and Coda)</text>
       <text x="152" y="53" font-size="9.3" class="mono" font-weight="600" fill="var(--q-ce)">L_backbone = (1/21)L_1p + (2/21)L_2p + (3/21)L_4p + (4/21)L_8p + (5/21)L_16p + (6/21)L_32p</text>
 
       <!-- Upward exit arrows from each pass (centers: 186, 308, 430, 552, 674, 796) into Loss 1 -->
@@ -2323,8 +2417,8 @@ body.quarto-dark .bi-qx-fig {
       </g>
 
       <!-- Detach pill across downward taps -->
-      <rect x="14" y="172" width="114" height="20" rx="5" fill="var(--q-stop-bg)" stroke="var(--q-stop)" stroke-width="1.2"></rect>
-      <text x="71" y="185" text-anchor="middle" font-size="8.6" font-weight="700" class="mono" fill="var(--q-stop)">.detach() stop-grad</text>
+      <rect x="10" y="172" width="122" height="20" rx="5" fill="var(--q-stop-bg)" stroke="var(--q-stop)" stroke-width="1.2"></rect>
+      <text x="71" y="185" text-anchor="middle" font-size="8.4" font-weight="700" class="mono" fill="var(--q-stop)">frozen backbone (240p)</text>
       <g font-size="8.2" class="mono" fill="var(--q-muted)" text-anchor="middle">
         <text x="234" y="185">state + S surprise</text>
         <text x="356" y="185">state + S surprise</text>
@@ -2333,68 +2427,72 @@ body.quarto-dark .bi-qx-fig {
       </g>
 
       <rect x="134" y="206" width="788" height="60" rx="8" fill="var(--q-halt-bg)" stroke="var(--q-halt)" stroke-width="1.6"></rect>
-      <text x="152" y="227" font-size="11.0" font-weight="700" fill="var(--q-ink)">Loss 2 · Trajectory Halting Gate via GRU Across Exits (updates 95K gate only)</text>
-      <text x="152" y="247" font-size="9.3" class="mono" font-weight="600" fill="var(--q-halt)">L_gate = Σ_k Q_halt(k) · [ L_k.detach() + loop_fee(k) ] &nbsp;→&nbsp; halts when future loss drop &lt; per-pass fee</text>
+      <text x="152" y="227" font-size="11.0" font-weight="700" fill="var(--q-ink)">Step B · Post-Hoc Trajectory Gate Fit via GRU (updates 95K gate on 240 held-out prompts)</text>
+      <text x="152" y="247" font-size="9.3" class="mono" font-weight="600" fill="var(--q-halt)">L_gate = Σ_k Q_halt(k) · [ L_k + loop_fee(k) ] &nbsp;→&nbsp; halts when future loss drop &lt; per-pass fee</text>
     </svg>
   </div>
   <div class="bi-qx-cap">
-    <strong>Figure 5.</strong> Two-loss training in Stage 2: Loss 1 trains direct answers across six exits (top), and Loss 2 trains the <code>GRU</code> halting gate on detached states and memory surprise (bottom).
+    <strong>Figure 5.</strong> Two-step Stage 2 procedure: Step A trains direct answers across six exits (top), and Step B refits the <code>95K</code> <code>GRU</code> halting gate post-hoc on <code>240</code> held-out prompts with the backbone frozen (bottom).
   </div>
 </div>
 
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Joint multi-exit SFT across EXITS = (1, 2, 4, 8, 16, 32) + detached Trajectory Halting Gate (95K params)</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step A: Multi-exit answer SFT across EXITS = (1, 2, 4, 8, 16, 32) for 180 steps (~2,650 sampled items)</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>exit_losses <span class="op">=</span> [cross_entropy_on_answer(coda_and_head(H_p), target_ids) <span class="cf">for</span> H_p <span class="kw">in</span> run_core_exits(tokens, EXITS)]</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>backbone_loss <span class="op">=</span> <span class="bu">sum</span>(w_k <span class="op">*</span> L_k <span class="cf">for</span> w_k, L_k <span class="kw">in</span> <span class="bu">zip</span>(DEPTH_WEIGHTS, exit_losses))</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> k, p <span class="kw">in</span> <span class="bu">enumerate</span>(EXITS[:<span class="op">-</span><span class="dv">1</span>]):</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    feat_k <span class="op">=</span> concat(proj(u_last[k].detach()), attn_pooled_write_surprise[k], one_token_margin[k], pass_step_emb[k])</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    h_gru  <span class="op">=</span> gate.gru_cell(feat_k, h_gru)                             <span class="co"># h_gru: [B, 128] trajectory summary</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    p_cont <span class="op">=</span> torch.sigmoid(gate.head(h_gru))                          <span class="co"># continue if future gain &gt; loop fee</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>total_loss <span class="op">=</span> backbone_loss <span class="op">+</span> stick_breaking_expected_cost(p_cont, [L.detach() <span class="cf">for</span> L <span class="kw">in</span> exit_losses], LOOP_FEES)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>backbone_loss.backward()</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Step B: Post-hoc 95K GRU gate fit on 240 held-out prompts with backbone frozen</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    u_last, surprise, margin, exit_ce <span class="op">=</span> extract_frozen_exit_trajectories(frozen_model, cal_tokens, EXITS)</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> k <span class="kw">in</span> <span class="bu">range</span>(<span class="bu">len</span>(EXITS) <span class="op">-</span> <span class="dv">1</span>):</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    feat_k <span class="op">=</span> concat(gate.proj(u_last[k]), surprise[k], margin[k], gate.pass_emb[k])</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    h_gru  <span class="op">=</span> gate.gru_cell(feat_k, h_gru)                             <span class="co"># h_gru: [B, 128] trajectory summary</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    p_cont <span class="op">=</span> torch.sigmoid(gate.head(h_gru))                          <span class="co"># continue if future gain &gt; loop fee</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>gate_loss <span class="op">=</span> stick_breaking_expected_cost(p_cont, exit_ce, LOOP_FEES)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 </section>
 <section id="evaluation-suite" class="level2">
 <h2 class="anchored" data-anchor-id="evaluation-suite">Data and Evaluation Suite</h2>
-<p>None of our training prompts or <code>240</code> gate-calibration prompts overlap with the test sets. We check this with exact prompt hashing and separate entity names on procedural tasks (<a href="#appendix-benchmarks">Appendix A</a>).</p>
+<p>All training prompts and 240 gate-calibration prompts have zero overlap with our evaluation splits, enforced by exact prompt hashing and disjoint entity pools on procedural tasks (<a href="#appendix-benchmarks">Appendix A</a>).</p>
 <ul>
-<li><strong>Training data.</strong> Stage 1 uses packed text from web pages, math, code, and chat, plus on-policy teacher rollouts on training splits of <code>GSM8K</code>, constraint grids, <code>Reasoning Core</code>, and <code>Countdown</code>. Stage 2 uses direct-answer problems with zero chain-of-thought text. It mixes <code>1</code> to <code>16</code> hop lookups, constraint grids, <code>ARC-AGI-1</code> training grids (with zero <code>ARC-AGI-2</code> overlap), modular arithmetic, and short multiple-choice items from <code>BoolQ</code>, <code>CommonsenseQA</code>, and <code>ARC-Easy</code>.</li>
-<li><strong>Core reasoning tasks.</strong> <strong><code>N-Hop Lookup</code></strong> tests <code>1</code> to <code>16</code> step key-value chains. <strong><code>ZebraLogic</code></strong> <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[23]</a></span> tests <code>3</code>-house and <code>4</code>-house Einstein grids. <strong><code>Reasoning Core</code></strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[24]</a></span> tests symbolic, graph, and algebra deduction. <strong><code>ARC-AGI-2</code></strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[25]</a></span> tests abstract grid rules, scored by teacher-forced cell accuracy on the target grid.</li>
-<li><strong>Unseen OOD puzzle suites.</strong> Zero examples from these three benchmarks appear in Stage 1 or Stage 2. <strong><code>Enigmata</code></strong> <span class="citation" data-cites="chen2025enigmata"><a href="#ref-chen2025enigmata" role="doc-biblioref">[7]</a></span> tests <code>FOLIO</code> logic, stack moves, and grid navigation. <strong><code>HardcoreLogic-Grid</code></strong> <span class="citation" data-cites="liang2025hardcorelogic"><a href="#ref-liang2025hardcorelogic" role="doc-biblioref">[8]</a></span> tests new logic-grid rule variants. <strong><code>Pencil Puzzle Bench</code></strong> <span class="citation" data-cites="waugh2026pencilpuzzle"><a href="#ref-waugh2026pencilpuzzle" role="doc-biblioref">[9]</a></span> tests SAT-checked shading puzzles like Nurikabe, Hitori, Heyawake, and Tapa. Both grid benchmarks use teacher-forced cell accuracy.</li>
-<li><strong>Control tasks.</strong> <strong><code>MMLU</code></strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[26]</a></span> checks closed-book trivia after pruning. <strong><code>GSM8K</code></strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[27]</a></span> tests multi-digit math without scratchpads. <strong><code>SokoBench</code></strong> tests <code>1</code> to <code>24</code> move Sokoban boards without tree search. We also report <strong><code>BIG-Bench Hard</code></strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[28]</a></span> multiple-choice scores in <a href="#appendix-benchmarks">Table 7</a>.</li>
+<li><strong>Training data.</strong> Stage 1 uses packed text from web pages, math, code, and chat, plus on-policy teacher rollouts on training splits of <code>GSM8K</code>, procedural Einstein grids, <code>Reasoning Core</code>, and <code>Countdown</code>. Stage 2 packs <code>15,274</code> direct-answer items with zero chain-of-thought text (sampling ~<code>2,650</code> items across <code>180</code> steps): 1–16 hop lookups, procedural 3–4 house Einstein grids, <code>ARC-AGI-1</code> training grids (zero <code>ARC-AGI-2</code> overlap), modular chains, <code>Countdown</code>, <code>4×4</code> Sudoku, Knights-and-Knaves, and multiple-choice replay from <code>BoolQ</code>, <code>CommonsenseQA</code>, and <code>ARC-Easy</code>.</li>
+<li><strong>In-domain and core reasoning tasks.</strong> <strong><code>N-Hop Lookup</code></strong> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> tests 1–16 hop key-value chains (20 items per tier, 160 total; teacher evaluated on a 100-item 2–8 hop split from the same generator). <strong><code>Procedural Einstein Grids (3–4h)</code></strong> tests 60 generated 3-attribute, 3-house and 4-house constraint puzzles from the same generator family used in Stage 2 and gate calibration (distinct from the external <code>ZebraLogic</code> benchmark). <strong><code>Reasoning Core</code></strong> <span class="citation" data-cites="sileo2026reasoningcore"><a href="#ref-sileo2026reasoningcore" role="doc-biblioref">[24]</a></span> tests 96 symbolic, graph, and algebra tasks. <strong><code>ARC-AGI-2</code></strong> <span class="citation" data-cites="chollet2025arcagi2"><a href="#ref-chollet2025arcagi2" role="doc-biblioref">[9]</a></span> tests the 36 official tasks that fit our <code>2,560</code>-token context window, scored by teacher-forced target-grid cell accuracy (where Pass 1 starts at <code>90.2%</code>).</li>
+<li><strong>Unseen OOD puzzle suites.</strong> Zero examples from these suites appear in Stage 1, Stage 2, or gate calibration. <strong><code>HardcoreLogic-Grid</code></strong> <span class="citation" data-cites="liang2025hardcorelogic"><a href="#ref-liang2025hardcorelogic" role="doc-biblioref">[8]</a></span> (45 grids) and <strong><code>Pencil Puzzle Bench</code></strong> <span class="citation" data-cites="waugh2026pencilpuzzle"><a href="#ref-waugh2026pencilpuzzle" role="doc-biblioref">[25]</a></span> (89 SAT-verified shading grids) are scored by both raw teacher-forced cell accuracy and class-balanced <code>0/1</code> cell accuracy (<code>50%</code> chance). <strong><code>Enigmata</code></strong> <span class="citation" data-cites="chen2025enigmata"><a href="#ref-chen2025enigmata" role="doc-biblioref">[26]</a></span> (83 items) covers <code>FOLIO</code> logic (40), stack permutations (40), and grid navigation (3). <strong><code>SATBench</code></strong> (120 items) and <strong><code>HardcoreLogic-Contra</code></strong> (104 solvable/unsolvable items) test binary satisfiability (<code>50%</code> chance).</li>
+<li><strong>Knowledge, math, and planning controls.</strong> <strong><code>BIG-Bench Hard</code></strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[27]</a></span> (1,750 items across 7 symbolic tasks) tests above-chance multiple-choice reasoning (<code>35.8%</code>), <strong><code>MMLU</code></strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[28]</a></span> (500 items) tests pruned 4-choice exam recall (<code>25.0%</code> chance), <strong><code>GSM8K</code></strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[29]</a></span> (120 items) tests multi-digit arithmetic without scratchpads, and <strong><code>SokoBench</code></strong> (108 boards, including 11 short 1–4 move boards) tests Sokoban planning without tree search.</li>
 </ul>
 </section>
 <section id="related-work" class="level2">
 <h2 class="anchored" data-anchor-id="related-work">Related Work</h2>
-<p><strong>Looped models and loop memory.</strong> Training looped Transformers from scratch <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span> requires keeping activation norms bounded across passes <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[18]</a></span>. Recent work shows that full backpropagation through inner passes <span class="citation" data-cites="xiong2026truncate schwethelm2026isodepth"><a href="#ref-xiong2026truncate" role="doc-biblioref">[29]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[30]</a></span> and multi-lane <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[17]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[31]</a></span> increase loop capacity and protect the input prompt <span class="citation" data-cites="feng2026recurloop fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[16]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[19]</a></span>. <strong>Gated Delta Networks</strong> <span class="citation" data-cites="yang2024deltanet yang2025gateddelta kimi2025kda"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[20]</a>, <a href="#ref-yang2024deltanet" role="doc-biblioref">[32]</a>, <a href="#ref-kimi2025kda" role="doc-biblioref">[33]</a></span> use delta memory across tokens instead of Softmax attention. <strong>Inkling Baby</strong> keeps normal Softmax attention across tokens and runs delta memory <code>S</code> across loop passes instead <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>.</p>
-<p><strong>MoE pruning, <code>1×</code> KV cache, and early stopping.</strong> Sparse looped models gain more from extra passes when routers switch experts across loops <span class="citation" data-cites="lee2026sparselayers he2026loom tian2026looptitan"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[34]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[35]</a>, <a href="#ref-tian2026looptitan" role="doc-biblioref">[36]</a></span>. Instead of adding separate weights per pass <span class="citation" data-cites="zeng2026mimimo"><a href="#ref-zeng2026mimimo" role="doc-biblioref">[37]</a></span> or training from scratch, we prune a pretrained <code>3</code>-pass MoE <span class="citation" data-cites="tinker2026inkling2mini lasby2025reap muralidharan2024minitron"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a>, <a href="#ref-lasby2025reap" role="doc-biblioref">[11]</a>, <a href="#ref-muralidharan2024minitron" role="doc-biblioref">[38]</a></span> onto one shared <code>1×</code> final-pass KV cache <span class="citation" data-cites="prairie2026benice licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[13]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[14]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[39]</a></span>. We detach halting gradients from the main model <span class="citation" data-cites="popescu2026halting an2026vloop"><a href="#ref-popescu2026halting" role="doc-biblioref">[40]</a>, <a href="#ref-an2026vloop" role="doc-biblioref">[41]</a></span> and feed pass history plus memory surprise into a <code>GRU</code> gate. This avoids the backbone interference reported in <strong>BeNice!</strong> <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[14]</a></span> and the one-step settling failure seen in <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn graves2016act banino2021pondernet schuster2022calm"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-graves2016act" role="doc-biblioref">[42]</a>, <a href="#ref-banino2021pondernet" role="doc-biblioref">[43]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[44]</a></span>.</p>
+<p><strong>Looped models and cross-pass state.</strong> Pretraining looped Transformers from scratch <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span> requires bounding activation norms across passes <span class="citation" data-cites="prairie2026parcae"><a href="#ref-prairie2026parcae" role="doc-biblioref">[19]</a></span>. Full backpropagation across inner passes <span class="citation" data-cites="xiong2026truncate schwethelm2026isodepth"><a href="#ref-xiong2026truncate" role="doc-biblioref">[30]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[31]</a></span> and multi-lane <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[18]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[32]</a></span> expand loop capacity while preserving the prompt anchor <span class="citation" data-cites="feng2026recurloop fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[17]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[20]</a></span>. Closest to our setting, <strong>LoopUS</strong> <span class="citation" data-cites="park2026loopus"><a href="#ref-park2026loopus" role="doc-biblioref">[33]</a></span> recasts pretrained dense LLMs into looped latent-refinement models with an early-exit confidence head, whereas we prune a pretrained 3-pass <code>MoE</code> <span class="citation" data-cites="tinker2026inkling2mini tinker2026varloop"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a>, <a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> onto a shared 10-slot <code>1×</code> KV cache. Unlike <strong>Gated Delta Networks</strong> <span class="citation" data-cites="yang2024deltanet yang2025gateddelta kimi2025kda"><a href="#ref-yang2025gateddelta" role="doc-biblioref">[21]</a>, <a href="#ref-yang2024deltanet" role="doc-biblioref">[34]</a>, <a href="#ref-kimi2025kda" role="doc-biblioref">[35]</a></span>, which replace Softmax attention across tokens, we explored per-token delta tables <code>S</code> along the loop axis <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, though <code>H</code> alone provided nearly all Stage-1 gain here.</p>
+<p><strong>MoE pruning, <code>1×</code> KV caching, and halting.</strong> Sparse looped models benefit when routers rotate experts across passes <span class="citation" data-cites="lee2026sparselayers he2026loom tian2026looptitan"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[36]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[37]</a>, <a href="#ref-tian2026looptitan" role="doc-biblioref">[38]</a></span>. Rather than duplicating per-pass weights <span class="citation" data-cites="zeng2026mimimo"><a href="#ref-zeng2026mimimo" role="doc-biblioref">[39]</a></span>, we prune inactive experts <span class="citation" data-cites="lasby2025reap muralidharan2024minitron"><a href="#ref-lasby2025reap" role="doc-biblioref">[12]</a>, <a href="#ref-muralidharan2024minitron" role="doc-biblioref">[40]</a></span> and cache only final-pass KV states <span class="citation" data-cites="prairie2026benice licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[14]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[15]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[41]</a></span>. <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a></span> reports that token-wise KL settling preserves <code>MT-Bench</code> quality with topic-dependent depth, and <strong>BeNice!</strong> <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[15]</a></span> pairs KV sharing with implicit halting, while classic halting heads <span class="citation" data-cites="graves2016act banino2021pondernet schuster2022calm an2026vloop"><a href="#ref-graves2016act" role="doc-biblioref">[42]</a>, <a href="#ref-banino2021pondernet" role="doc-biblioref">[43]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[44]</a>, <a href="#ref-an2026vloop" role="doc-biblioref">[45]</a></span> learn exit probabilities. <strong>Popescu et al.</strong> <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[10]</a></span> find that jointly trained halting gates often fail and that simple confidence readouts frequently match learned gates, consistent with both our joint-gate collapse in Table 2 and our linear-probe baseline in Table 9. Unlike single-board puzzles where raw <code>ΔS</code> memory drift works directly as a stopping threshold <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, open-vocabulary prefill prompts produce variable state magnitudes across domains, motivating calibrated exit features.</p>
 </section>
 <section id="limitations-and-future-work" class="level2">
 <h2 class="anchored" data-anchor-id="limitations-and-future-work">Limitations and Future Work</h2>
 <ul>
-<li><strong>Direct answers only and weak chain of thought.</strong> We train <strong>Inkling Baby</strong> to output direct <code>\boxed{}</code> answers with no scratchpad words. Multi-digit <code>GSM8K</code> math fails without written steps. Even if we run verbal chain of thought on our <code>1.98B</code> distilled model, accuracy stays low and drops at <code>16</code> passes. Small models write early text mistakes into the KV cache, and running <code>16</code> passes on every word wastes compute on simple filler tokens.</li>
-<li><strong>No tree search for deep planning.</strong> On <code>SokoBench</code>, looping solves over <code>25%</code> of short <code>1</code> to <code>4</code> move boards directly. It fails on boards that need <code>5</code> or more moves, where one bad push creates a dead end.</li>
-<li><strong>Dataset-level OOD halting and binary grid shortcuts.</strong> On unseen benchmarks, our gate separates easy and hard datasets well (Figure 1B), but picks roughly one pass depth for items inside a single unseen puzzle rule. Also, on <code>0/1</code> binary grids, the first output cell often looks easy. High confidence on that first cell makes the gate stop at Pass 1, which locks the whole grid to <code>1</code> pass.</li>
+<li><strong>Untrained parent baseline, partial-epoch training, and single-seed variance.</strong> The <code>26.1B</code> 3-pass parent was evaluated zero-shot without direct-answer <code>N-Hop</code> fine-tuning, and Thinking Machines’ 1–5 pass <code>TML-d24-varloop-research</code> sibling <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> has not yet been tested on our 1–16 hop split. Stage 2 also ran for <code>180</code> steps covering roughly 17% of the packed pool with one seed per arm, and each <code>N-Hop</code> tier contains 20 test items.</li>
+<li><strong>240-prompt gate scope and missing threshold baselines.</strong> Because post-hoc gate calibration used only 240 <code>N-Hop</code> and procedural <code>Einstein</code> prompts, Fixed 4 Passes beats the gate across non-<code>N-Hop</code> benchmarks, binary <code>0/1</code> grids trigger Pass-1 exits on the first output cell, and tuned KL, entropy, or margin threshold rules remain to be compared on a wider multi-domain calibration set.</li>
+<li><strong>Pruning trade-offs, direct-answer scope, and lookahead limits.</strong> Pruning to <code>1.98B</code> without code-weighted expert selection drops <code>MMLU</code> to random chance and <code>HumanEval</code> and <code>LiveCodeBench</code> to near zero. Multi-digit <code>GSM8K</code> fails without scratchpads, verbal chain-of-thought on our <code>1.98B</code> distilled model degrades at 16 passes, and on <code>SokoBench</code> the model solves only 3 of 11 short 1–4 move boards (only 1 of 108 boards when wall bumps are disallowed) and 0 of 97 boards requiring 5 or more moves.</li>
 </ul>
-<p><strong>Future work.</strong> Picking one pass count at prefill for the whole answer was a simple shortcut to output <code>\boxed{}</code> answers. It is not the right design for long generation or chain of thought. Next, we plan to test <strong>per-token loop allocation</strong> inside joint chain-of-thought training, so the model runs <code>1</code> pass on easy words and spends deep loops only on hard math, branching, or grid steps. We also plan to explore more robust memory and residual connection structures to propagate information across passes more efficiently and adaptively.</p>
+<p><strong>Future work.</strong> First, we plan to run matched LoRA direct-answer training on the 3-pass <code>26.1B</code> parent, evaluate <code>TML-d24-varloop-research</code>, add multi-seed confidence intervals on larger test splits, and calibrate post-hoc gates against tuned KL and margin thresholds across diverse prompt formats. Second, picking one pass count at prefill for the whole answer was a simple shortcut to output <code>\boxed{}</code> answers and is not the right design for long generation or chain of thought. Next, we plan to test <strong>per-token loop allocation</strong> inside joint chain-of-thought training, so the model runs 1 pass on easy words and spends deep loops only on hard math, branching, or grid steps. We also plan to explore more robust memory and residual connection structures, removing <code>S</code> if Stage-2 ablations confirm <code>H</code> suffices, to propagate information across passes more efficiently and adaptively.</p>
 </section>
 <section id="appendix-benchmarks" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-benchmarks">Appendix A: Additional Benchmark Details and Full 16-Pass Table</h2>
-<p>In Table 4, we evaluated the <code>3</code>-pass <code>26.1B</code> teacher on the <code>100</code>-item <code>2..8</code>-hop <code>N-Hop</code> split, where its score already drops near zero by <code>6</code> hops. All <code>1.98B</code> models were evaluated on <code>20</code> items per hop tier from <code>1</code> to <code>16</code> hops. On <code>GSM8K</code>, verbal chain-of-thought decoding on our <code>1.98B</code> distilled model reached <code>18.3%</code> at <code>4</code> passes and fell to <code>8.3%</code> at <code>16</code> passes, versus <code>4.2%</code> for direct answers. Table 7 lists all <code>11</code> benchmarks at <code>16</code> passes for <code>Fixed-16 Ablation</code> and <code>Inkling Baby</code>.</p>
+<p>In Table 4, the zero-shot 3-pass <code>26.1B</code> parent was evaluated on a 100-item 2–8 hop <code>N-Hop</code> split with 20 items per hop count, while all <code>1.98B</code> models were evaluated across 20 items per tier from 1 to 16 hops. On <code>ARC-AGI-2</code>, teacher-forced cell accuracy scores each target cell given ground-truth preceding cells across the 36 official tasks that fit within <code>2,560</code> tokens. Table 7 lists all 13 evaluated direct-answer benchmarks at 16 passes across <code>Fixed-16 Ablation</code> and Inkling Baby:</p>
 <table class="caption-top table">
-<caption><strong>Table 7.</strong> Evaluation benchmarks, item counts, scoring protocols, and 16-pass comparison between Inkling Baby and Fixed-16 Ablation.</caption>
+<caption><strong>Table 7.</strong> All 13 evaluated benchmarks, item counts, scoring metrics, and 16-pass comparison between Fixed-16 Ablation and Inkling Baby.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Benchmark</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Items</th>
 <th data-quarto-table-cell-role="th">Protocol</th>
 <th data-quarto-table-cell-role="th">Metric</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Fixed-16 Ablation</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Inkling Baby 16p</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Fixed-16 (16p)</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Inkling Baby (16p)</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>N-Hop Lookup</code></td>
+<td><code>N-Hop Lookup (1–16h)</code></td>
 <td style="text-align: right;"><code>160</code></td>
 <td>Direct boxed entity</td>
 <td>Exact match</td>
@@ -2402,9 +2500,9 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;"><code>77.5%</code></td>
 </tr>
 <tr class="even">
-<td><code>ZebraLogic</code></td>
+<td><code>Einstein Grids (3–4h)</code></td>
 <td style="text-align: right;"><code>60</code></td>
-<td>Direct boxed answer</td>
+<td>Procedural 3-attr grid</td>
 <td>Exact match</td>
 <td class="grp-left" style="text-align: right;"><strong><code>63.3%</code></strong></td>
 <td style="text-align: right;"><code>61.7%</code></td>
@@ -2418,7 +2516,7 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;"><strong><code>17.7%</code></strong></td>
 </tr>
 <tr class="even">
-<td><code>ARC-AGI-2</code></td>
+<td><code>ARC-AGI-2 (Context ≤2.5K)</code></td>
 <td style="text-align: right;"><code>36</code></td>
 <td>Target output grid</td>
 <td>TF cell accuracy</td>
@@ -2428,7 +2526,7 @@ body.quarto-dark .bi-qx-fig {
 <tr class="odd">
 <td><code>Enigmata OOD</code></td>
 <td style="text-align: right;"><code>83</code></td>
-<td>Direct puzzle answer</td>
+<td>FOLIO + Stack + Nav</td>
 <td>Exact match</td>
 <td class="grp-left" style="text-align: right;"><code>53.0%</code></td>
 <td style="text-align: right;"><strong><code>54.2%</code></strong></td>
@@ -2436,21 +2534,37 @@ body.quarto-dark .bi-qx-fig {
 <tr class="even">
 <td><code>Hardcore-Grid OOD</code></td>
 <td style="text-align: right;"><code>45</code></td>
-<td>Target puzzle grid</td>
-<td>TF cell accuracy</td>
-<td class="grp-left" style="text-align: right;"><code>61.9%</code></td>
-<td style="text-align: right;"><strong><code>64.0%</code></strong></td>
+<td>Target binary grid</td>
+<td>TF cell (Bal 0/1)</td>
+<td class="grp-left" style="text-align: right;"><code>61.9 (57.1)%</code></td>
+<td style="text-align: right;"><strong><code>64.0 (59.1)%</code></strong></td>
 </tr>
 <tr class="odd">
 <td><code>Pencil Puzzle OOD</code></td>
 <td style="text-align: right;"><code>89</code></td>
-<td>Target puzzle grid</td>
-<td>TF cell accuracy</td>
-<td class="grp-left" style="text-align: right;"><code>63.0%</code></td>
-<td style="text-align: right;"><strong><code>64.2%</code></strong></td>
+<td>Target binary grid</td>
+<td>TF cell (Bal 0/1)</td>
+<td class="grp-left" style="text-align: right;"><code>63.0 (56.4)%</code></td>
+<td style="text-align: right;"><strong><code>64.2 (57.5)%</code></strong></td>
 </tr>
 <tr class="even">
-<td><code>BIG-Bench Hard</code></td>
+<td><code>SATBench OOD</code></td>
+<td style="text-align: right;"><code>120</code></td>
+<td>Binary satisfiability</td>
+<td>Exact (50% chance)</td>
+<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+</tr>
+<tr class="odd">
+<td><code>Hardcore-Contra OOD</code></td>
+<td style="text-align: right;"><code>104</code></td>
+<td>Solvable vs. unsolvable</td>
+<td>Exact (50% chance)</td>
+<td class="grp-left" style="text-align: right;"><code>50.0%</code></td>
+<td style="text-align: right;"><code>50.0%</code></td>
+</tr>
+<tr class="even">
+<td><code>BIG-Bench Hard (7-Task)</code></td>
 <td style="text-align: right;"><code>1,750</code></td>
 <td>Boxed choice log-prob</td>
 <td>Choice accuracy</td>
@@ -2458,10 +2572,10 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;"><strong><code>35.8%</code></strong></td>
 </tr>
 <tr class="odd">
-<td><code>MMLU Trivia</code></td>
+<td><code>MMLU (4-Choice)</code></td>
 <td style="text-align: right;"><code>500</code></td>
 <td>Choice letter log-prob</td>
-<td>Choice accuracy</td>
+<td>Choice (25% chance)</td>
 <td class="grp-left" style="text-align: right;"><code>24.4%</code></td>
 <td style="text-align: right;"><strong><code>24.8%</code></strong></td>
 </tr>
@@ -2477,7 +2591,7 @@ body.quarto-dark .bi-qx-fig {
 <td><code>SokoBench OOD</code></td>
 <td style="text-align: right;"><code>108</code></td>
 <td>Direct move sequence</td>
-<td>Board solved</td>
+<td>Board (strict: 0.9%)</td>
 <td class="grp-left" style="text-align: right;"><strong><code>2.8%</code></strong></td>
 <td style="text-align: right;"><strong><code>2.8%</code></strong></td>
 </tr>
@@ -2485,73 +2599,121 @@ body.quarto-dark .bi-qx-fig {
 </table>
 </section>
 <section id="appendix-setup" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-setup">Appendix B: Training Hyperparameters and Halting Feature Check</h2>
-<p>Table 8 lists the training setup for Stage 1 distillation, Stage 2 multi-exit training (matched across <code>Inkling Baby</code>, <code>Fixed-16 Ablation</code>, and <code>1-Pass Baseline</code>), and held-out gate calibration. The last three rows compare one-step settling against our trajectory gate on the same frozen <code>1.98B</code> model.</p>
+<h2 class="anchored" data-anchor-id="appendix-setup">Appendix B: Training Setup, <code>H × S</code> Ablation, and Exit-Head Check</h2>
+<p>Table 8 lists the training settings across Stage 1 distillation, Stage 2 direct-answer training, and post-hoc gate fitting. Table 9 summarizes two diagnostic ablations from earlier checkpoints: the <code>12M</code>-token Stage-1 <code>2×2</code> <code>H × S</code> ablation on <code>MoE-8</code> and the 200-item frozen-backbone exit-head comparison on <code>Teacher-Distilled Baseline</code>, where a <code>447K</code> learned 1-step MLP collapsed to running all 32 passes on every item while a <code>2.3K</code> linear probe on <code>u_last</code> and Fixed 8 Passes matched our <code>GRU</code> gate in accuracy:</p>
 <table class="caption-top table">
-<caption><strong>Table 8.</strong> Training hyperparameters across stages and controlled halting-feature comparison on a shared frozen 1.98B backbone.</caption>
+<caption><strong>Table 8.</strong> Training hyperparameters across Stage 1 distillation, Stage 2 multi-exit SFT, and post-hoc gate fitting.</caption>
 <thead>
 <tr class="header">
-<th data-quarto-table-cell-role="th">Stage / Gate</th>
+<th data-quarto-table-cell-role="th">Stage</th>
 <th data-quarto-table-cell-role="th">Data &amp; Context</th>
-<th data-quarto-table-cell-role="th">Budget</th>
+<th data-quarto-table-cell-role="th">Sampled Budget</th>
 <th data-quarto-table-cell-role="th">Exits</th>
-<th data-quarto-table-cell-role="th">Objective / Features</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">LR / Passes</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Hop ρ</th>
+<th data-quarto-table-cell-role="th">Objective</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">LR</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>Language Distill</code></td>
+<td><code>Stage 1: Language Distill</code></td>
 <td>4-domain + rollouts · <code>2K–8K</code></td>
 <td><code>126M</code> tok + <code>505</code> steps</td>
 <td><code>1..16p</code></td>
 <td>Teacher KL + cosine + <code>1×</code> replay</td>
 <td style="text-align: right;"><code>1.8e-4 → 6e-5</code></td>
-<td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="even">
-<td><code>Multi-Exit Outcome</code></td>
-<td><code>15,274</code> direct items · <code>2,560</code></td>
-<td><code>180</code> steps · <code>1.84M</code> tok</td>
+<td><code>Stage 2A: Multi-Exit SFT</code></td>
+<td><code>15,274</code> packed pool · <code>2,560</code></td>
+<td><code>180</code> steps · ~<code>2,650</code> items (<code>1.84M</code> tok)</td>
 <td><code>1..32p</code></td>
 <td>Depth-ramped answer CE <code>1..6 / 21</code></td>
 <td style="text-align: right;"><code>5e-5</code></td>
-<td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="odd">
-<td><code>Gate Calibration</code></td>
-<td><code>240</code> held-out prompts</td>
-<td><code>80/20</code> split · <code>320</code> steps</td>
+<td><code>Stage 2B: Post-Hoc Gate</code></td>
+<td><code>240</code> N-Hop + Einstein prompts</td>
+<td><code>80/20</code> split · <code>320</code> steps (frozen core)</td>
 <td><code>1..32p</code></td>
-<td>Future loss gain vs. loop fee</td>
+<td>Expected loss + loop fee</td>
 <td style="text-align: right;"><code>3e-3</code></td>
+</tr>
+</tbody>
+</table>
+
+
+<table class="caption-top table">
+<caption><strong>Table 9.</strong> Stage-1 2×2 H × S distillation ablation (12M tokens, MoE-8) and frozen-backbone exit-head check (200 N-Hop + Einstein items on Teacher-Distilled Baseline).</caption>
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th">Ablation Group &amp; Variant</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Extra Params</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">6p KL / Acc</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">16p KL / Passes</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Hop ρ</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Stage-1 State: Neither (-H -S)</code></td>
+<td style="text-align: right;"><code>0.15M</code></td>
+<td class="grp-left" style="text-align: right;"><code>0.983 KL</code></td>
+<td style="text-align: right;"><code>1.042 KL</code></td>
 <td style="text-align: right;"><code>—</code></td>
 </tr>
 <tr class="even">
-<td><code>1-Step Settling</code></td>
-<td><code>200</code> held-out test items</td>
-<td>Frozen backbone</td>
-<td><code>1..32p</code></td>
-<td>1-step core + <code>ΔS</code></td>
+<td><code>Stage-1 State: S Only (-H +S)</code></td>
+<td style="text-align: right;"><code>15.03M</code></td>
+<td class="grp-left" style="text-align: right;"><code>0.976 KL</code></td>
+<td style="text-align: right;"><code>1.056 KL</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="odd">
+<td><code>Stage-1 State: H Only (+H -S)</code></td>
+<td style="text-align: right;"><code>0.61M</code></td>
+<td class="grp-left" style="text-align: right;"><code>0.872 KL</code></td>
+<td style="text-align: right;"><code>0.904 KL</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="even">
+<td><code>Stage-1 State: H + S (+H +S)</code></td>
+<td style="text-align: right;"><code>15.48M</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>0.871 KL</code></strong></td>
+<td style="text-align: right;"><strong><code>0.901 KL</code></strong></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="odd">
+<td><code>Exit Check: Fixed 8 Passes</code></td>
+<td style="text-align: right;"><code>0</code></td>
+<td class="grp-left" style="text-align: right;"><code>52.5%</code></td>
+<td style="text-align: right;"><code>8.00p</code></td>
+<td style="text-align: right;"><code>—</code></td>
+</tr>
+<tr class="even">
+<td><code>Exit Check: 1-Step Learned MLP</code></td>
+<td style="text-align: right;"><code>447K</code></td>
+<td class="grp-left" style="text-align: right;"><code>52.0%</code></td>
 <td style="text-align: right;"><code>32.00p</code></td>
 <td style="text-align: right;"><code>0.00</code></td>
 </tr>
 <tr class="odd">
-<td><code>Trajectory + Coda</code></td>
-<td><code>200</code> held-out test items</td>
-<td>Frozen backbone</td>
-<td><code>1..32p</code></td>
-<td><code>GRU</code> + <code>S</code> surprise + full Coda</td>
-<td style="text-align: right;"><code>7.61p</code> eff</td>
-<td style="text-align: right;"><strong><code>+0.75</code></strong></td>
+<td><code>Exit Check: Linear Probe (u_last)</code></td>
+<td style="text-align: right;"><code>2.3K</code></td>
+<td class="grp-left" style="text-align: right;"><strong><code>53.0%</code></strong></td>
+<td style="text-align: right;"><code>8.30p</code></td>
+<td style="text-align: right;"><code>+0.70</code></td>
 </tr>
 <tr class="even">
-<td><strong><code>Trajectory Gate</code></strong></td>
-<td><code>200</code> held-out test items</td>
-<td>Frozen backbone</td>
-<td><code>1..32p</code></td>
-<td><code>GRU</code> + <code>S</code> surprise + 1-tok margin</td>
+<td><code>Exit Check: GRU Trajectory (no S)</code></td>
+<td style="text-align: right;"><code>94K</code></td>
+<td class="grp-left" style="text-align: right;"><code>51.5%</code></td>
+<td style="text-align: right;"><code>8.58p</code> eff</td>
+<td style="text-align: right;"><code>+0.75</code></td>
+</tr>
+<tr class="odd">
+<td><code>Exit Check: GRU Trajectory (+S, 1-tok)</code></td>
+<td style="text-align: right;"><code>95K</code></td>
+<td class="grp-left" style="text-align: right;"><code>52.5%</code></td>
 <td style="text-align: right;"><strong><code>7.28p</code> eff</strong></td>
 <td style="text-align: right;"><code>+0.72</code></td>
 </tr>
@@ -2564,9 +2726,9 @@ body.quarto-dark .bi-qx-fig {
 </section>
 <section id="citation" class="level2">
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026babyinkling</span>,</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026inklingbaby</span>,</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Carving a Demand-Driven Multi-Pass Reasoning Core Out of a Pretrained Looped {MoE}},</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Pruning a Pretrained Looped {MoE} to a 10-Slot Multi-Pass Reasoning Core},</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = <span class="st">dec</span>,</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
@@ -2594,110 +2756,110 @@ body.quarto-dark .bi-qx-fig {
 <div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[6] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
 </div>
-<div id="ref-chen2025enigmata" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">J. Chen <em>et al.</em>, <span>“<span>Enigmata</span>: Scaling logical reasoning in large language models with synthetic verifiable puzzles,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2505.19914">https://arxiv.org/abs/2505.19914</a></div>
+<div id="ref-tinker2026varloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“<span class="nocase">TML-d24-varloop-research</span>: Variable-loop research checkpoint.”</span> Hugging Face, Nov. 2026. Available: <a href="https://huggingface.co/thinkingmachines/TML-d24-varloop-research">https://huggingface.co/thinkingmachines/TML-d24-varloop-research</a></div>
 </div>
 <div id="ref-liang2025hardcorelogic" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[8] </div><div class="csl-right-inline">J. Liang <em>et al.</em>, <span>“<span>HardcoreLogic</span>: Challenging large reasoning models with long-tail logic puzzle games,”</span> <em>arXiv preprint arXiv:2510.12563</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.12563">https://arxiv.org/abs/2510.12563</a></div>
 </div>
-<div id="ref-waugh2026pencilpuzzle" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">J. Waugh, <span>“Pencil puzzle bench: A benchmark for multi-step verifiable reasoning,”</span> <em>arXiv preprint arXiv:2603.02119</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.02119">https://arxiv.org/abs/2603.02119</a></div>
+<div id="ref-chollet2025arcagi2" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">F. Chollet, M. Knoop, G. Kamradt, B. Landers, and H. Pinkard, <span>“<span>ARC-AGI-2</span>: A new challenge for frontier <span>AI</span> reasoning systems,”</span> <em>arXiv preprint arXiv:2505.11831</em>, 2025, Available: <a href="https://arxiv.org/abs/2505.11831">https://arxiv.org/abs/2505.11831</a></div>
+</div>
+<div id="ref-popescu2026halting" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
 </div>
 <div id="ref-men2024shortgpt" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">X. Men <em>et al.</em>, <span>“<span>ShortGPT</span>: Layers in large language models are more redundant than you expect,”</span> <em>arXiv preprint arXiv:2403.03853</em>, 2024, Available: <a href="https://arxiv.org/abs/2403.03853">https://arxiv.org/abs/2403.03853</a></div>
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">X. Men <em>et al.</em>, <span>“<span>ShortGPT</span>: Layers in large language models are more redundant than you expect,”</span> <em>arXiv preprint arXiv:2403.03853</em>, 2024, Available: <a href="https://arxiv.org/abs/2403.03853">https://arxiv.org/abs/2403.03853</a></div>
 </div>
 <div id="ref-lasby2025reap" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">M. Lasby, I. Lazarevich, N. Sinnadurai, S. Lie, Y. Ioannou, and V. Thangarasa, <span>“<span>REAP</span> the experts: Why pruning prevails for one-shot <span>MoE</span> compression,”</span> <em>arXiv preprint arXiv:2510.13999</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.13999">https://arxiv.org/abs/2510.13999</a></div>
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">M. Lasby, I. Lazarevich, N. Sinnadurai, S. Lie, Y. Ioannou, and V. Thangarasa, <span>“<span>REAP</span> the experts: Why pruning prevails for one-shot <span>MoE</span> compression,”</span> <em>arXiv preprint arXiv:2510.13999</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.13999">https://arxiv.org/abs/2510.13999</a></div>
 </div>
 <div id="ref-chijiwa2025vocab" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">D. Chijiwa <em>et al.</em>, <span>“Lossless vocabulary reduction for auto-regressive language models,”</span> <em>arXiv preprint arXiv:2510.08102</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.08102">https://arxiv.org/abs/2510.08102</a></div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Chijiwa <em>et al.</em>, <span>“Lossless vocabulary reduction for auto-regressive language models,”</span> <em>arXiv preprint arXiv:2510.08102</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.08102">https://arxiv.org/abs/2510.08102</a></div>
 </div>
 <div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
 </div>
 <div id="ref-prairie2026benice" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
 </div>
 <div id="ref-goodfire2026inkling2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[15] </div><div class="csl-right-inline">Goodfire Research, <span>“Interpreting <span>Inkling</span> 2 <span>Mini</span>.”</span> Goodfire Research Report, 2026. Available: <a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">https://www.goodfire.com/research/interpreting-inkling-2-mini</a></div>
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">Goodfire Research, <span>“Interpreting <span>Inkling</span> 2 <span>Mini</span>.”</span> Goodfire Research Report, 2026. Available: <a href="https://www.goodfire.com/research/interpreting-inkling-2-mini">https://www.goodfire.com/research/interpreting-inkling-2-mini</a></div>
 </div>
 <div id="ref-fishman2026dory" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[16] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
 </div>
 <div id="ref-zhu2025hc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[17] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
 </div>
 <div id="ref-prairie2026parcae" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[18] </div><div class="csl-right-inline">H. Prairie, Z. Novack, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“Parcae: Scaling laws for stable looped language models,”</span> in <em>Conference on language modeling (COLM)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.12946">https://arxiv.org/abs/2604.12946</a></div>
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">H. Prairie, Z. Novack, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“Parcae: Scaling laws for stable looped language models,”</span> in <em>Conference on language modeling (COLM)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.12946">https://arxiv.org/abs/2604.12946</a></div>
 </div>
 <div id="ref-feng2026recurloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[19] </div><div class="csl-right-inline">W. Feng <em>et al.</em>, <span>“Recurloop <span>Transformer</span>: Superposition across depth and tokens,”</span> <em>arXiv preprint arXiv:2612.03907</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03907">https://arxiv.org/abs/2612.03907</a></div>
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">W. Feng <em>et al.</em>, <span>“Recurloop <span>Transformer</span>: Superposition across depth and tokens,”</span> <em>arXiv preprint arXiv:2612.03907</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.03907">https://arxiv.org/abs/2612.03907</a></div>
 </div>
 <div id="ref-yang2025gateddelta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">S. Yang, J. Kautz, and A. Hatamizadeh, <span>“Gated delta networks: Improving <span>Mamba2</span> with delta rule,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></div>
 </div>
 <div id="ref-agarwal2024gkd" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[21] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
 </div>
 <div id="ref-ko2024distillm" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[22] </div><div class="csl-right-inline">J. Ko, S. Kim, T. Chen, and S.-Y. Yun, <span>“<span>DistiLLM</span>: Towards streamlined distillation for large language models,”</span> in <em>International conference on machine learning (ICML)</em>, 2024. Available: <a href="https://arxiv.org/abs/2402.03898">https://arxiv.org/abs/2402.03898</a></div>
-</div>
-<div id="ref-lin2025zebralogic" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[23] </div><div class="csl-right-inline">B. Y. Lin <em>et al.</em>, <span>“<span>ZebraLogic</span>: On the scaling limits of <span>LLMs</span> for logical reasoning,”</span> in <em>International conference on machine learning (ICML)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.01100">https://arxiv.org/abs/2502.01100</a></div>
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">J. Ko, S. Kim, T. Chen, and S.-Y. Yun, <span>“<span>DistiLLM</span>: Towards streamlined distillation for large language models,”</span> in <em>International conference on machine learning (ICML)</em>, 2024. Available: <a href="https://arxiv.org/abs/2402.03898">https://arxiv.org/abs/2402.03898</a></div>
 </div>
 <div id="ref-sileo2026reasoningcore" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[24] </div><div class="csl-right-inline">D. Sileo, V. Lacombe, and D. Kachler, <span>“Reasoning core: Designing broad procedural data for completion-supervised reasoning training,”</span> <em>arXiv preprint arXiv:2608.05148</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.05148">https://arxiv.org/abs/2608.05148</a></div>
 </div>
-<div id="ref-chollet2025arcagi2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">F. Chollet, M. Knoop, G. Kamradt, B. Landers, and H. Pinkard, <span>“<span>ARC-AGI-2</span>: A new challenge for frontier <span>AI</span> reasoning systems,”</span> <em>arXiv preprint arXiv:2505.11831</em>, 2025, Available: <a href="https://arxiv.org/abs/2505.11831">https://arxiv.org/abs/2505.11831</a></div>
+<div id="ref-waugh2026pencilpuzzle" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">J. Waugh, <span>“Pencil puzzle bench: A benchmark for multi-step verifiable reasoning,”</span> <em>arXiv preprint arXiv:2603.02119</em>, 2026, Available: <a href="https://arxiv.org/abs/2603.02119">https://arxiv.org/abs/2603.02119</a></div>
 </div>
-<div id="ref-hendrycks2021mmlu" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">D. Hendrycks <em>et al.</em>, <span>“Measuring massive multitask language understanding,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021. Available: <a href="https://arxiv.org/abs/2009.03300">https://arxiv.org/abs/2009.03300</a></div>
-</div>
-<div id="ref-cobbe2021gsm8k" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">K. Cobbe <em>et al.</em>, <span>“Training verifiers to solve math word problems,”</span> <em>arXiv preprint arXiv:2110.14168</em>, 2021, Available: <a href="https://arxiv.org/abs/2110.14168">https://arxiv.org/abs/2110.14168</a></div>
+<div id="ref-chen2025enigmata" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">J. Chen <em>et al.</em>, <span>“<span>Enigmata</span>: Scaling logical reasoning in large language models with synthetic verifiable puzzles,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2505.19914">https://arxiv.org/abs/2505.19914</a></div>
 </div>
 <div id="ref-suzgun2023bbh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">M. Suzgun <em>et al.</em>, <span>“Challenging <span>BIG-Bench</span> tasks and whether chain-of-thought can solve them,”</span> in <em>Findings of the association for computational linguistics (ACL)</em>, 2023. Available: <a href="https://arxiv.org/abs/2210.09261">https://arxiv.org/abs/2210.09261</a></div>
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">M. Suzgun <em>et al.</em>, <span>“Challenging <span>BIG-Bench</span> tasks and whether chain-of-thought can solve them,”</span> in <em>Findings of the association for computational linguistics (ACL)</em>, 2023. Available: <a href="https://arxiv.org/abs/2210.09261">https://arxiv.org/abs/2210.09261</a></div>
+</div>
+<div id="ref-hendrycks2021mmlu" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">D. Hendrycks <em>et al.</em>, <span>“Measuring massive multitask language understanding,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021. Available: <a href="https://arxiv.org/abs/2009.03300">https://arxiv.org/abs/2009.03300</a></div>
+</div>
+<div id="ref-cobbe2021gsm8k" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">K. Cobbe <em>et al.</em>, <span>“Training verifiers to solve math word problems,”</span> <em>arXiv preprint arXiv:2110.14168</em>, 2021, Available: <a href="https://arxiv.org/abs/2110.14168">https://arxiv.org/abs/2110.14168</a></div>
 </div>
 <div id="ref-xiong2026truncate" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">X. Xiong <em>et al.</em>, <span>“Truncate or not? A scaling study of looped transformers with truncated backpropagation,”</span> <em>arXiv preprint arXiv:2610.26030</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.26030">https://arxiv.org/abs/2610.26030</a></div>
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">X. Xiong <em>et al.</em>, <span>“Truncate or not? A scaling study of looped transformers with truncated backpropagation,”</span> <em>arXiv preprint arXiv:2610.26030</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.26030">https://arxiv.org/abs/2610.26030</a></div>
 </div>
 <div id="ref-schwethelm2026isodepth" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[30] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“How much is one recurrence worth? Iso-depth scaling laws for looped language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.21106">https://arxiv.org/abs/2604.21106</a></div>
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“How much is one recurrence worth? Iso-depth scaling laws for looped language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.21106">https://arxiv.org/abs/2604.21106</a></div>
 </div>
 <div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[31] </div><div class="csl-right-inline">DeepSeek-AI, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+<div class="csl-left-margin">[32] </div><div class="csl-right-inline">Z. Xie, Y. Wei, H. Cao, <em>et al.</em>, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+</div>
+<div id="ref-park2026loopus" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[33] </div><div class="csl-right-inline">T. Park, Y. Lee, D. Kim, and H. Bae, <span>“<span>LoopUS</span>: Recasting pretrained <span>LLMs</span> into looped latent refinement models,”</span> <em>arXiv preprint arXiv:2605.11011</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.11011">https://arxiv.org/abs/2605.11011</a></div>
 </div>
 <div id="ref-yang2024deltanet" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[32] </div><div class="csl-right-inline">S. Yang, B. Wang, Y. Zhang, Y. Shen, and Y. Kim, <span>“Parallelizing linear transformers with the delta rule over sequence length,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2406.06484">https://arxiv.org/abs/2406.06484</a></div>
+<div class="csl-left-margin">[34] </div><div class="csl-right-inline">S. Yang, B. Wang, Y. Zhang, Y. Shen, and Y. Kim, <span>“Parallelizing linear transformers with the delta rule over sequence length,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2406.06484">https://arxiv.org/abs/2406.06484</a></div>
 </div>
 <div id="ref-kimi2025kda" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[33] </div><div class="csl-right-inline">Kimi Team, <span>“<span>Kimi Linear</span>: An expressive, efficient attention architecture,”</span> <em>arXiv preprint arXiv:2510.26692</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.26692">https://arxiv.org/abs/2510.26692</a></div>
+<div class="csl-left-margin">[35] </div><div class="csl-right-inline">Kimi Team, <span>“<span>Kimi Linear</span>: An expressive, efficient attention architecture,”</span> <em>arXiv preprint arXiv:2510.26692</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.26692">https://arxiv.org/abs/2510.26692</a></div>
 </div>
 <div id="ref-lee2026sparselayers" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[34] </div><div class="csl-right-inline">R. Lee, J. Biloki, E. J. Hu, and J. May, <span>“Sparse layers are critical to scaling looped language models,”</span> <em>arXiv preprint arXiv:2605.09165</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.09165">https://arxiv.org/abs/2605.09165</a></div>
+<div class="csl-left-margin">[36] </div><div class="csl-right-inline">R. Lee, J. Biloki, E. J. Hu, and J. May, <span>“Sparse layers are critical to scaling looped language models,”</span> <em>arXiv preprint arXiv:2605.09165</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.09165">https://arxiv.org/abs/2605.09165</a></div>
 </div>
 <div id="ref-he2026loom" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[35] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
+<div class="csl-left-margin">[37] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
 </div>
 <div id="ref-tian2026looptitan" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[36] </div><div class="csl-right-inline">Z. Tian <em>et al.</em>, <span>“<span>LoopTitan</span>: What does parameter revisit buy a mixture-of-experts?”</span> <em>arXiv preprint arXiv:2611.34821</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.34821">https://arxiv.org/abs/2611.34821</a></div>
+<div class="csl-left-margin">[38] </div><div class="csl-right-inline">Z. Tian <em>et al.</em>, <span>“<span>LoopTitan</span>: What does parameter revisit buy a mixture-of-experts?”</span> <em>arXiv preprint arXiv:2611.34821</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.34821">https://arxiv.org/abs/2611.34821</a></div>
 </div>
 <div id="ref-zeng2026mimimo" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[37] </div><div class="csl-right-inline">B. Zeng <em>et al.</em>, <span>“Scaling looped language models: Regularization and efficiency in depth,”</span> <em>arXiv preprint arXiv:2612.13385</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.13385">https://arxiv.org/abs/2612.13385</a></div>
+<div class="csl-left-margin">[39] </div><div class="csl-right-inline">B. Zeng <em>et al.</em>, <span>“Scaling looped language models: Regularization and efficiency in depth,”</span> <em>arXiv preprint arXiv:2612.13385</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.13385">https://arxiv.org/abs/2612.13385</a></div>
 </div>
 <div id="ref-muralidharan2024minitron" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[38] </div><div class="csl-right-inline">S. Muralidharan <em>et al.</em>, <span>“Compact language models via pruning and knowledge distillation,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2407.14679">https://arxiv.org/abs/2407.14679</a></div>
+<div class="csl-left-margin">[40] </div><div class="csl-right-inline">S. Muralidharan <em>et al.</em>, <span>“Compact language models via pruning and knowledge distillation,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2024. Available: <a href="https://arxiv.org/abs/2407.14679">https://arxiv.org/abs/2407.14679</a></div>
 </div>
 <div id="ref-ladhak2026elr" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[39] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
-</div>
-<div id="ref-popescu2026halting" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[40] </div><div class="csl-right-inline">A. C. Popescu, H. Sáez de Ocáriz Borde, and P. Liò, <span>“Adaptive depth in looped transformers: Diagnosing learned halting gates and trajectory readouts,”</span> <em>arXiv preprint arXiv:2607.20519</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.20519">https://arxiv.org/abs/2607.20519</a></div>
-</div>
-<div id="ref-an2026vloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[41] </div><div class="csl-right-inline">J. An, M. Luo, and K. Grauman, <span>“Thinking deeper, not longer: Adaptive looped latent reasoning for video,”</span> <em>arXiv preprint arXiv:2611.40542</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40542">https://arxiv.org/abs/2611.40542</a></div>
+<div class="csl-left-margin">[41] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
 </div>
 <div id="ref-graves2016act" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[42] </div><div class="csl-right-inline">A. Graves, <span>“Adaptive computation time for recurrent neural networks,”</span> <em>arXiv preprint arXiv:1603.08983</em>, 2016, Available: <a href="https://arxiv.org/abs/1603.08983">https://arxiv.org/abs/1603.08983</a></div>
@@ -2707,6 +2869,9 @@ body.quarto-dark .bi-qx-fig {
 </div>
 <div id="ref-schuster2022calm" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[44] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
+</div>
+<div id="ref-an2026vloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[45] </div><div class="csl-right-inline">J. An, M. Luo, and K. Grauman, <span>“Thinking deeper, not longer: Adaptive looped latent reasoning for video,”</span> <em>arXiv preprint arXiv:2611.40542</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40542">https://arxiv.org/abs/2611.40542</a></div>
 </div>
 </div>
 
