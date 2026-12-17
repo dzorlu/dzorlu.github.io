@@ -1,7 +1,7 @@
 ---
 title: "Post-Training Scientific Agents for Wet-Lab Protocols and Assays"
 author: "Deniz Zorlu"
-description: "A self-contained technical survey for ML engineers on verifying biological protocols, post-training multi-turn lab agents, and closing noisy wet-lab loops."
+description: "A plain-English technical guide for ML engineers on verifying wet-lab recipes, building software lab environments for RL, and running noisy physical discovery loops."
 date: "2026-12-16"
 categories: [draft, rl, post-training, agents, ai-for-science]
 bibliography: refs.bib
@@ -25,155 +25,163 @@ format:
 ::: {.tldr-box}
 [Survey Map]{.tldr-label}
 
-In software and math, reinforcement learning with verifiable rewards (`RLVR`) relies on fast, noise-free compilers. In autonomous wet labs, generating hypotheses and protocols is cheap, whereas physical verification takes days, costs reagents, and carries assay noise. Fourteen late-2026 studies show how to close that gap. **Completed-context process reward models** and **reaction simulators** catch silent protocol bugs before execution. **Live multi-turn tool-loop RL** across **calibrated lab twins** teaches agents to run discriminating controls. **Raw instrument curve modeling** and **counterfactual assay-swap rewards** block proxy Goodharting. Finally, **decoupled plate acquisition**, **online warm-start surrogates**, and **replicate-calibrated Welch gates** keep closed-loop optimization from chasing noise.
+In coding and math, reinforcement learning (`RL`) gets instant, noise-free feedback from a compiler or test suite. In an automated wet lab, proposing an experiment takes seconds, while running one physical tray takes hours or days, consumes scarce samples, and returns noisy sensor readings. Fourteen late-2026 studies show how to post-train scientific agents around that bottleneck. **Step-by-step recipe bug detectors** and **reaction simulators** catch broken lab procedures before anything touches hardware. **Software lab simulators** built from historical lab notebooks and procedural chemistry engines let models practice multi-turn experimental design—including running baseline sanity-check tests—at GPU speed. In real physical loops, agents perform best when they inspect **raw sensor curves** instead of trusting instrument summary numbers, and lean on **small uncertainty predictors** to flag unexplored regions rather than guessing recipes from textbook memory. Finally, **splitting each 96-well tray cleanly between new recipes and repeat checks** stops closed-loop search from mistaking random measurement noise for a breakthrough.
 :::
 
 ## The Verification Bottleneck in Autonomous Wet Labs
 
-Modern scientific agents generate hypotheses and experimental plans far faster than human scientists or robotic workcells can test them. As framed by the NeurIPS 2026 workshop [**Verification in the Age of AI Scientists**](https://ai4sciencecommunity.github.io/neurips26.html) [@neurips2026verification], the bottleneck in automated discovery has shifted from *generation* to *verification* across three coupled regimes:
+Language models can draft hypotheses, candidate molecules, and experimental plans far faster than human scientists or robotic workcells can test them. As highlighted by the NeurIPS 2026 workshop [**Verification in the Age of AI Scientists**](https://ai4sciencecommunity.github.io/neurips26.html) [@neurips2026verification], the hard problem in autonomous discovery is no longer *generating* plausible plans—it is *verifying* and learning from them across three practical constraints:
 
-1. **Protocol and hypothesis validity.** Catching unpropagated side effects, broken reaction steps, missing control wells, and memorized literature shortcuts before spending physical reagents.
-2. **Imperfect simulators and learned surrogates.** Building digital lab twins, reaction simulators, and step-level reward models that supply dense post-training signal without collapsing when chemistry or lab hardware shifts.
-3. **Scarce plates and measurement noise.** Splitting small 96-well budgets between testing new candidates and repeating noisy measurements, while stopping hill-climbers from accepting random readout noise.
+1. **Catching broken recipes before spending lab chemicals.** A single upstream change in a lab procedure can quietly ruin a measurement ten steps later, and models routinely forget baseline sanity-check samples or guess textbook answers that ignore the specific experiment.
+2. **Training RL policies without waiting days per rollout.** Because one physical batch takes hours to days, online `RL` needs fast software lab environments and step-level critics that neither hallucinate fake biology nor collapse when a chemical or instrument changes.
+3. **Budgeting scarce tray slots under real measurement noise.** Every physical reading carries noise, forcing an agent with one tray per round to balance trying untried recipes against re-testing promising winners so the loop does not hill-climb on lucky noise spikes.
 
 ### Wet-Lab Primitives in ML Terms
 
-No biology background is needed to follow the post-training mechanics below once eight recurring wet-lab primitives are mapped to their engineering roles:
+No biology background is needed to follow the post-training setup below once eight recurring lab terms are mapped to their plain engineering meaning:
 
-- **Protocol versus Assay:** A **protocol** is the executable program (mix specific microliter volumes at set temperatures and durations). An **assay** is the evaluation test run at the end to measure what happened.
-- **96-Well Plate and Controls:** A standard plastic tray holding an eight-by-twelve grid of tiny test tubes (**batch size 96** in hardware). **Positive and negative controls** are sanity-check wells with known outcomes placed on the same tray to detect broken runs or confounding artifacts.
-- **Plasmid Cloning versus Cell-Free Expression:** To manufacture a protein, cells read a DNA sequence. **Plasmid cloning** stitches target DNA into a circular DNA ring using cutting enzymes and short starter strands (**primers**), then grows living bacteria over two days—high yield, slow cycle time. **Cell-free expression** skips living cells and drops straight linear DNA into cell extract soup to make protein in hours—fast cycle time, lower yield.
-- **Antibodies (`VHH` and `scFv`):** Engineered proteins trained by evolution or design to grab a specific disease molecule. **`VHH`** (nanobody) and **`scFv`** are compact single-chain antibody formats that are easy to mutate and screen in plates.
-- **Binding Kinetics (`BLI` / `SPR` and `K_D`):** Optical sensors (`Octet`, `Carterra`) dip a target-coated tip into an antibody well and stream a real-time curve (**sensorgram**) as proteins bind and release. **`K_D`** is the dissociation constant: **lower `K_D` means tighter binding** (one nanomolar is strong; one hundred nanomolar is weak).
-- **Thermal Stability (`DSF` / `SLS`, `T_m`, and `T_agg`):** Instruments (`UNcle`) slowly heat a protein sample while shining light through it. **`T_m`** is the melting temperature where the folded 3D protein unravels; **`T_agg`** is the clumping temperature where proteins stick together into unusable aggregates (**higher temperatures mean a sturdier drug**).
-- **Deep Mutational Scanning (`DMS`):** Benchmark datasets that mutate one amino acid (sequence token) at a time across thousands of protein variants and record an experimental fitness score for every edit.
-- **`CRISPR` Perturbation Screens:** Experiments that switch individual genes **off** (knockout) or **up** (activation) across living cells to measure which genes drive survival or drug resistance.
+- **Protocol versus Assay:** A **protocol** is the step-by-step recipe a human or robotic liquid dropper (**pipette**) executes—mixing tiny microliter liquid drops at set temperatures and wait times. An **assay** is the measurement test run at the end to score what happened.
+- **96-Well Plate and Control Wells:** A standard plastic tray holding an eight-by-twelve grid of tiny test tubes (**hardware batch size 96**). **Control wells** are baseline sanity-check slots on the same tray—such as plain liquid with zero drug (**negative control**) or a known working standard (**positive control**)—used to catch broken sensors or batch artifacts.
+- **Plasmid Cloning versus Cell-Free Expression:** Cells make a protein by reading a DNA sequence. **Plasmid cloning** splices target DNA into a circular DNA ring using cutting enzymes and short starter DNA strands (**primers**), then grows living bacteria over two days—high protein output, slow turnaround. **Cell-free expression** drops straight linear DNA directly into cell-extract soup to make protein in a few hours—fast turnaround, lower output.
+- **Antibodies (`VHH` and `scFv`):** Engineered proteins designed to grab onto one specific disease target. **`VHH`** (nanobody) and **`scFv`** are compact single-chain antibody formats that are quick to mutate and test across trays.
+- **Binding Curves (`BLI` / `SPR` and `K_D`):** Optical sensors dip a target-coated glass tip into an antibody well and record a live time-series curve as proteins attach and detach. **`K_D`**—measured in nanomolar (`nM`)—tracks how easily they fall apart: **lower `K_D` means tighter binding**.
+- **Heat Stability (`DSF` / `SLS`, `T_m`, and `T_agg`):** An optical heater slowly warms a protein sample while shining light through it. **`T_m`** is the temperature where the folded protein unravels; **`T_agg`** is the temperature where proteins clump together into unusable sludge (**higher temperatures mean a sturdier molecule**).
+- **Deep Mutational Scanning (`DMS`):** Benchmark tables that swap one amino acid (sequence token) at a time across thousands of protein variants and record a measured lab score for each variant.
+- **`CRISPR` Gene Screens:** Experiments that switch individual genes **off** or **up** inside living cells to test which genes control cell survival or drug response.
 
 ---
 
-## 1. Verifying Wet-Lab Protocols Before Execution
+## 1. Catching Broken Lab Recipes Before Touching Hardware
 
-Frontier language models recall textbook biology well, yet falter when compiling an experimental goal into a state-consistent bench procedure. Across four late-2026 benchmarks, failures cluster in **intermediate state tracking, reaction physics, and omitted controls** rather than high-level verb selection:
+Frontier language models recall textbook biology well, yet stumble when turning a scientific goal into a bug-free bench recipe. Across four late-2026 benchmarks, failures rarely come from picking the wrong high-level action verb; instead, models lose track of **what is inside each tube, violate simple physical rules, or skip baseline control samples**:
 
-- **Downstream side effects.** Built from real scientist version diffs on Benchling, [**BenchBench-Protocol**](https://arxiv.org/abs/2608.23898) [@sivakumar2026protocol] shows that changing one upstream step—such as cell strain, detergent buffer, or volume scale—requires coordinated edits to downstream washes, controls, and records. Open-weight models show wide sampling variance with strong ten-sample upper tails suited for verifier-guided RL.
-- **Reaction physics and negative controls.** Inside an executable 42-operation DNA cloning simulator, [**BenchBench-Cloning**](https://arxiv.org/abs/2610.33355) [@sivakumar2026cloning] finds low single-attempt solve rates that jump past seventy percent across ten samples. Most failures come from deterministic molecular rules: DNA primers sticking to each other instead of the target sequence, cut DNA rings snapping shut onto themselves before the insert enters, or chemical tags on bacterial DNA blocking the cutting enzyme. When designing multi-construct experiments, agents also omit essential negative-control constructs that rule out alternative biological explanations.
-- **Molecular state graphs.** [**LibStructBench**](https://arxiv.org/abs/2610.37851) [@poon2026libstruct] reconstructs DNA sequencing protocols as directed graphs of intermediate molecules. Accumulating natural-language procedural rules in context across training protocols actually *lowers* held-out workflow graph scores, because unverified text heuristics cause agents to skip valid intermediate states.
-- **Robotic container binding.** [**BioMARS 2.0**](https://arxiv.org/abs/2611.12139) [@qiu2026biomars] compiles prose into 13 robotic workcell calls. Choosing the action verb is easy, whereas tracking which physical tube holds which intermediate across multi-day media changes requires a deterministic numeric critic (catching decimal-shift typos) plus calibrated `None` abstention whenever prose omits a liquid volume.
+- **Changing Step 1 quietly breaks Step 8.** Built from real edits that scientists made to published recipes on Benchling, [**BenchBench-Protocol**](https://arxiv.org/abs/2608.23898) [@sivakumar2026protocol] shows that changing one early choice—such as the cell type, detergent, or batch volume—requires matching updates to later wash steps, control wells, and logged measurements. Open-weight models miss many required edits on a single draw, yet solve far more tasks across ten sampled attempts, creating strong headroom for verifier-guided `RL`.
+- **Simple molecular rules and missing negative controls.** Inside an executable DNA cloning simulator, [**BenchBench-Cloning**](https://arxiv.org/abs/2610.33355) [@sivakumar2026cloning] likewise finds low first-try pass rates that jump sharply over ten samples. Most crashes come from deterministic physical checks: starter DNA strands folding onto themselves instead of the target sequence, cut DNA rings snapping shut empty before the new piece enters, or natural chemical tags on bacterial DNA blocking the cutting enzyme. When planning multi-sample experiments, agents also routinely leave out the negative-control samples needed to rule out false positives.
+- **Prompt "rules of thumb" hurt exact molecular tracking.** [**LibStructBench**](https://arxiv.org/abs/2610.37851) [@poon2026libstruct] asks agents to trace the exact chain of intermediate DNA molecules produced across custom DNA-reading recipes. Letting an agent write down and accumulate English rules of thumb across training recipes actually *lowers* accuracy on held-out recipes, because rough text shortcuts tempt the model into skipping required intermediate states.
+- **Tracking tubes on real liquid-handling robots.** [**BioMARS 2.0**](https://arxiv.org/abs/2611.12139) [@qiu2026biomars] translates English protocols into executable robot commands. Explicit `None` abstention rules keep models from guessing liquid volumes omitted by a paper, and numeric checks catch decimal-point typos, leaving physical tube-and-container tracking across multi-day steps as the hardest error class.
 
-| Study | Task Metric | Closed Model | Open / Local | Key Finding |
+| Study | Metric | Closed Model | Open Model | Main Bottleneck |
 |---|---|---|---|---|
-| [BenchBench-Protocol](https://arxiv.org/abs/2608.23898) | Diff rubric `@1` / `@10` | `Opus 5`: `59.2%` / `75.3%` | `Kimi K3`: `45.7%` / `62.8%` | `Inkling` climbs `39.4%` to `54.1%` |
-| [BenchBench-Cloning](https://arxiv.org/abs/2610.33355) | Sim `pass@1` / `pass@10` | `GPT-6 Astra`: `27.0%` / `72.0%` | `Kimi K3`: `5.4%` / `32.0%` | `42%–76%` fail primer design |
-| [LibStructBench](https://arxiv.org/abs/2610.37851) | Seq `Exact` / `State F1` | `Opus 5`: `15%–25%` / `0.723` | `Kimi K3`: `n/a` / `0.500` | Prompt rules drop test `0.592` to `0.523` |
-| [BioMARS 2.0](https://arxiv.org/abs/2611.12139) | Robot `Verb` / `Args` | `n/a` | `Qwen 3.6 Flash`: `94.3` / `83.3` | `None` abstention hits `97.9` |
-| [BioPRM](https://arxiv.org/abs/2610.19657) | `Step F1` / `Proto FPR` | `Sonnet 5`: `43.5%` / `50.0%` | `Llama-3.1-8B`: `14.7%` / `4.8%` | `BioPRM-8B`: `76.9%` / `9.4%` |
+| [BenchBench-Protocol](https://arxiv.org/abs/2608.23898) | Rubric `@1` / `@10` | `Opus 5`: `59.2%` / `75.3%` | `Kimi K3`: `45.7%` / `62.8%` | `Inkling` rises `39.4%` to `54.1%` |
+| [BenchBench-Cloning](https://arxiv.org/abs/2610.33355) | Sim `pass@1` / `@10` | `GPT-6 Astra`: `27.0%` / `72.0%` | `Kimi K3`: `5.4%` / `32.0%` | `42%–76%` fail primer rules |
+| [LibStructBench](https://arxiv.org/abs/2610.37851) | `Exact` / `State F1` | `Opus 5`: `15%–25%` / `0.723` | `Kimi K3`: `n/a` / `0.500` | Text rules drop `0.592` to `0.523` |
+| [BioMARS 2.0](https://arxiv.org/abs/2611.12139) | Robot `Verb` / `Args` | `n/a` | `Qwen 3.6 Flash`: `94.3` / `83.3` | Tube tracking drops to `76.6` |
+| [BioPRM](https://arxiv.org/abs/2610.19657) | `Step F1` / `Recipe FPR` | `Sonnet 5`: `43.5%` / `50.0%` | `Llama-3.1-8B`: `14.7%` / `4.8%` | `BioPRM-8B`: `76.9%` / `9.4%` |
 
-: **Table 1.** Protocol modification, cloning simulation, molecular state graphs, robotic binding, and step verification.
+: **Table 1.** Protocol editing, cloning simulation, molecular tracking, robot compilation, and step-level bug detection.
 
-Prompted frontier LLMs fail as protocol reward critics because they flag valid procedural variations as fatal errors roughly half the time. [**BioPRM**](https://arxiv.org/abs/2610.19657) [@shao2026bioprm] trains a compact 8B step verifier with low false alarms. It concatenates each step's causal prefix state with the **completed-protocol final state** so early steps are judged against downstream assay goals, then refines local credit with a pairwise softplus ranking loss on single-step edits:
+Using a prompted frontier LLM as an automated recipe grader works poorly because it routinely flags harmless style differences as fatal bugs. [**BioPRM**](https://arxiv.org/abs/2610.19657) [@shao2026bioprm] fixes this by training a compact step-by-step bug detector. In a lab recipe, you often cannot tell whether Step 2 is a bug until you read Step 7—for instance, heating a tube early on kills an enzyme that a later step expects to be active. `BioPRM` therefore reads the entire finished recipe first and attaches the final-step hidden state to every earlier step before scoring each step, training on pairs of recipes that differ in only one corrupted field:
 
 ```python
 import torch
 import torch.nn.functional as F
 
-def bioprm_step_logits(h_steps: torch.Tensor, ln_step, step_head) -> torch.Tensor:
-    # h_steps: [S, D] causal hidden state at each <STEP_END>; h_steps[-1] is full protocol
-    g_full  = h_steps[-1:].expand_as(h_steps)                 # [S, D] completed-protocol context
-    u_steps = ln_step(torch.cat([h_steps, g_full], dim=-1))   # [S, 2*D] prefix + global readout
-    logits  = step_head(u_steps)                              # [S, 2] (CORRECT, ERROR)
-    return logits[:, 1] - logits[:, 0]                        # [S] step error score
+def bioprm_step_scores(h_steps: torch.Tensor, ln_step, step_head) -> torch.Tensor:
+    # h_steps: [S, D] hidden state at the end of each step; h_steps[-1] summarizes the whole recipe
+    full_recipe = h_steps[-1:].expand_as(h_steps)               # [S, D] broadcast full-recipe context
+    step_features = ln_step(torch.cat([h_steps, full_recipe], dim=-1))  # [S, 2*D] step + full recipe
+    logits = step_head(step_features)                           # [S, 2] (VALID_STEP, BROKEN_STEP)
+    return logits[:, 1] - logits[:, 0]                          # [S] step bug score
 
-def single_step_pair_loss(score_pos: torch.Tensor, score_neg: torch.Tensor, k: int) -> torch.Tensor:
-    # Matched protocols differing only in one structured field at step k
-    return F.softplus(-(score_neg[k] - score_pos[k]))         # scalar ranking loss
+def single_step_pair_loss(score_clean: torch.Tensor, score_broken: torch.Tensor, k: int) -> torch.Tensor:
+    # Two identical recipes except step k has one corrupted chemical, volume, or condition
+    return F.softplus(-(score_broken[k] - score_clean[k]))      # scalar ranking loss
 ```
 
-Cross-step **`STATE`** prerequisites remain the hardest error class, showing that PRM data engines must synthesize multi-step state corruptions rather than single-slot edits.
+Cross-step state contradictions remain the hardest bugs to catch, meaning synthetic training data for recipe verifiers must corrupt how tubes carry state across multiple steps rather than editing single numbers in isolation.
 
 ---
 
-## 2. Multi-Turn Tool-Loop RLVR and Calibrated Lab Twins
+## 2. Software Lab Simulators and Multi-Turn RL
 
-Three late-2026 studies show how to build RL environments and rollout loops that improve multi-step scientific agents:
+Because one physical wet-lab batch takes half a day to two weeks, you cannot run tens of thousands of online group-relative policy optimization (`GRPO`) rollouts directly against liquid-handling robots. Two late-2026 papers show complementary ways to build **software lab environments** where an agent designs experiments across multiple turns under a strict budget:
 
-- **Close the live tool loop during rollouts.** [**When the Loop Closes**](https://arxiv.org/abs/2612.11854) [@kumar2026loopcloses] tests seven single-turn `RLVR` objectives from the same SFT checkpoint and finds a strict null across all seven. Single-turn rollouts never exhibit multi-turn failures like redundant tool reloads or turn-cap exhaustion, and group reward variance vanishes early. Executing the live multi-turn tool loop inside `GRPO` rollouts repairs a collapsing `2B` agent to match its `4B` SFT sibling, with nearly all gains landing before group reward variance saturates.
-- **Gate procedural tasks and verify experimental routes.** [**Openhagen Worlds**](https://arxiv.org/abs/2611.24711) [@lorup2026openhagen] admits procedural science tasks only when a scripted oracle succeeds reliably while naive and shortcut baselines fail. Online RL on a `9B` model beats token-capped `DeepSeek V4.1 Flash` in-domain, while **multi-family RL (`MixRL-9B`)** is needed to transfer across assay types. During Expert Iteration, policies drifted toward guessing causal answers from passive correlations without running an interventional test—proving rewards must check **experimental route validity** alongside final answers. On 12-to-20-stage sliding-window campaigns, frontier models still collapse when they forget to record key constants in an external notebook before early turns slide out of context.
-- **Ground digital lab twins in real records plus local calculators.** Prompted LLMs hallucinate virtual wet-lab readings 41% of the time. [**TwinLab-Bench**](https://arxiv.org/abs/2611.26248) [@wan2026twinlab] cuts deviation to 2% across 52 tasks by serving real post-cutoff lab records where available, running locally fitted deterministic calculators nearby, and returning zero-cost **"simulation limit" abstentions** out of distribution. Frontier agents' top failure mode is **accepting a plausible mechanism or benign artifact explanation prematurely without running a discriminating control experiment**.
+- **Turn real lab notebooks into bounded digital twins.** Asking a bare LLM to role-play as a virtual laboratory fails because it frequently invents numbers that contradict real lab records and changes its answer when asked twice. [**TwinLab-Bench**](https://arxiv.org/abs/2611.26248) [@wan2026twinlab] builds trustworthy software twins across real life-science, chemistry, physics, and engineering projects by splitting each lab's historical records at a cutoff date. The tested agent sees everything before the cutoff and spends a fixed budget requesting new experiments; an environment wrapper answers using **real recorded post-cutoff readings** where available, runs a **small deterministic equation fitted to that lab's own data** for nearby parameter tweaks, and returns a zero-cost **`"simulation limit"` refusal** whenever a request goes beyond what the data supports. Even top frontier models still miss most experimental diagnoses—most often because they **accept a plausible story without running a decisive control test** (in one oyster sugar assay reading low, `Claude Opus` tested a pipette once with plain water and blamed the assay calibration, never testing the tiny one-microliter sample transfer that was actually losing the liquid).
+- **Screen generated tasks against shortcuts and train multi-workflow `GRPO`.** Hand-built lab twins are ideal for evaluation, while online `RL` needs hundreds of unmemorizable training worlds with instant `0/1` verifiers. [**Openhagen Worlds**](https://arxiv.org/abs/2611.24711) [@lorup2026openhagen] procedurally generates multi-turn discovery tasks and screens every task difficulty level with **three small deterministic Python scripts** before admitting it:
+  1. An **ideal deductive solver** that narrows hypotheses by information gain must pass most seeds, proving the task is solvable within budget and noise.
+  2. A **non-adaptive baseline**—probing inputs in a fixed order or running passive regression—must fail most seeds.
+  3. **Cheap shortcut scripts**—testing only min/max safety limits, guessing common answers, or turning off the lab notebook—must fail most seeds.
 
-| Study | Arm | Setting | Baseline | Result | Takeaway |
+  On the core discovery worlds, fine-tuning a `9B` model only on its winning rollouts (*Expert Iteration*) yields modest gains because rare wins do not teach why bad experiments failed. Training the same backbone with **online `GRPO`** on two procedural laboratory workflows—checking whether wells are nested inside plates and sizing a follow-up replication tray, or choosing patient samples to validate a new diagnostic analyzer—learns directly from failed designs and sharply boosts held-out lab-replication solve rates past token-capped `DeepSeek V4.1 Flash`. Three lessons govern that `RL` setup:
+  - **Mix multiple lab workflows to get transfer:** Training `GRPO` on lab-replication tasks alone gives zero improvement on clinical assay-comparison tasks, whereas training one policy jointly across both workflows lifts both and transfers zero-shot to real *Cancer Biology* reproducibility workflows.
+  - **Check the experiment log, not just the final answer:** On causal tasks where passive correlations occasionally land near the true effect by luck, rewarding only the final committed number teaches the policy to skip running interventional tests—so the verifier must require *both* a right answer and a valid control/intervention in the action trace.
+  - **Write measured constants to an external notebook before context slides:** Across long multi-stage discovery and coupled drug-chemistry campaigns with a sliding context window, nearly all failures happen because the agent forgets to record exact measured constants in its persistent notebook before early turns scroll out of view.
+
+| Study | System | Setting | Baseline | Result | Main Takeaway |
 |---|---|---|---|---|---|
-| [When the Loop Closes](https://arxiv.org/abs/2612.11854) | `Qwen-3.5-4B` | 7 single-turn RLVR losses | `53.7%` | `50.0%–54.3%` | Strict null; variance collapses |
-| [When the Loop Closes](https://arxiv.org/abs/2612.11854) | `Qwen-3.5-2B` | Live multi-turn GRPO | `4.3%` | `58.7%` | Matches `4B` SFT by step 25 |
-| [Openhagen Worlds](https://arxiv.org/abs/2611.24711) | `LabRL-9B` | Single-family online RL | `22.1%` | `72.1%` | Beats token-capped `V4.1 Flash` |
-| [Openhagen Worlds](https://arxiv.org/abs/2611.24711) | `MixRL-9B` | Multi-family online RL | `22.1%` / `14.1%` | `64.6%` / `35.9%` | Transfers across assay families |
-| [TwinLab-Bench](https://arxiv.org/abs/2611.26248) | `Fable 5.2` / `Opus 5.5` | 52 digital lab twins | `0.0` zero-exp | `45.0` / `40.2` | Agents skip discriminating controls |
+| [TwinLab-Bench](https://arxiv.org/abs/2611.26248) | `TwinLab` env | Record / repeat error | `41%` / `31%` | `2%` / `4%` | Blocks hallucinated lab data |
+| [TwinLab-Bench](https://arxiv.org/abs/2611.26248) | `Fable 5.2` / `Opus 5.5` | 52 real-lab twins | `0.0` | `45.0` / `40.2` | Agents skip control checks |
+| [Openhagen Worlds](https://arxiv.org/abs/2611.24711) | `Broad-9B` | Expert Iteration | `9.0%` | `14.8%` | Passive guesses jump to `79%` |
+| [Openhagen Worlds](https://arxiv.org/abs/2611.24711) | `LabRL-9B` | Single-workflow GRPO | `22.1%` / `14.1%` | `72.1%` / `12.5%` | Strong in-task; zero transfer |
+| [Openhagen Worlds](https://arxiv.org/abs/2611.24711) | `MixRL-9B` | Two-workflow GRPO | `22.1%` / `14.1%` | `58.3%` / `32.8%` | Cancer Bio rises `44.7%` to `55.3%` |
 
-: **Table 2.** Multi-turn tool-loop RLVR, multi-family lab RL, and real-record digital lab-twin benchmarks.
+: **Table 2.** Software digital lab twins, shortcut-screened lab environments, and registered 16-update online RL results.
 
 ---
 
-## 3. Assay Grounding, Raw Instrument Curves, and Robotic Wet-Lab Loops
+## 3. Real Physical Loops: Raw Sensor Curves, Uncertainty Explorers, and Textbook Bias
 
-When agents optimize real biological assays, vendor summary scalars and generic literature priors routinely mislead optimization:
+When AI agents step into real wet-lab discovery campaigns, three shortcuts routinely derail progress—trusting instrument summary numbers, letting an LLM pick candidate recipes directly from memory, and confusing famous textbook answers with experiment-specific reasoning:
 
-- **Inspect raw curves, not vendor summary scalars.** Across seven wet-lab antibody rounds (`1,232` wells) on BigHat's cell-free platform, [**Reasoning in the Loop**](https://arxiv.org/abs/2611.19812) [@stanton2026antibody] gave Claude Code `MCP` access to raw `BLI` binding curves and `DSF` / `SLS` thermal traces. Folded `VHH` antibodies began clumping together well below their melting temperature, destroying cross-round predictability of vendor `T_m` and `T_agg` summary numbers and causing the vendor's automated baseline caller to mark the winning design as failed. Fitting simple unfolding and aggregation physics curves directly to the **raw instrument traces** restored cross-round predictability. Structured combinatorial mutation grids with linear interaction regression also beat 3D co-folding models, antibody language-model naturalness scores (which favored generic baseline sequences that failed to bind), and black-box multi-objective BO.
-- **Subtract assay-blind popularity priors.** Auditing 30 LLMs across held-out `AssayBench` `CRISPR` screens, [**Right Genes, Wrong Experiment**](https://arxiv.org/abs/2612.18285) [@zhang2026rightgenes] scores each model's gene list for Donor Screen B against Target Screen A's wet-lab hits. Wrong-experiment predictions retain roughly half of total utility—matching a **prompt-blind static gene list** built from frequently studied genes. Models at or below `7B` show zero detectable reaction to flipping a single assay variable (such as drug, cell line, or gene knockout versus activation), whereas condition-specific signal (**Swap Gap**) scales sharply up to `27B`.
-- **Co-optimize physical handling with chemistry.** Across three wet-lab rounds of robotic stem-cell organoid culture, [**BioMARS 2.0**](https://arxiv.org/abs/2611.12139) [@qiu2026biomars] shows that tuning **pipetting speed and mixing cycles** alongside chemical concentrations lifts cell-growth scores past reagent-only plateaus—provided pipelines separate camera-segmentation `NaN`s from physical `0` failures and filter degraded plate edge rows.
+- **Inspect raw sensor curves instead of vendor summary numbers.** Across seven physical antibody optimization rounds on BigHat's cell-free platform, [**Reasoning in the Loop**](https://arxiv.org/abs/2611.19812) [@stanton2026antibody] gave `Claude Code` tool access to raw binding and thermal light-scattering curves rather than just the instrument software's summary table. On one starting antibody backbone, folded proteins began clumping together well below their melting point, breaking the vendor's automated baseline caller, destroying round-to-round rank correlation, and causing the vendor score to mark the best antibody as failed. Writing Python code to fit simple unfolding and clumping physics directly to the **raw sensor curves** restored predictability and prompted the agent to adjust protein concentration and heating speed on the next tray. Structured mutation grids paired with simple linear interaction models also beat zero-shot 3D protein-target structure predictors and antibody language-model likelihoods, which favored generic textbook sequences that failed to bind.
+- **Pair LLM strategy with a small uncertainty predictor instead of letting the LLM pick recipes directly.** Running an automated synthesis-and-electrochemistry loop with roughly twenty-two-hour physical turnaround per batch, Lila Sciences' [**AI-Guided Catalyst Discovery**](https://arxiv.org/abs/2609.30133) [@jenewein2026oer] tested how to choose each next batch of metal-oxide catalysts. Prompting a frontier LLM (`Claude Opus 4.6`) with past measurements to pick the next compositions directly performed **worse than random search** and missed a durable new palladium-oxide (`Pd`) catalyst family, because off-the-shelf LLMs stay anchored to familiar literature metals. Retraining a small supervised predictor with error bars after every physical batch—so unvisited regions carry wide error bars—while letting the LLM choose the high-level search mode (exploring unknown regions versus refining current leaders, plus triggering extra X-ray checks when spectra overlapped) uncovered the `Pd` family in far fewer material systems than fixed Bayesian optimization (`BO`).
+- **Test whether answers react when you flip one experimental condition.** Auditing thirty language models across held-out `CRISPR` gene screens, [**Right Genes, Wrong Experiment**](https://arxiv.org/abs/2612.18285) [@zhang2026rightgenes] takes a model's predicted hit genes for **Experiment B** and scores them against the real lab hits of **Experiment A**. Much of the model's score survives on the wrong experiment—matching a prompt-blind static list of famous, heavily studied biology genes. Smaller open models show zero measurable change when you flip a single condition in the prompt (such as swapping the drug or switching genes off versus up), whereas condition-specific sensitivity only emerges at larger model scales.
+- **Tune robot liquid-handling motion alongside chemical recipes.** Across three robotic rounds growing miniature 3D stem-cell tissues (**organoids**), [**BioMARS 2.0**](https://arxiv.org/abs/2611.12139) [@qiu2026biomars] shows that tuning **how fast and how many cycles the robot pipettes and mixes** alongside chemical concentrations pushes tissue growth past chemical-only ceilings—provided the data pipeline separates broken microscope camera crops (`NaN`) from dead wells (`0`) and drops dried-out outer tray rows.
 
-| Study | Scale | Main Result | Failure Mode Exposed |
+| Study | Physical Scale | Outcome | Failure Mode Exposed |
 |---|---|---|---|
-| [Reasoning in the Loop](https://arxiv.org/abs/2611.19812) | 1,232 antibody wells | `VHH` `10.3` to `1.15 nM`; `scFv` `3.7` to `0.63 nM` | Vendor `T_m`/`T_agg` `rho <= 0.07` vs. raw `0.78–0.87` |
-| [Reasoning in the Loop](https://arxiv.org/abs/2611.19812) | Zero-shot bio-ML & BO | Co-fold `0.13` AUROC; `IgBert` `0.28`; `BOtied` `-0.04` | Baseline-sequence bias, over-dilution, day aliasing |
-| [Right Genes](https://arxiv.org/abs/2612.18285) | 334 CRISPR test screens | Donor keeps `39%–52%`; blind list `36%–53%` | `<= 7B` blind to 1-condition flips; scales `18x` to `27B` |
-| [BioMARS 2.0](https://arxiv.org/abs/2611.12139) | 60 organoid conditions | `MASBO` Round-3 `0.923` vs. `0.764` standard BO | Edge-row loss, plate divergence, `NaN` vs. `0` mixups |
+| [Reasoning in the Loop](https://arxiv.org/abs/2611.19812) | `1,232` antibody wells | `VHH` `K_D` `10.3` to `1.15 nM`; `scFv` `3.7` to `0.63 nM` | Vendor `T_m`/`T_agg` rank `r <= 0.07` vs. raw `0.78–0.87` |
+| [Lila Catalyst Loop](https://arxiv.org/abs/2609.30133) | `2,942` oxide catalysts | `Pd` family in `11` systems; `> 1,000 h` life | `Opus 4.6` picker `<` random; peaks at `25%` |
+| [Right Genes](https://arxiv.org/abs/2612.18285) | `334` CRISPR screens | Wrong screen keeps `39%–52%` score | `<= 7B` 1-flip blind; `18x` `0.8B` to `27B` |
+| [BioMARS 2.0](https://arxiv.org/abs/2611.12139) | `60` organoid conditions | Joint motion + chem `0.923` vs. `0.764` BO | Edge-row drying, `NaN` vs. `0` camera mixups |
 
-: **Table 3.** Raw instrument trace modeling, counterfactual assay specificity, and robotic wet-lab optimization.
+: **Table 3.** Raw instrument curves, hybrid uncertainty-guided exploration, condition-swap audits, and robotic motion tuning.
 
 ---
 
-## 4. Sparse Plate Budgets, Assay Noise, and Surrogate Trust
+## 4. Splitting a 96-Well Tray Under Measurement Noise
 
-When each physical round buys only one 96-well plate under real measurement noise, naive LLM reflection and static surrogate models fail in four predictable ways:
+When each physical round only buys one 96-well tray and every measurement carries real lab noise, naive LLM reflection loops and frozen predictors fail in four predictable ways:
 
-1. **Decouple plate acquisition from model editing.** Replaying 36 `ProteinGym` `DMS` assays at one 96-well plate per round, [**Does Reflective LLM Feedback Survive a Wet-Lab-Scale Label Budget?**](https://arxiv.org/abs/2611.01908) [@zeng2026budget] finds that letting an LLM jointly edit surrogate training configs and plate acquisition rules yields a strict null on global ranking, and six rounds of reflection match a single Round-1 call. Fixing acquisition to a statistical policy (random coverage for global ranking; `UCB` for top-hit recovery) while bounding LLM specialist edits wins consistently.
-2. **Fix replicate misallocation with menus, shrinkage, or RL.** On 60-well noisy protein campaigns with scrambled identifiers, [**Wellocate**](https://arxiv.org/abs/2610.25111) [@karim2026wellocate] shows all five frontier LLMs losing to simple scripted rules: most models **over-confirm** the same few variants (even when noise is zero), while `Gemini 3.1 Pro` **under-confirms**, picking single-read lucky noise spikes in most runs. Prompting noise math and enabling chain-of-thought fail; supplying an additive-model **untried-neighbor `Menu`**, enforcing **every-round leader replication with Empirical-Bayes shrinkage**, or training a **compact PPO policy** (with a five-fold entropy bonus on multi-landscape runs) fixes allocation.
-3. **Replace `best-of-1` hill-climbing with calibrated Welch gates.** Auditing 480 pipeline re-executions at the NeurIPS 2026 AI4Science workshop, [**Your Research Loop Is Measuring Noise**](https://arxiv.org/abs/2612.15967) [@jalaian2026noise] shows that `best-of-1` gates accept pure noise nearly half the time and cheap validation-loss proxies invert sign on a quarter of tasks. Reliable loops calibrate readout variance across at least nine dedicated replicates and use **symmetric fixed-sample Welch tests** for fixed batches (or **information-clock Robbins e-processes** for anytime stopping).
-4. **Warm-start surrogates after every measurement.** Across 107 cross-chemistry, cross-device, and cross-lab holdouts, [**Self-Driving Microfluidics Surrogates**](https://arxiv.org/abs/2610.36395) [@zhang2026surrogate] shows that testing an unseen surfactant chemical (`TX100`) strictly inside known input bounds cuts prediction-interval coverage in half, while moving a nanoparticle recipe to a second lab (`Lab-B`) causes extreme prediction error. Label-free OOD detectors fail completely; only **online warm-start residual boosting from the first measurement** survives shuffled-label and scale-drift negative controls.
+1. **Take tray-sampling rules away from the LLM so cross-validation stays unbiased.** Replaying protein mutation datasets at one 96-well tray per round, [**Does Reflective LLM Feedback Survive a Wet-Lab-Scale Label Budget?**](https://arxiv.org/abs/2611.01908) [@zeng2026budget] tests an `autoresearch`-style loop where an LLM uses five-fold cross-validation (`CV`) on collected rows to edit both a small regression model's config and the sampling rule that buys the next 96 rows. Giving the LLM both jobs yields zero gain over random config edits: because the same scarce rows serve as both training data and `CV`, changing the sampling rule skews which rows arrive next, warping `CV` on the following round and misleading subsequent model edits—while repeated multi-round reflection does no better than a single Round-1 edit. Freezing sampling to one fixed math rule—random sampling for overall ranking, or `predicted_score + error_bar` upper confidence bound (`UCB`) for finding top winners—while letting the LLM edit only the regression model improves accuracy reliably.
+2. **Stop LLMs from over-repeating favorites or chasing single noisy spikes.** Across generated fitness grids and anonymized protein assays, [**Wellocate**](https://arxiv.org/abs/2610.25111) [@karim2026wellocate] shows every tested frontier LLM losing to a basic scripted rule on the grid and most models misallocating tray slots on real proteins: several models **burn their budget re-testing the same few variants** over and over (even when noise is set to zero), while `Gemini 3.1 Pro` **under-tests**, committing to single lucky noise spikes without confirming them. Explaining noise math in the prompt and turning on chain-of-thought fail to fix either habit; passing a short **menu of untried neighbor variants**, forcing **repeat measurements on the current top candidate**, or training a small proximal policy optimization (**`PPO`**) policy with an elevated exploration bonus repairs well allocation.
+3. **Never crown a new winner from a single noisy run.** Re-running an automated experimentation pipeline repeatedly at the NeurIPS 2026 AI4Science workshop, [**Your Research Loop Is Measuring Noise**](https://arxiv.org/abs/2612.15967) [@jalaian2026noise] shows that `best-of-1` "keep if the score went up" rules accept pure random noise at high rates, and cheap validation-loss shortcuts invert sign on a quarter of tasks. Reliable loops measure baseline run-to-run variance across dedicated repeat calibration runs beforehand and require a multi-run Welch t-test before accepting a candidate improvement.
+4. **Fit a lightweight correction to your predictor from the very first measurement in a new lab.** Testing chip-scale droplet (**microfluidics**) and nanoparticle predictors across chemical, device, and cross-lab shifts, [**Self-Driving Microfluidics Surrogates**](https://arxiv.org/abs/2610.36395) [@zhang2026surrogate] shows that swapping in one unseen detergent chemical or moving the exact same recipe to a second laboratory breaks pre-trained predictions, and label-free out-of-distribution detectors fail to flag the break beforehand. Training a small residual correction on top of the frozen predictor starting from the **first new physical measurement** restores accuracy within a handful of wells—the only adaptation rule that survives shuffled-label negative controls.
 
-| Study | Audit Regime | Naive Loop Failure | Validated Fix |
+| Study | Test Regime | Naive Loop Failure | Validated Fix |
 |---|---|---|---|
-| [Wet-Lab Label Budget](https://arxiv.org/abs/2611.01908) | 36 DMS assays, 672 wells | Joint LLM edit + acquisition is null | Fixed `Random` `z = 0.647`; `UCB` `R_96 = 0.406` |
-| [Wellocate](https://arxiv.org/abs/2610.25111) | 60 wells, `7.3%` noise | `75%–94%` over-confirm; `78%` `n=1` picks | Untried `Menu` `+3.0` GB1; grid PPO `7.91` |
-| [Measuring Noise](https://arxiv.org/abs/2612.15967) | 480 runs, 60k replays | `Best-of-1` `45.8%` false accept | `>= 9` noise-cal + `k=5` Welch `4.6%` FA |
-| [Surrogate Trust](https://arxiv.org/abs/2610.36395) | 107 chem/device/lab shifts | TX100 conformal `44.8%`; Lab-B `240%` MAPE | Per-step warm-start `2.80` trials |
+| [Wet-Lab Label Budget](https://arxiv.org/abs/2611.01908) | `36` DMS assays, `672` wells | Joint LLM edit + sampling is null | Fixed `Random` `+0.043` rank; `UCB` `40.6%` top-96 |
+| [Wellocate](https://arxiv.org/abs/2610.25111) | `60` wells, `7.3%` noise | `75%–94%` over-repeat; `78%` `n=1` picks | Untried menu `+3.0` protein; `PPO` `7.91/8.0` |
+| [Measuring Noise](https://arxiv.org/abs/2612.15967) | `480` runs, `60k` replays | `Best-of-1` `45.8%` false accept | `>= 9` noise-cal; `5`-run Welch `4.6%` false accept |
+| [Surrogate Trust](https://arxiv.org/abs/2610.36395) | `107` chem/device/lab shifts | Detergent `19.8%` err; Lab-B `240%` err | First-well residual boost in `2.80` trials |
 
-: **Table 4.** Failure modes and validated statistical or RL fixes under sparse, noisy wet-lab budgets.
+: **Table 4.** Failure modes and validated statistical or RL fixes under small, noisy experimental budgets.
 
 ---
 
-## 5. A Practical Post-Training Recipe for Closed-Loop Science
+## 5. Putting It Together: A Plain-English Post-Training Stack
 
-Putting these pieces together yields a self-contained post-training stack for wet-lab scientific agents:
+Combining these findings gives a concrete, jargon-free blueprint for post-training a closed-loop scientific reasoning agent:
 
-- **Build environments from diffs, simulators, and bounded lab twins.** Mine real protocol revision diffs and wet-lab logs; execute candidate protocols in reaction/workcell calculators with container-state tracking, zero-cost OOD simulation abstentions, `None` volume escalation, oracle/shortcut calibration gates, and scrambled public identifiers.
-- **Run live multi-turn RL with route, process, and assay-swap rewards.** Execute the full tool loop inside rollouts across multi-assay mixtures with boosted entropy regularization, combining simulator verification with control-well checks, a completed-context `BioPRM`, and counterfactual assay-swap contrast:
+- **Build software RL environments from real lab logs and shortcut-checked simulators.** Turn historical lab notebooks and protocol edit histories into multi-turn environments: check deterministic physical rules (primer binding, liquid volumes, tube state tracking) in Python, serve real logged readings or local curve fits near tested conditions, return a zero-cost `"simulation limit"` refusal outside known data instead of hallucinating numbers, return `None` to ask a human whenever source protocols omit a critical volume, and reject any generated training task that a non-adaptive script can pass.
+- **Reward baseline control checks and experiment-specific answers during multi-turn `GRPO`.** Train one policy jointly across multiple lab workflows (with a strong entropy bonus so it keeps exploring untried options) and combine four plain checks in the rollout reward—(1) did the protocol compile and solve the simulated task, (2) did the agent run a baseline sanity-check control well before claiming victory, (3) a small penalty from the full-recipe `8B` step bug detector, and (4) the score difference between the requested experiment and a single-condition-flipped experiment so generic textbook lists earn zero reward:
 
 ```python
 def wetlab_rollout_reward(
-    r_sim: torch.Tensor,          # [B] binary reaction/workcell simulator pass
-    r_controls: torch.Tensor,     # [B] 1.0 iff discriminating negative/vehicle controls ran
-    bioprm_err: torch.Tensor,     # [B] mean completed-context BioPRM step error probability
-    score_target: torch.Tensor,   # [B] utility on target assay conditions
-    score_donor: torch.Tensor,    # [B] utility on matched donor assay (single-condition flip)
-    w_prm: float = 0.25,
-    w_swap: float = 0.50,
+    sim_passed: torch.Tensor,     # [B] 1.0 if protocol compiled and solved the simulated task
+    ran_control: torch.Tensor,    # [B] 1.0 if a baseline sanity-check control was actually run
+    step_bug_prob: torch.Tensor,  # [B] average step-error probability from full-recipe 8B checker
+    score_target: torch.Tensor,   # [B] score on the requested experimental conditions
+    score_swapped: torch.Tensor,  # [B] score of the same answer on a 1-condition-flipped experiment
+    w_bug: float = 0.25,
+    w_specific: float = 0.50,
 ) -> torch.Tensor:
-    r_verified = r_sim * r_controls                        # [B] blocks shortcut conclusions
-    r_swap_gap = score_target - score_donor                # [B] isolates assay-specific signal
-    return r_verified - w_prm * bioprm_err + w_swap * r_swap_gap
+    verified_win = sim_passed * ran_control              # [B] 0 reward if sanity-check control skipped
+    condition_signal = score_target - score_swapped      # [B] 0 reward for generic textbook guesses
+    return verified_win - w_bug * step_bug_prob + w_specific * condition_signal
 ```
 
-- **Expose raw traces + physical telemetry, and decouple statistical acquisition.** Serve raw instrument curves alongside robotic execution QC flags over `MCP` so agents separate hardware pipetting faults from biology; keep persistent external notebooks across multi-stage campaigns; pair untried surrogate `Menus` with every-round leader replication, per-plate warm-start residual boosting, and replicate-calibrated Welch accept gates.
+- **In live physical campaigns, let the LLM handle workflow diagnosis and let small math models handle uncertainty and noise.** Give the reasoning LLM raw sensor curves, robot hardware flags, and a persistent external notebook so it can spot broken vendor metrics, separate camera or pipetting glitches from biology, and redesign bottleneck steps (such as swapping two-day bacterial cloning for fast linear-DNA cell-free synthesis). Leave numeric candidate ranking and tray budgeting to small predictors refitted after every physical batch, short menus of untried high-uncertainty recipes, mandatory repeat wells on current leaders, and multi-run Welch tests before locking in a new winner.
 
 ## References
 
