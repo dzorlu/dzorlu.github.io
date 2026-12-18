@@ -257,29 +257,55 @@ Recent benchmarks split cleanly into **fast sandboxes for online `RLVR` rollouts
 
 ---
 
-## 7. Putting It Together: A Closed-Loop Post-Training Stack
+## 7. Putting It Together: A Closed-Loop Post-Training Blueprint
 
-Three concrete layers turn an autonomous wet lab into a post-training engine:
+Post-training for an autonomous wet lab is not optimizing static biology multiple-choice quizzes—it is **hillclimbing verified discovery yield per physical 96-well tray** across four connected layers.
 
-- **Tiered verifiers and `Harbor` replay environments.** Auto-slice past multi-round lab trays into replay sandboxes and mix them with shortcut-screened procedural tasks—putting `<10 ms` Python checks (tube tracking, volume bounds, controls, `None` abstention) in front of slow 3D folding or 24-hour physical runs.
-- **Multi-workflow `GRPO` with control and condition-swap rewards.** Train jointly across distinct lab tasks so policies generalize, gating rollout rewards on passing simulation, running a baseline control well, clearing `BioPRM-8B`, and beating a 1-condition-swapped prompt so textbook gene lists score zero:
+### 7.1 The Goal: What We Are Hillclimbing
+
+Because physical trays take hours to days, an ML team tracks an **outer physical north star**—how many fewer robotic trays it takes to hit a target binding and stability bar with zero aborted runs—by hillclimbing four fast **inner GPU proxy metrics** every day between lab batches:
+
+| Hillclimb Axis | Fast GPU Metric | Held-Out Split | Physical Lab Payoff |
+|---|---|---|---|
+| **1. Recipe compilation** | Sim `pass@1` + `BioPRM` bug rate | Unseen protocol edits & robot decks | Zero crashed runs or wasted reagents |
+| **2. Shortlist recall** | Top-`B` hit recall & Witness Rank | Unseen targets & held-out cell lines | More real binders inside each 96-well tray |
+| **3. Experimental control** | Controlled-contrast & curve `L1` error | Anonymized multi-turn causal twins | Separates true drivers from batch artifacts |
+| **4. Condition sensitivity** | Target minus swapped-condition score | 1-condition-flipped CRISPR & drug trays | Eliminates generic textbook gene guessing |
+
+: **Table 8.** Inner GPU post-training metrics and the physical wet-lab outcomes they drive.
+
+### 7.2 Environment Building
+
+- **Slice historical trays into leak-free `Harbor` replay tasks.** Turn past multi-round lab campaigns into containerized sandboxes where Round 1 raw curves are visible and Round 2 measured outcomes sit hidden in the grader—partitioning strictly by unseen target or cell line.
+- **Generate procedural worlds gated against shortcuts.** Pair replay tasks with Python generators for DNA cloning, protocol scaling, and budgeted causal graphs, admitting a level only if a deductive solver passes while fixed-order probes and passive regressions fail.
+- **Curate a tight tool surface on `24B–32B+` or MoE backbones.** Expose only high-leverage `BioNeMo`, curve-fitting, and persistent-notebook tools rather than dumping raw schemas, and size the policy large enough (`24B+`) to react to single-condition protocol flips.
+
+### 7.3 Cheap Verifiers and Multi-Turn GRPO
+
+- **Put `<10 ms` deterministic compilers in front of slow oracles.** Check chemical `RDKit` validity, primer self-sticking, unit conversions, physical tube pointers across spins, positive/negative control wells, and `None` abstention on missing volumes—assigning zero reward before spending GPU minutes on 3D folding.
+- **Layer an `8B` step critic and condition-swap contrast.** Catch cross-step contradictions (such as overheating an active reagent) with a single `BioPRM-8B` forward pass, and subtract the score on a one-condition-flipped prompt so static textbook lists earn zero reward.
+- **Mix multiple lab workflows inside every `GRPO` batch.** Train one policy jointly across recipe editing, shortlist selection, and instrument troubleshooting with an elevated exploration bonus so habits transfer zero-shot to new assays rather than overfitting one template:
 
 ```python
 def wetlab_rollout_reward(
-    sim_passed: torch.Tensor,     # [B] 1.0 if protocol compiled and solved the simulated task
-    ran_control: torch.Tensor,    # [B] 1.0 if a baseline sanity-check control was actually run
-    step_bug_prob: torch.Tensor,  # [B] average step-error probability from full-recipe 8B checker
-    score_target: torch.Tensor,   # [B] score on the requested experimental conditions
-    score_swapped: torch.Tensor,  # [B] score of the same answer on a 1-condition-flipped experiment
+    sim_passed: torch.Tensor,     # [B] 1.0 if <10ms recipe, tube-pointer, and control checks pass
+    ran_control: torch.Tensor,    # [B] 1.0 if baseline positive and negative control wells ran
+    step_bug_prob: torch.Tensor,  # [B] average step-error probability from BioPRM-8B critic
+    score_target: torch.Tensor,   # [B] shortlist hit recall on the requested experimental setup
+    score_swapped: torch.Tensor,  # [B] score of the same shortlist on a 1-condition-flipped tray
     w_bug: float = 0.25,
     w_specific: float = 0.50,
 ) -> torch.Tensor:
-    verified_win = sim_passed * ran_control              # [B] 0 reward if sanity-check control skipped
+    verified_win = sim_passed * ran_control              # [B] 0 reward if pre-flight or controls fail
     condition_signal = score_target - score_swapped      # [B] 0 reward for generic textbook guesses
     return verified_win - w_bug * step_bug_prob + w_specific * condition_signal
 ```
 
-- **Live physical loop hygiene.** Feed the agent raw sensor curves and a persistent notebook, size proxy shortlists via **Witness Rank** on one small calibration batch, allocate new-vs-repeat tray slots with fixed `UCB`/bandit rules, refit first-well residual heads on `ESM-2`, and require multi-run Welch tests before crowning winners.
+### 7.4 Wet-Lab Experimentation and the Data Flywheel
+
+- **Split every 96-well tray across shortlist, repeats, and controls.** Calibrate **Witness Rank** on one small held-out batch to size the candidate shortlist rather than trusting `#1`, and let fixed `UCB`/bandit math allocate repeat slots alongside baseline control wells.
+- **Read raw sensor curves and gate winners with repeat `t`-tests.** Give the agent raw optical binding and scattering curves so it rejects clumping spikes that fool vendor summary tables, refit a first-well residual head on `ESM-2` features, and require ~5-repeat Welch `t`-tests before replacing an incumbent.
+- **Compile overnight trays back into tomorrow's RL tasks.** Every finished physical 96-well run appends verified curves, robot execution logs, and negative hits straight into the table-lookup `GRPO` pool and updates digital-twin noise priors—compounding model quality with every tray run.
 
 ## References
 
