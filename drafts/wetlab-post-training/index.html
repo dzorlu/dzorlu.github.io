@@ -359,7 +359,13 @@ div.csl-indent {
   <li><a href="#splitting-a-96-well-tray-under-proxy-error-and-measurement-noise" id="toc-splitting-a-96-well-tray-under-proxy-error-and-measurement-noise" class="nav-link" data-scroll-target="#splitting-a-96-well-tray-under-proxy-error-and-measurement-noise">4. Splitting a 96-Well Tray Under Proxy Error and Measurement Noise</a></li>
   <li><a href="#off-the-shelf-domain-models-agents-calland-where-they-break" id="toc-off-the-shelf-domain-models-agents-calland-where-they-break" class="nav-link" data-scroll-target="#off-the-shelf-domain-models-agents-calland-where-they-break">5. Off-the-Shelf Domain Models Agents Call—and Where They Break</a></li>
   <li><a href="#scientific-agent-benchmarks-turnkey-rlvr-environments-vs.-held-out-evals" id="toc-scientific-agent-benchmarks-turnkey-rlvr-environments-vs.-held-out-evals" class="nav-link" data-scroll-target="#scientific-agent-benchmarks-turnkey-rlvr-environments-vs.-held-out-evals">6. Scientific Agent Benchmarks: Turnkey RLVR Environments vs.&nbsp;Held-Out Evals</a></li>
-  <li><a href="#putting-it-together-a-closed-loop-post-training-stack" id="toc-putting-it-together-a-closed-loop-post-training-stack" class="nav-link" data-scroll-target="#putting-it-together-a-closed-loop-post-training-stack">7. Putting It Together: A Closed-Loop Post-Training Stack</a></li>
+  <li><a href="#putting-it-together-a-closed-loop-post-training-blueprint" id="toc-putting-it-together-a-closed-loop-post-training-blueprint" class="nav-link" data-scroll-target="#putting-it-together-a-closed-loop-post-training-blueprint">7. Putting It Together: A Closed-Loop Post-Training Blueprint</a>
+  <ul class="collapse">
+  <li><a href="#the-goal-what-we-are-hillclimbing" id="toc-the-goal-what-we-are-hillclimbing" class="nav-link" data-scroll-target="#the-goal-what-we-are-hillclimbing">7.1 The Goal: What We Are Hillclimbing</a></li>
+  <li><a href="#environment-building" id="toc-environment-building" class="nav-link" data-scroll-target="#environment-building">7.2 Environment Building</a></li>
+  <li><a href="#cheap-verifiers-and-multi-turn-grpo" id="toc-cheap-verifiers-and-multi-turn-grpo" class="nav-link" data-scroll-target="#cheap-verifiers-and-multi-turn-grpo">7.3 Cheap Verifiers and Multi-Turn GRPO</a></li>
+  <li><a href="#wet-lab-experimentation-and-the-data-flywheel" id="toc-wet-lab-experimentation-and-the-data-flywheel" class="nav-link" data-scroll-target="#wet-lab-experimentation-and-the-data-flywheel">7.4 Wet-Lab Experimentation and the Data Flywheel</a></li>
+  </ul></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
 </nav>
@@ -942,28 +948,86 @@ div.csl-indent {
 </table>
 <hr>
 </section>
-<section id="putting-it-together-a-closed-loop-post-training-stack" class="level2">
-<h2 class="anchored" data-anchor-id="putting-it-together-a-closed-loop-post-training-stack">7. Putting It Together: A Closed-Loop Post-Training Stack</h2>
-<p>Three concrete layers turn an autonomous wet lab into a post-training engine:</p>
+<section id="putting-it-together-a-closed-loop-post-training-blueprint" class="level2">
+<h2 class="anchored" data-anchor-id="putting-it-together-a-closed-loop-post-training-blueprint">7. Putting It Together: A Closed-Loop Post-Training Blueprint</h2>
+<p>Post-training for an autonomous wet lab is not optimizing static biology multiple-choice quizzes—it is <strong>hillclimbing verified discovery yield per physical 96-well tray</strong> across four connected layers.</p>
+<section id="the-goal-what-we-are-hillclimbing" class="level3">
+<h3 class="anchored" data-anchor-id="the-goal-what-we-are-hillclimbing">7.1 The Goal: What We Are Hillclimbing</h3>
+<p>Because physical trays take hours to days, an ML team tracks an <strong>outer physical north star</strong>—how many fewer robotic trays it takes to hit a target binding and stability bar with zero aborted runs—by hillclimbing four fast <strong>inner GPU proxy metrics</strong> every day between lab batches:</p>
+<table class="caption-top table">
+<caption><strong>Table 8.</strong> Inner GPU post-training metrics and the physical wet-lab outcomes they drive.</caption>
+<thead>
+<tr class="header">
+<th>Hillclimb Axis</th>
+<th>Fast GPU Metric</th>
+<th>Held-Out Split</th>
+<th>Physical Lab Payoff</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>1. Recipe compilation</strong></td>
+<td>Sim <code>pass@1</code> + <code>BioPRM</code> bug rate</td>
+<td>Unseen protocol edits &amp; robot decks</td>
+<td>Zero crashed runs or wasted reagents</td>
+</tr>
+<tr class="even">
+<td><strong>2. Shortlist recall</strong></td>
+<td>Top-<code>B</code> hit recall &amp; Witness Rank</td>
+<td>Unseen targets &amp; held-out cell lines</td>
+<td>More real binders inside each 96-well tray</td>
+</tr>
+<tr class="odd">
+<td><strong>3. Experimental control</strong></td>
+<td>Controlled-contrast &amp; curve <code>L1</code> error</td>
+<td>Anonymized multi-turn causal twins</td>
+<td>Separates true drivers from batch artifacts</td>
+</tr>
+<tr class="even">
+<td><strong>4. Condition sensitivity</strong></td>
+<td>Target minus swapped-condition score</td>
+<td>1-condition-flipped CRISPR &amp; drug trays</td>
+<td>Eliminates generic textbook gene guessing</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="environment-building" class="level3">
+<h3 class="anchored" data-anchor-id="environment-building">7.2 Environment Building</h3>
 <ul>
-<li><strong>Tiered verifiers and <code>Harbor</code> replay environments.</strong> Auto-slice past multi-round lab trays into replay sandboxes and mix them with shortcut-screened procedural tasks—putting <code>&lt;10 ms</code> Python checks (tube tracking, volume bounds, controls, <code>None</code> abstention) in front of slow 3D folding or 24-hour physical runs.</li>
-<li><strong>Multi-workflow <code>GRPO</code> with control and condition-swap rewards.</strong> Train jointly across distinct lab tasks so policies generalize, gating rollout rewards on passing simulation, running a baseline control well, clearing <code>BioPRM-8B</code>, and beating a 1-condition-swapped prompt so textbook gene lists score zero:</li>
+<li><strong>Slice historical trays into leak-free <code>Harbor</code> replay tasks.</strong> Turn past multi-round lab campaigns into containerized sandboxes where Round 1 raw curves are visible and Round 2 measured outcomes sit hidden in the grader—partitioning strictly by unseen target or cell line.</li>
+<li><strong>Generate procedural worlds gated against shortcuts.</strong> Pair replay tasks with Python generators for DNA cloning, protocol scaling, and budgeted causal graphs, admitting a level only if a deductive solver passes while fixed-order probes and passive regressions fail.</li>
+<li><strong>Curate a tight tool surface on <code>24B–32B+</code> or MoE backbones.</strong> Expose only high-leverage <code>BioNeMo</code>, curve-fitting, and persistent-notebook tools rather than dumping raw schemas, and size the policy large enough (<code>24B+</code>) to react to single-condition protocol flips.</li>
+</ul>
+</section>
+<section id="cheap-verifiers-and-multi-turn-grpo" class="level3">
+<h3 class="anchored" data-anchor-id="cheap-verifiers-and-multi-turn-grpo">7.3 Cheap Verifiers and Multi-Turn GRPO</h3>
+<ul>
+<li><strong>Put <code>&lt;10 ms</code> deterministic compilers in front of slow oracles.</strong> Check chemical <code>RDKit</code> validity, primer self-sticking, unit conversions, physical tube pointers across spins, positive/negative control wells, and <code>None</code> abstention on missing volumes—assigning zero reward before spending GPU minutes on 3D folding.</li>
+<li><strong>Layer an <code>8B</code> step critic and condition-swap contrast.</strong> Catch cross-step contradictions (such as overheating an active reagent) with a single <code>BioPRM-8B</code> forward pass, and subtract the score on a one-condition-flipped prompt so static textbook lists earn zero reward.</li>
+<li><strong>Mix multiple lab workflows inside every <code>GRPO</code> batch.</strong> Train one policy jointly across recipe editing, shortlist selection, and instrument troubleshooting with an elevated exploration bonus so habits transfer zero-shot to new assays rather than overfitting one template:</li>
 </ul>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> wetlab_rollout_reward(</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    sim_passed: torch.Tensor,     <span class="co"># [B] 1.0 if protocol compiled and solved the simulated task</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    ran_control: torch.Tensor,    <span class="co"># [B] 1.0 if a baseline sanity-check control was actually run</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    step_bug_prob: torch.Tensor,  <span class="co"># [B] average step-error probability from full-recipe 8B checker</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    score_target: torch.Tensor,   <span class="co"># [B] score on the requested experimental conditions</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    score_swapped: torch.Tensor,  <span class="co"># [B] score of the same answer on a 1-condition-flipped experiment</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    sim_passed: torch.Tensor,     <span class="co"># [B] 1.0 if &lt;10ms recipe, tube-pointer, and control checks pass</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    ran_control: torch.Tensor,    <span class="co"># [B] 1.0 if baseline positive and negative control wells ran</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    step_bug_prob: torch.Tensor,  <span class="co"># [B] average step-error probability from BioPRM-8B critic</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    score_target: torch.Tensor,   <span class="co"># [B] shortlist hit recall on the requested experimental setup</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    score_swapped: torch.Tensor,  <span class="co"># [B] score of the same shortlist on a 1-condition-flipped tray</span></span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    w_bug: <span class="bu">float</span> <span class="op">=</span> <span class="fl">0.25</span>,</span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    w_specific: <span class="bu">float</span> <span class="op">=</span> <span class="fl">0.50</span>,</span>
 <span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>) <span class="op">-&gt;</span> torch.Tensor:</span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    verified_win <span class="op">=</span> sim_passed <span class="op">*</span> ran_control              <span class="co"># [B] 0 reward if sanity-check control skipped</span></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>    verified_win <span class="op">=</span> sim_passed <span class="op">*</span> ran_control              <span class="co"># [B] 0 reward if pre-flight or controls fail</span></span>
 <span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>    condition_signal <span class="op">=</span> score_target <span class="op">-</span> score_swapped      <span class="co"># [B] 0 reward for generic textbook guesses</span></span>
 <span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> verified_win <span class="op">-</span> w_bug <span class="op">*</span> step_bug_prob <span class="op">+</span> w_specific <span class="op">*</span> condition_signal</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="wet-lab-experimentation-and-the-data-flywheel" class="level3">
+<h3 class="anchored" data-anchor-id="wet-lab-experimentation-and-the-data-flywheel">7.4 Wet-Lab Experimentation and the Data Flywheel</h3>
 <ul>
-<li><strong>Live physical loop hygiene.</strong> Feed the agent raw sensor curves and a persistent notebook, size proxy shortlists via <strong>Witness Rank</strong> on one small calibration batch, allocate new-vs-repeat tray slots with fixed <code>UCB</code>/bandit rules, refit first-well residual heads on <code>ESM-2</code>, and require multi-run Welch tests before crowning winners.</li>
+<li><strong>Split every 96-well tray across shortlist, repeats, and controls.</strong> Calibrate <strong>Witness Rank</strong> on one small held-out batch to size the candidate shortlist rather than trusting <code>#1</code>, and let fixed <code>UCB</code>/bandit math allocate repeat slots alongside baseline control wells.</li>
+<li><strong>Read raw sensor curves and gate winners with repeat <code>t</code>-tests.</strong> Give the agent raw optical binding and scattering curves so it rejects clumping spikes that fool vendor summary tables, refit a first-well residual head on <code>ESM-2</code> features, and require ~5-repeat Welch <code>t</code>-tests before replacing an incumbent.</li>
+<li><strong>Compile overnight trays back into tomorrow’s RL tasks.</strong> Every finished physical 96-well run appends verified curves, robot execution logs, and negative hits straight into the table-lookup <code>GRPO</code> pool and updates digital-twin noise priors—compounding model quality with every tray run.</li>
 </ul>
+</section>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
