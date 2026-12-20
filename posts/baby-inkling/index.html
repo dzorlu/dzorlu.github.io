@@ -8,9 +8,9 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-18">
-<meta name="description" content="We shrink Inkling-2-Mini (26.1B, fixed at 3 passes) into a 1.97B looped model on a flat 10-slot KV cache, unifying per-token adaptive halting across direct answers and chains of thought.">
+<meta name="description" content="How cross-pass information retention, verbal chains of thought, and a 2.3K post-hoc linear exit head interact inside a 1.97B looped language model on a fixed 10-layer KV cache.">
 
-<title>Inkling Baby: Pruning a Looped MoE into a Compact Multi-Pass Reasoning Core – Tinkerings</title>
+<title>Inkling Baby: Recurrent Depth, Chain of Thought, and Per-Token Halting in a Compact Looped MoE – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -351,20 +351,20 @@ div.csl-indent {
   <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
   <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a>
   <ul class="collapse">
-  <li><a href="#iso-flop-scaling-across-direct-answers-and-chains-of-thought" id="toc-iso-flop-scaling-across-direct-answers-and-chains-of-thought" class="nav-link" data-scroll-target="#iso-flop-scaling-across-direct-answers-and-chains-of-thought">1. Iso-FLOP Scaling Across Direct Answers and Chains of Thought</a></li>
-  <li><a href="#unified-per-token-halting-across-prefill-and-decode" id="toc-unified-per-token-halting-across-prefill-and-decode" class="nav-link" data-scroll-target="#unified-per-token-halting-across-prefill-and-decode">2. Unified Per-Token Halting Across Prefill and Decode</a></li>
+  <li><a href="#fixed-pass-scaling-across-direct-answers-and-chains-of-thought" id="toc-fixed-pass-scaling-across-direct-answers-and-chains-of-thought" class="nav-link" data-scroll-target="#fixed-pass-scaling-across-direct-answers-and-chains-of-thought">1. Fixed-Pass Scaling Across Direct Answers and Chains of Thought</a></li>
+  <li><a href="#evaluating-the-post-hoc-2.3k-linear-exit-head" id="toc-evaluating-the-post-hoc-2.3k-linear-exit-head" class="nav-link" data-scroll-target="#evaluating-the-post-hoc-2.3k-linear-exit-head">2. Evaluating the Post-Hoc 2.3K Linear Exit Head</a></li>
   </ul></li>
   <li><a href="#how-inkling-baby-works" id="toc-how-inkling-baby-works" class="nav-link" data-scroll-target="#how-inkling-baby-works">How Inkling Baby Works</a>
   <ul class="collapse">
-  <li><a href="#pruning-to-10-layers-on-a-shared-10-slot-kv-cache" id="toc-pruning-to-10-layers-on-a-shared-10-slot-kv-cache" class="nav-link" data-scroll-target="#pruning-to-10-layers-on-a-shared-10-slot-kv-cache">1. Pruning to 10 Layers on a Shared 10-Slot KV Cache</a></li>
-  <li><a href="#four-lane-residual-highway-across-passes" id="toc-four-lane-residual-highway-across-passes" class="nav-link" data-scroll-target="#four-lane-residual-highway-across-passes">2. Four-Lane Residual Highway Across Passes</a></li>
-  <li><a href="#unified-per-token-prefill-decode-and-two-sweep-settled-kv-training" id="toc-unified-per-token-prefill-decode-and-two-sweep-settled-kv-training" class="nav-link" data-scroll-target="#unified-per-token-prefill-decode-and-two-sweep-settled-kv-training">3. Unified Per-Token Prefill, Decode, and Two-Sweep Settled-KV Training</a></li>
+  <li><a href="#pruning-onto-a-fixed-10-layer-kv-cache" id="toc-pruning-onto-a-fixed-10-layer-kv-cache" class="nav-link" data-scroll-target="#pruning-onto-a-fixed-10-layer-kv-cache">1. Pruning onto a Fixed 10-Layer KV Cache</a></li>
+  <li><a href="#cross-pass-information-flow-and-retention-via-a-four-lane-highway" id="toc-cross-pass-information-flow-and-retention-via-a-four-lane-highway" class="nav-link" data-scroll-target="#cross-pass-information-flow-and-retention-via-a-four-lane-highway">2. Cross-Pass Information Flow and Retention via a Four-Lane Highway</a></li>
+  <li><a href="#two-sweep-settled-kv-training-and-post-hoc-linear-exit-calibration" id="toc-two-sweep-settled-kv-training-and-post-hoc-linear-exit-calibration" class="nav-link" data-scroll-target="#two-sweep-settled-kv-training-and-post-hoc-linear-exit-calibration">3. Two-Sweep Settled-KV Training and Post-Hoc Linear Exit Calibration</a></li>
   </ul></li>
   <li><a href="#evaluation-suite" id="toc-evaluation-suite" class="nav-link" data-scroll-target="#evaluation-suite">Data and Evaluation Setup</a></li>
   <li><a href="#related-work" id="toc-related-work" class="nav-link" data-scroll-target="#related-work">Related Work</a></li>
   <li><a href="#limitations-and-future-work" id="toc-limitations-and-future-work" class="nav-link" data-scroll-target="#limitations-and-future-work">Limitations and Future Work</a></li>
   <li><a href="#acknowledgments-and-disclosure" id="toc-acknowledgments-and-disclosure" class="nav-link" data-scroll-target="#acknowledgments-and-disclosure">Acknowledgments and Disclosure</a></li>
-  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix A: Hyperparameters and Architectural Ablations</a></li>
+  <li><a href="#appendix-setup" id="toc-appendix-setup" class="nav-link" data-scroll-target="#appendix-setup">Appendix A: Hyperparameters and Cross-Pass Design Ablations</a></li>
   <li><a href="#citation" id="toc-citation" class="nav-link" data-scroll-target="#citation">Citation</a></li>
   <li><a href="#references-1" id="toc-references-1" class="nav-link" data-scroll-target="#references-1">References</a></li>
   </ul>
@@ -380,7 +380,7 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Inkling Baby: Pruning a Looped MoE into a Compact Multi-Pass Reasoning Core</h1>
+<h1 class="title">Inkling Baby: Recurrent Depth, Chain of Thought, and Per-Token Halting in a Compact Looped MoE</h1>
   <div class="quarto-categories">
     <div class="quarto-category">reasoning</div>
     <div class="quarto-category">architecture</div>
@@ -391,7 +391,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    We shrink Inkling-2-Mini (26.1B, fixed at 3 passes) into a 1.97B looped model on a flat 10-slot KV cache, unifying per-token adaptive halting across direct answers and chains of thought.
+    How cross-pass information retention, verbal chains of thought, and a 2.3K post-hoc linear exit head interact inside a 1.97B looped language model on a fixed 10-layer KV cache.
   </div>
 </div>
 
@@ -422,18 +422,18 @@ div.csl-indent {
 
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Abstract</span></p>
-<p>Pretrained Inkling-2-Mini is a 26.1B Mixture-of-Experts language model whose middle layers loop three times. We prune over nine-tenths of its static weights to build <strong>Inkling Baby</strong>, a 1.97B looped model whose shared 10-slot key-value cache never grows with loop depth. Across both parallel prompt prefill and autoregressive token generation, a single post-hoc linear exit head decides after each candidate pass whether an active token should freeze its keys and values or keep looping up to sixteen passes.</p>
-<p>Evaluating direct answers alongside verbal chains of thought across seven benchmarks reveals two distinct test-time regimes. When the complete problem state already sits in the prompt, deep in-place looping scales monotonically without scratchpad drift, overtaking the zero-shot 26.1B three-pass parent on deep multi-hop lookups at matched per-token compute. When intermediate board states or arithmetic steps must be written out sequentially, verbal chains of thought become essential, yet loop depth follows an inverted-U where a single pass under-thinks and sixteen passes over-loop into premature termination. Our single linear exit head navigates both regimes without task flags, halting routine words early while allocating deeper passes on harder benchmarks.</p>
+<p>A reasoning language model can spend extra test-time compute either by writing intermediate steps out as discrete chain-of-thought tokens or by looping hidden states repeatedly through shared Transformer layers in place. Making those extra passes productive requires <strong>looping efficiency</strong>—flowing and retaining intermediate deductions across passes without overwriting original prompt clues or inflating key-value memory. To study how cross-pass state carry, verbal chains of thought, and adaptive halting interact at compact scale without pretraining from scratch, we prune pretrained Inkling-2-Mini into <strong>Inkling Baby</strong>, a 1.97B looped Mixture-of-Experts model on a fixed 10-layer key-value cache. Replacing the parent model’s between-pass residual reset with a four-lane residual highway unlocks stable inference from one to sixteen passes without needing auxiliary gated-delta memory tables, while a single post-hoc linear exit head evaluates each token at candidate exits.</p>
+<p>Evaluating fixed and adaptive loop schedules across seven benchmarks under both direct answers and chains of thought reveals a sharp structural split. When all premises already sit in the prompt, direct answers outperform verbal scratchpads across every closed-context benchmark—climbing up to sixteen passes on multi-hop lookups and larger logic grids while smaller tasks saturate at one to four passes, and pruned closed-book factual recall stays near random chance across all depths. When intermediate board states or arithmetic steps must be tracked sequentially, chains of thought become essential, yet loop depth follows an inverted-U: one pass collapses into repetitive loops, four passes reach peak accuracy, and sixteen passes contract trace lengths early. Fitting our post-hoc linear exit head avoids the sixteen-pass collapse of online gate training, scales query passes progressively across lookup hops, and lands chain-of-thought decoding in the interior pass window while isolating prompt-prefill synchronization as the next algorithmic bottleneck.</p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>A reasoning model can spend extra test-time compute along two different axes. Chain-of-thought decoding writes intermediate steps out as discrete tokens, growing the sequence key-value cache linearly with scratchpad length. <strong>Looped Transformers</strong> <span class="citation" data-cites="saunshi2025looped karpathy2025cognitivecore"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[2]</a></span> instead refine continuous hidden states in place by passing activations repeatedly through shared layers at fixed sequence length <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>.</p>
-<p>Training a looped language model from scratch requires trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>. Pretrained <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a></span>, released alongside Thinking Machines’ variable-loop checkpoint <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, offers a practical shortcut: its middle layers already loop three times during pretraining, and over nine-tenths of its 26.1B parameters reside in sparse experts. We prune 92% of those static weights—retaining ten physical layers and pass-rotating core experts—to build a 1.97B model named <strong>Inkling Baby</strong> on a flat 10-slot KV cache.</p>
-<p>To scale past the parent model’s fixed three-pass ceiling, we remove its between-pass residual reset, carry a <strong>four-lane residual highway</strong> across passes, and attach <strong>one 2.3K-parameter linear exit head</strong> across candidate exits from one to sixteen passes. The exact same per-token halting mechanism runs during parallel prompt prefill, autoregressive decoding, and two-sweep settled-KV training, with zero architectural distinction between direct answers and chains of thought. Comparing Inkling Baby across fixed and adaptive pass budgets against the 26.1B three-pass parent across seven benchmarks yields three main findings:</p>
+<p>What Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away the billions of parameters spent memorizing static world facts, leaving a compact network dedicated to iterative reasoning. <strong>Looped Transformers</strong> <span class="citation" data-cites="saunshi2025looped"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a></span> pursue that goal by passing continuous hidden states repeatedly through shared layers at fixed sequence length <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, contrasting with verbal chains of thought that externalize intermediate steps as discrete tokens and grow the sequence key-value cache linearly with trace length.</p>
+<p>Getting real mileage out of extra loops comes down to <strong>looping efficiency</strong>: how cleanly information flows and is retained from pass to pass. When a single residual vector must carry original prompt clues alongside evolving multi-pass scratch work, extra passes either overwrite input context or rely on between-pass resets that wipe intermediate progress. Pretraining a looped language model from scratch to test cross-pass state designs requires trillions of tokens <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span>. Pretrained <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a></span>, released alongside Thinking Machines’ variable-loop study <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, offers a practical shortcut: its middle layers already loop during pretraining, and over nine-tenths of its static weights sit in sparse experts. By pruning redundant layers and inactive experts, overwriting key-value states in place on a <strong>fixed 10-layer KV cache</strong> (one cache entry per physical layer, regardless of pass depth), and upgrading its three-pass reset into a <strong>four-lane residual highway</strong>, we build <strong>Inkling Baby</strong>—a 1.97B model that loops cleanly from one to sixteen passes. We also test pairing that highway with per-token loop-axis gated-delta memory tables <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, finding that inside a six-layer pass-rotating language MoE the four-lane highway plus settled attention cache already retains cross-pass state more efficiently on its own.</p>
+<p>Holding this 1.97B model fixed across all experiments lets us isolate how in-place recurrence, verbal chains of thought, and <strong>one 2.3K-parameter post-hoc linear exit head</strong> interact without scale or dataset confounds (Figure 1, Table 1):</p>
 <ul>
-<li><strong>In-place looping and verbal chains of thought divide cleanly by task structure.</strong> On multi-hop lookups and larger logic grids where every clue already resides in the prompt, direct-answer looping improves with pass depth and avoids the token cutoffs and narrative drift of small-model scratchpads; on sequential planning and multi-digit math, writing steps out via chains of thought paired with moderate loop depth unlocks tasks where direct answers fail.</li>
-<li><strong>Loop depth and chain-of-thought generation interact in an inverted-U across most suites.</strong> During chain-of-thought decoding, a single pass collapses into repetitive loops before completing a trace, whereas forcing sixteen passes onto every word over-loops and halts chains early on four of five suites; moderate per-token depth hits the interior optimum and beats the zero-shot 26.1B parent on simulated Sokoban planning at a fraction of the compute.</li>
-<li><strong>One post-hoc linear exit head adapts per-token depth across both regimes.</strong> Fitted on frozen backbone features after unified multi-exit training, a single linear projection <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> trims decode passes on routine words, avoids both one-pass collapse and sixteen-pass over-looping in chains of thought, and allocates deeper query passes on benchmarks where the 26.1B parent has higher error.</li>
+<li><strong>In-place looping and chains of thought divide cleanly by task structure.</strong> When every clue already resides in the prompt, direct answers outperform verbal chains of thought across every closed-context benchmark—climbing up to sixteen passes on multi-hop lookups and larger logic grids while smaller closed-context tasks saturate at one to four passes, and closed-book factual recall remains at the random-chance floor across all loop depths.</li>
+<li><strong>Sequential chains of thought require moderate loop depth rather than maximum recurrence.</strong> Multi-move box pushing and multi-digit word math fail without verbal chains of thought at every pass count, yet inside chain-of-thought decoding loop depth follows an inverted-U: one pass falls into verbatim repetition before finishing a deduction, four passes unlock coherent multi-step traces, and sixteen passes contract generated traces early on four of five suites.</li>
+<li><strong>A post-hoc linear exit head scales recurrence with lookup difficulty and stabilizes decoding, while exposing a prefill synchronization gap.</strong> Joint online gate training collapses to maximum passes, whereas fitting a frozen-backbone linear readout <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> increases query passes progressively across required lookup hops and lands chain-of-thought decoding in the interior pass window to beat both one-pass and sixteen-pass extremes, while showing that unsynchronized early exits across prompt tokens degrade multi-hop lookup relative to uniform prefill.</li>
 </ul>
 <style>
 .bi-ds-fig {
@@ -441,13 +441,8 @@ div.csl-indent {
   --r-ink: #1d1d1b;
   --r-muted: #5f5e5a;
   --r-line: #dcdad4;
-
-  --ds-h12: #0284c7;
-  --ds-h34: #2563eb;
-  --ds-h68: #059669;
-  --ds-h16: #7c3aed;
-  --ds-ood: #64748b;
-  --ds-warn: #d97706;
+  --ds-nc: #0f766e;
+  --ds-cot: #2563eb;
 
   margin: 1.35rem 0 1.75rem;
   border: 1px solid var(--r-line);
@@ -455,57 +450,21 @@ div.csl-indent {
   background: var(--r-bg);
   padding: 15px 18px 13px;
   color: var(--r-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 body.quarto-dark .bi-ds-fig {
   --r-bg: #181816;
   --r-ink: #e8e6e1;
   --r-muted: #9c9a92;
   --r-line: #343430;
-
-  --ds-h12: #38bdf8;
-  --ds-h34: #60a5fa;
-  --ds-h68: #6ee7b7;
-  --ds-h16: #c084fc;
-  --ds-ood: #94a3b8;
-  --ds-warn: #fbbf24;
+  --ds-nc: #2dd4bf;
+  --ds-cot: #60a5fa;
 }
-.bi-ds-leg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 15px;
-  align-items: center;
-  font: 600 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
-  margin-bottom: 8px;
-}
-.bi-ds-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.bi-ds-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.bi-ds-dia {
-  width: 8px;
-  height: 8px;
-  transform: rotate(45deg);
-  display: inline-block;
-  border: 1.3px solid var(--r-ink);
-}
-.bi-ds-line {
-  width: 16px;
-  height: 0;
-  border-top: 2.5px solid currentColor;
-  display: inline-block;
-}
-.bi-ds-line.dash { border-top-style: dashed; }
 .bi-ds-fig svg {
   width: 100%;
   height: auto;
   display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .bi-ds-cap {
   margin-top: 9px;
@@ -518,128 +477,88 @@ body.quarto-dark .bi-ds-fig {
 </style>
 
 <div class="bi-ds-fig">
-  <div class="bi-ds-leg">
-    <span class="bi-ds-item"><span class="bi-ds-line" style="color:var(--ds-h68)"></span>No-CoT: N-Hop</span>
-    <span class="bi-ds-item"><span class="bi-ds-line" style="color:var(--ds-h12)"></span>No-CoT: WildEval</span>
-    <span class="bi-ds-item"><span class="bi-ds-line dash" style="color:var(--ds-h34)"></span>CoT: Einstein</span>
-    <span class="bi-ds-item"><span class="bi-ds-line dash" style="color:var(--ds-warn)"></span>CoT: SokoBench</span>
-    <span class="bi-ds-item"><span class="bi-ds-line dash" style="color:var(--ds-h16)"></span>CoT: GSM8K</span>
-    <span class="bi-ds-item"><span class="bi-ds-dia" style="background:var(--ds-h68)"></span>Token-Adaptive (Query/Decode P)</span>
-  </div>
+  <svg viewbox="0 0 970 326" role="img" aria-label="Panel A contrasts multi-hop No-CoT scaling (N-Hop-1600 rising from 15.4% to 52.1% to 59.9%) against sequential CoT scaling (5-suite mean peaking at 23.8% at 4 passes). Panel B plots chosen query passes scaling from 6.8 passes at 1 hop up to 15.1 passes at 16 hops.">
+    <!-- Panel A -->
+    <text x="60" y="18" fill="var(--r-ink)" font-size="12.6" font-weight="800">A. Two Loop-Depth Regimes: Multi-Hop No-CoT vs. CoT</text>
+    <text x="60" y="34" fill="var(--r-muted)" font-size="10.3">Multi-hop lookup climbs to 16 passes · CoT generation peaks at 4 passes</text>
+    <line x1="60" y1="278" x2="444" y2="278" stroke="var(--r-line)" stroke-width="1.2"></line>
+    <text x="51" y="281.5" text-anchor="end" fill="var(--r-muted)" font-size="10">0%</text>
+    <line x1="60" y1="210.9" x2="444" y2="210.9" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="214.4" text-anchor="end" fill="var(--r-muted)" font-size="10">20%</text>
+    <line x1="60" y1="143.8" x2="444" y2="143.8" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="147.3" text-anchor="end" fill="var(--r-muted)" font-size="10">40%</text>
+    <line x1="60" y1="76.8" x2="444" y2="76.8" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="80.3" text-anchor="end" fill="var(--r-muted)" font-size="10">60%</text>
+    <line x1="74.0" y1="278" x2="74.0" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="74.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.5" font-weight="700">1 pass</text>
+    <line x1="251.0" y1="278" x2="251.0" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="251.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.5" font-weight="700">4 passes</text>
+    <line x1="428.0" y1="278" x2="428.0" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="428.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.5" font-weight="700">16 passes</text>
+    <text x="252" y="320" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700">Fixed Core Loop Passes per Token</text>
+    <text x="15" y="169" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700" transform="rotate(-90 15 169)">Accuracy</text>
 
-  <svg viewbox="0 0 940 336" role="img" aria-label="Panel A contrasts monotonic No-CoT loop scaling against inverted-U CoT loop scaling across 1, 4, and 16 passes on 1.97B Inkling Baby, with Token-Adaptive diamonds plotted at mean query passes for No-CoT and mean decode passes for CoT. Panel B plots 26.1B parent No-CoT 3-pass error rate against 1.97B Inkling Baby No-CoT query-token passes across all 7 benchmarks.">
-    <!-- ================= PANEL A: MONOTONIC NO-COT VS INVERTED-U COT ================= -->
-    <text x="20" y="20" fill="var(--r-ink)" font-size="11.5" font-weight="700">Panel A · Monotonic No-CoT vs. Inverted-U CoT Scaling</text>
+    <polyline points="74.0,226.2 251.0,103.2 428.0,77.0" fill="none" stroke="var(--ds-nc)" stroke-width="3.4" stroke-linejoin="round"></polyline>
+    <circle cx="74.0" cy="226.2" r="4.8" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="251.0" cy="103.2" r="4.8" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="428.0" cy="77.0" r="4.8" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
+    <text x="85.0" y="230.2" fill="var(--ds-nc)" font-size="10.2" font-weight="800">15.4%</text>
+    <text x="242.0" y="92.2" text-anchor="end" fill="var(--ds-nc)" font-size="10.3" font-weight="800">N-Hop-1600 No-CoT: 52.1% @ 4p</text>
+    <text x="422.0" y="66.0" text-anchor="end" fill="var(--ds-nc)" font-size="10.5" font-weight="800">59.9% (3.9× over 1p)</text>
 
-    <line x1="56" y1="286" x2="424" y2="286" stroke="var(--r-line)" stroke-width="1.2"></line>
-    <line x1="56" y1="226" x2="424" y2="226" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="166" x2="424" y2="166" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="106" x2="424" y2="106" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="46" x2="424" y2="46" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <polyline points="74.0,256.5 251.0,198.3 428.0,224.6" fill="none" stroke="var(--ds-cot)" stroke-width="3.2" stroke-linejoin="round"></polyline>
+    <circle cx="74.0" cy="256.5" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="251.0" cy="198.3" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="428.0" cy="224.6" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
+    <text x="85.0" y="260.5" fill="var(--ds-cot)" font-size="10.0" font-weight="700">6.4% (repeats)</text>
+    <text x="251.0" y="187.3" text-anchor="middle" fill="var(--ds-cot)" font-size="10.3" font-weight="800">Sequential CoT Mean: 23.8% Peak</text>
+    <text x="422.0" y="241.6" text-anchor="end" fill="var(--ds-cot)" font-size="9.9" font-weight="700">15.9% (truncates chains)</text>
 
-    <g text-anchor="end" fill="var(--r-muted)" font-size="10.0" font-family="ui-monospace, monospace">
-      <text x="48" y="290">0%</text>
-      <text x="48" y="230">20%</text>
-      <text x="48" y="170">40%</text>
-      <text x="48" y="110">60%</text>
-      <text x="48" y="50">80%</text>
-    </g>
+    <!-- Panel B -->
+    <text x="546" y="18" fill="var(--r-ink)" font-size="12.6" font-weight="800">B. Adaptive Exit Scales Loops With Lookup Difficulty</text>
+    <text x="546" y="34" fill="var(--r-muted)" font-size="10.3">2.3K linear exit head allocates deeper query recurrence as required hops increase</text>
+    <line x1="546" y1="278" x2="938" y2="278" stroke="var(--r-line)" stroke-width="1.2"></line>
+    <text x="538" y="281.5" text-anchor="end" fill="var(--r-muted)" font-size="10">0p</text>
+    <line x1="546" y1="225.2" x2="938" y2="225.2" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="538" y="228.7" text-anchor="end" fill="var(--r-muted)" font-size="10">4p</text>
+    <line x1="546" y1="172.3" x2="938" y2="172.3" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="538" y="175.8" text-anchor="end" fill="var(--r-muted)" font-size="10">8p</text>
+    <line x1="546" y1="119.5" x2="938" y2="119.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="538" y="123.0" text-anchor="end" fill="var(--r-muted)" font-size="10">12p</text>
+    <line x1="546" y1="66.6" x2="938" y2="66.6" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="538" y="70.1" text-anchor="end" fill="var(--r-muted)" font-size="10">16p</text>
+    <line x1="556.0" y1="278" x2="556.0" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="556.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">1</text>
+    <line x1="609.1" y1="278" x2="609.1" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="609.1" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">2</text>
+    <line x1="662.3" y1="278" x2="662.3" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="662.3" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">3</text>
+    <line x1="715.4" y1="278" x2="715.4" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="715.4" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">4</text>
+    <line x1="768.6" y1="278" x2="768.6" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="768.6" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">6</text>
+    <line x1="821.7" y1="278" x2="821.7" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="821.7" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">8</text>
+    <line x1="874.9" y1="278" x2="874.9" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="874.9" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">12</text>
+    <line x1="928.0" y1="278" x2="928.0" y2="283" stroke="var(--r-muted)" stroke-width="1.2"></line>
+    <text x="928.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.2" font-weight="700">16</text>
+    <text x="742" y="320" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700">Ground-Truth Lookup Difficulty (Required Hops)</text>
+    <text x="506" y="169" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700" transform="rotate(-90 506 169)">Chosen Loop Passes</text>
 
-    <g fill="var(--r-ink)" font-size="10.0" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="56.0" y1="286" x2="56.0" y2="291" stroke="var(--r-muted)"></line><text x="56.0" y="304">1p</text>
-      <line x1="148.0" y1="286" x2="148.0" y2="291" stroke="var(--r-muted)"></line><text x="148.0" y="304">2p</text>
-      <line x1="240.0" y1="286" x2="240.0" y2="291" stroke="var(--r-muted)"></line><text x="240.0" y="304">4p</text>
-      <line x1="332.0" y1="286" x2="332.0" y2="291" stroke="var(--r-muted)"></line><text x="332.0" y="304">8p</text>
-      <line x1="424.0" y1="286" x2="424.0" y2="291" stroke="var(--r-muted)"></line><text x="424.0" y="304">16p</text>
-    </g>
-    <text x="240" y="325" text-anchor="middle" fill="var(--r-muted)" font-size="9.8" font-family="ui-monospace, monospace">Passes / Token (Adaptive: Query P on No-CoT, Decode P on CoT)</text>
-
-    <!-- Monotonic No-CoT curves -->
-    <polyline fill="none" stroke="var(--ds-h68)" stroke-width="2.6" stroke-linejoin="round" points="56.0,239.7 240.0,129.6 424.0,106.2"></polyline>
-    <g><circle cx="56.0" cy="239.7" r="3.6" fill="var(--ds-h68)"></circle>
-      <circle cx="240.0" cy="129.6" r="3.6" fill="var(--ds-h68)"></circle>
-      <circle cx="424.0" cy="106.2" r="3.6" fill="var(--ds-h68)"></circle></g>
-    <line x1="382.6" y1="111.5" x2="382.6" y2="187.9" stroke="var(--ds-h68)" stroke-width="1.2" stroke-dasharray="2.5,2.5" opacity="0.75"></line>
-    <polygon points="382.6,182.7 387.8,187.9 382.6,193.1 377.4,187.9" fill="var(--ds-h68)" stroke="var(--r-ink)" stroke-width="1.3"></polygon>
-    <text x="382.6" y="179.9" text-anchor="middle" fill="var(--ds-h68)" font-size="8.6" font-weight="700">N-Hop Ad</text>
-    <text x="418.0" y="98.2" text-anchor="end" fill="var(--ds-h68)" font-size="9.5" font-weight="700">N-Hop No-CoT (59.9%)</text>
-
-    <polyline fill="none" stroke="var(--ds-h12)" stroke-width="2.3" stroke-linejoin="round" points="56.0,212.3 240.0,212.3 424.0,199.8"></polyline>
-    <g><circle cx="56.0" cy="212.3" r="3.6" fill="var(--ds-h12)"></circle>
-      <circle cx="240.0" cy="212.3" r="3.6" fill="var(--ds-h12)"></circle>
-      <circle cx="424.0" cy="199.8" r="3.6" fill="var(--ds-h12)"></circle></g>
-    <polygon points="345.3,199.6 350.5,204.8 345.3,210.0 340.1,204.8" fill="var(--ds-h12)" stroke="var(--r-ink)" stroke-width="1.3"></polygon>
-    <text x="422" y="214.8" text-anchor="end" fill="var(--ds-h12)" font-size="9.2" font-weight="700">WildEval No-CoT (28.8%)</text>
-
-    <!-- Inverted-U CoT curves -->
-    <polyline fill="none" stroke="var(--ds-h34)" stroke-width="2.3" stroke-dasharray="5,3.5" stroke-linejoin="round" points="56.0,261.0 240.0,141.0 424.0,171.0"></polyline>
-    <g><circle cx="56.0" cy="261.0" r="3.6" fill="var(--ds-h34)"></circle>
-      <circle cx="240.0" cy="141.0" r="3.6" fill="var(--ds-h34)"></circle>
-      <circle cx="424.0" cy="171.0" r="3.6" fill="var(--ds-h34)"></circle></g>
-    <polygon points="184.8,160.8 190.0,166.0 184.8,171.2 179.6,166.0" fill="var(--ds-h34)" stroke="var(--r-ink)" stroke-width="1.3"></polygon>
-    <text x="256" y="136.0" text-anchor="start" fill="var(--ds-h34)" font-size="9.3" font-weight="700">Einstein CoT (4p: 48.3%)</text>
-
-    <polyline fill="none" stroke="var(--ds-warn)" stroke-width="2.3" stroke-dasharray="5,3.5" stroke-linejoin="round" points="56.0,255.4 240.0,216.6 424.0,280.4"></polyline>
-    <g><circle cx="56.0" cy="255.4" r="3.6" fill="var(--ds-warn)"></circle>
-      <circle cx="240.0" cy="216.6" r="3.6" fill="var(--ds-warn)"></circle>
-      <circle cx="424.0" cy="280.4" r="3.6" fill="var(--ds-warn)"></circle></g>
-    <polygon points="256.8,244.7 262.0,249.9 256.8,255.1 251.6,249.9" fill="var(--ds-warn)" stroke="var(--r-ink)" stroke-width="1.3"></polygon>
-    <text x="252" y="226" text-anchor="start" fill="var(--ds-warn)" font-size="9.2" font-weight="700">SokoBench CoT (23.2%)</text>
-
-    <polyline fill="none" stroke="var(--ds-h16)" stroke-width="2.2" stroke-dasharray="5,3.5" stroke-linejoin="round" points="56.0,273.5 240.0,241.0 424.0,273.5"></polyline>
-    <g><circle cx="56.0" cy="273.5" r="3.6" fill="var(--ds-h16)"></circle>
-      <circle cx="240.0" cy="241.0" r="3.6" fill="var(--ds-h16)"></circle>
-      <circle cx="424.0" cy="273.5" r="3.6" fill="var(--ds-h16)"></circle></g>
-    <polygon points="293.4,253.3 298.6,258.5 293.4,263.7 288.2,258.5" fill="var(--ds-h16)" stroke="var(--r-ink)" stroke-width="1.3"></polygon>
-    <text x="230" y="266" text-anchor="end" fill="var(--ds-h16)" font-size="9.2" font-weight="700">GSM8K CoT (15.0%)</text>
-
-    <!-- ================= PANEL B: 26.1B NO-COT ERROR RATE VS QUERY PASSES (7 SUITES) ================= -->
-    <text x="486" y="20" fill="var(--r-ink)" font-size="11.5" font-weight="700">Panel B · Direct-Answer 26.1B Error vs. Query Passes</text>
-
-    <line x1="512" y1="286" x2="904" y2="286" stroke="var(--r-line)" stroke-width="1.2"></line>
-    <line x1="512" y1="226" x2="904" y2="226" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="166" x2="904" y2="166" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="106" x2="904" y2="106" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="46" x2="904" y2="46" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-
-    <g text-anchor="end" fill="var(--r-muted)" font-size="10.0" font-family="ui-monospace, monospace">
-      <text x="504" y="290">0p</text>
-      <text x="504" y="230">4p</text>
-      <text x="504" y="170">8p</text>
-      <text x="504" y="110">12p</text>
-      <text x="504" y="50">16p</text>
-    </g>
-
-    <g fill="var(--r-ink)" font-size="10.0" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="555.6" y1="286" x2="555.6" y2="291" stroke="var(--r-muted)"></line><text x="555.6" y="304">20%</text>
-      <line x1="642.7" y1="286" x2="642.7" y2="291" stroke="var(--r-muted)"></line><text x="642.7" y="304">40%</text>
-      <line x1="729.8" y1="286" x2="729.8" y2="291" stroke="var(--r-muted)"></line><text x="729.8" y="304">60%</text>
-      <line x1="816.9" y1="286" x2="816.9" y2="291" stroke="var(--r-muted)"></line><text x="816.9" y="304">80%</text>
-      <line x1="904.0" y1="286" x2="904.0" y2="291" stroke="var(--r-muted)"></line><text x="904.0" y="304">100%</text>
-    </g>
-    <text x="708" y="325" text-anchor="middle" fill="var(--r-muted)" font-size="9.8" font-family="ui-monospace, monospace">26.1B Zero-Shot Direct-Answer Error (No-CoT 3p)</text>
-
-    <!-- OLS fitted trend line -->
-    <line x1="533.8" y1="228.4" x2="895.3" y2="93.9" stroke="var(--ds-h68)" stroke-width="2.0" stroke-dasharray="5,4" opacity="0.85"></line>
-    <text x="520" y="92" fill="var(--ds-h68)" font-size="9.4" font-family="ui-monospace, monospace" font-weight="700">OLS trend (r = +0.57, n = 7 suites)</text>
-
-    <g>
-      <circle cx="549.0" cy="253.4" r="5.0" fill="var(--ds-ood)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="557.0" y="246.4" text-anchor="start" fill="var(--r-ink)" font-size="9.6" font-weight="650">MMLU (2.2p)</text><circle cx="643.9" cy="229.9" r="5.0" fill="var(--ds-h12)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="651.9" y="241.9" text-anchor="start" fill="var(--r-ink)" font-size="9.6" font-weight="650">BBH (3.7p)</text><circle cx="671.7" cy="187.0" r="5.0" fill="var(--ds-h34)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="663.7" y="179.0" text-anchor="end" fill="var(--r-ink)" font-size="9.6" font-weight="650">Einstein (6.6p)</text><circle cx="708.0" cy="153.4" r="5.0" fill="var(--ds-h68)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="700.0" y="144.4" text-anchor="end" fill="var(--r-ink)" font-size="9.6" font-weight="650">WildEval-ZL (8.8p)</text><circle cx="712.6" cy="110.3" r="5.0" fill="var(--ds-h68)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="720.6" y="123.3" text-anchor="start" fill="var(--r-ink)" font-size="9.6" font-weight="650">N-Hop (11.7p)</text><circle cx="755.2" cy="55.5" r="5.0" fill="var(--ds-h16)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="746.2" y="59.5" text-anchor="end" fill="var(--r-ink)" font-size="9.6" font-weight="650">GSM8K (15.4p)</text><circle cx="887.9" cy="166.0" r="5.0" fill="var(--ds-warn)" stroke="var(--r-ink)" stroke-width="1.2"></circle><text x="879.9" y="180.0" text-anchor="end" fill="var(--r-ink)" font-size="9.6" font-weight="650">SokoBench (8.0p)</text>
-    </g>
+    <polyline points="556.0,188.4 609.1,180.6 662.3,157.2 715.4,85.4 768.6,111.3 821.7,93.6 874.9,91.4 928.0,78.2" fill="none" stroke="var(--ds-nc)" stroke-width="3.3" stroke-linejoin="round"></polyline>
+    <circle cx="556.0" cy="188.4" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="609.1" cy="180.6" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="662.3" cy="157.2" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="715.4" cy="85.4" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="768.6" cy="111.3" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="821.7" cy="93.6" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="874.9" cy="91.4" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="928.0" cy="78.2" r="4.6" fill="var(--ds-nc)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
+    <text x="564.0" y="203.4" fill="var(--ds-nc)" font-size="10.1" font-weight="800">6.8p (1-hop)</text>
+    <text x="671.3" y="161.2" fill="var(--ds-nc)" font-size="9.9" font-weight="700">9.1p (3-hop)</text>
+    <text x="922.0" y="67.2" text-anchor="end" fill="var(--ds-nc)" font-size="10.3" font-weight="800">15.1p (16-hop)</text>
   </svg>
 
   <div class="bi-ds-cap">
-    <strong>Figure 1.</strong> Multi-hop and WildEval direct answers improve with loop depth while four of five chain-of-thought suites follow an inverted-U that the 2.3K per-token exit head navigates (Panel A), allocating more direct-answer query passes on benchmarks where the zero-shot 26.1B parent has higher direct-answer error (Panel B).
+    <strong>Figure 1.</strong> Recurrent test-time compute inside 1.97B Inkling Baby on a fixed 10-layer KV cache. <strong>(A)</strong> Adding core passes lifts accuracy across two regimes: multi-hop direct answers (<em>No-CoT</em>, N-Hop-1600) climb up to 16 passes, whereas sequential chains of thought (<em>CoT</em>, 5-suite mean) peak at 4 passes before 16 passes truncate chains early. <strong>(B)</strong> Fitting a post-hoc 2.3K linear exit head increases chosen query passes from 6.8 to 15.1 passes across 1 to 16 lookup hops.
   </div>
 </div>
 
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Model size, KV cache slots, per-token FLOPs, and benchmark accuracy under direct answers and chains of thought.</caption>
+<caption><strong>Table 1.</strong> Benchmark accuracy of 1.97B Inkling Baby across fixed and token-adaptive loop schedules.</caption>
 <thead>
 <tr class="header">
-<th data-quarto-table-cell-role="th">Model &amp; Schedule</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Weights</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Slots</th>
+<th data-quarto-table-cell-role="th">Loop Schedule</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">FLOPs/tok</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">N-Hop</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">MMLU</th>
@@ -652,67 +571,46 @@ body.quarto-dark .bi-ds-fig {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Inkling-2-Mini · Zero-Shot 3p</td>
-<td style="text-align: right;">26.1B</td>
-<td style="text-align: right;">48</td>
-<td style="text-align: right;">9.77G</td>
-<td class="grp-left" style="text-align: right;">43.9%</td>
-<td style="text-align: right;"><strong>81.5%</strong></td>
-<td class="grp-left" style="text-align: right;"><strong>45.0%</strong> / <strong>28.8%</strong></td>
-<td style="text-align: right;">53.3% / <strong>61.7%</strong></td>
-<td style="text-align: right;"><strong>59.7%</strong> / <strong>64.6%</strong></td>
-<td style="text-align: right;"><strong>34.2%</strong> / <strong>88.3%</strong></td>
-<td style="text-align: right;"><strong>3.7%</strong> / 7.4%</td>
-</tr>
-<tr class="even">
-<td>Inkling Baby · Fixed 1p</td>
-<td style="text-align: right;">1.97B</td>
-<td style="text-align: right;">10</td>
+<td>Fixed 1p</td>
 <td style="text-align: right;">1.19G</td>
 <td class="grp-left" style="text-align: right;">15.4%</td>
-<td style="text-align: right;">26.0%</td>
+<td style="text-align: right;"><strong>26.0%</strong></td>
 <td class="grp-left" style="text-align: right;">24.6% / 4.2%</td>
 <td style="text-align: right;"><strong>56.7%</strong> / 8.3%</td>
 <td style="text-align: right;">30.9% / 5.1%</td>
 <td style="text-align: right;">2.5% / 4.2%</td>
 <td style="text-align: right;">1.9% / 10.2%</td>
 </tr>
-<tr class="odd">
-<td>Inkling Baby · Fixed 4p</td>
-<td style="text-align: right;">1.97B</td>
-<td style="text-align: right;">10</td>
+<tr class="even">
+<td>Fixed 4p</td>
 <td style="text-align: right;">2.84G</td>
 <td class="grp-left" style="text-align: right;">52.1%</td>
 <td style="text-align: right;">21.0%</td>
 <td class="grp-left" style="text-align: right;">24.6% / 12.9%</td>
-<td style="text-align: right;">50.0% / 48.3%</td>
-<td style="text-align: right;">36.0% / 19.4%</td>
-<td style="text-align: right;">5.8% / 15.0%</td>
+<td style="text-align: right;">50.0% / <strong>48.3%</strong></td>
+<td style="text-align: right;"><strong>36.0%</strong> / 19.4%</td>
+<td style="text-align: right;"><strong>5.8%</strong> / <strong>15.0%</strong></td>
 <td style="text-align: right;">1.9% / <strong>23.2%</strong></td>
 </tr>
-<tr class="even">
-<td>Inkling Baby · Fixed 16p</td>
-<td style="text-align: right;">1.97B</td>
-<td style="text-align: right;">10</td>
+<tr class="odd">
+<td>Fixed 16p</td>
 <td style="text-align: right;">9.44G</td>
 <td class="grp-left" style="text-align: right;"><strong>59.9%</strong></td>
 <td style="text-align: right;">22.5%</td>
-<td class="grp-left" style="text-align: right;">28.8% / 17.5%</td>
+<td class="grp-left" style="text-align: right;"><strong>28.8%</strong> / <strong>17.5%</strong></td>
 <td style="text-align: right;">48.3% / 38.3%</td>
 <td style="text-align: right;">32.3% / 17.7%</td>
 <td style="text-align: right;">3.3% / 4.2%</td>
 <td style="text-align: right;">0.9% / 1.9%</td>
 </tr>
-<tr class="odd">
-<td>Inkling Baby · Token-Adaptive</td>
-<td style="text-align: right;">1.97B</td>
-<td style="text-align: right;">10</td>
+<tr class="even" style="border-top: 1.6px solid #9c9a92;">
+<td>Token-Adaptive</td>
 <td style="text-align: right;">Adaptive</td>
 <td class="grp-left" style="text-align: right;">32.7%</td>
 <td style="text-align: right;">20.0%</td>
 <td class="grp-left" style="text-align: right;">27.1% / 7.1%</td>
 <td style="text-align: right;">48.3% / 40.0%</td>
-<td style="text-align: right;">34.9% / 20.0%</td>
+<td style="text-align: right;">34.9% / <strong>20.0%</strong></td>
 <td style="text-align: right;">5.0% / 9.2%</td>
 <td style="text-align: right;"><strong>3.7%</strong> / 12.0%</td>
 </tr>
@@ -721,9 +619,9 @@ body.quarto-dark .bi-ds-fig {
 </section>
 <section id="results" class="level2">
 <h2 class="anchored" data-anchor-id="results">Results</h2>
-<section id="iso-flop-scaling-across-direct-answers-and-chains-of-thought" class="level3">
-<h3 class="anchored" data-anchor-id="iso-flop-scaling-across-direct-answers-and-chains-of-thought">1. Iso-FLOP Scaling Across Direct Answers and Chains of Thought</h3>
-<p>Because one core pass of Inkling Baby uses roughly one-fourth the active compute of one 26.1B parent pass (<a href="#how-inkling-baby-works">Table 3</a>), sixteen passes of Inkling Baby match the per-token active FLOPs of three 26.1B passes while keeping static weights 13 times smaller and KV cache slots nearly five times smaller. Figure 2 and Table 2 evaluate how that compute translates into accuracy per problem across direct answers and verbal chains of thought.</p>
+<section id="fixed-pass-scaling-across-direct-answers-and-chains-of-thought" class="level3">
+<h3 class="anchored" data-anchor-id="fixed-pass-scaling-across-direct-answers-and-chains-of-thought">1. Fixed-Pass Scaling Across Direct Answers and Chains of Thought</h3>
+<p>Evaluating Fixed 1p, Fixed 4p, and Fixed 16p on the exact same 1.97B weights separates tasks where continuous in-place recurrence suffices from tasks that need discrete workspace tokens (Table 1, Figure 2A). On <strong>N-Hop-1600</strong>, a single pass solves most single-step lookups but drops near floor once two or more dictionary links must be composed, whereas four passes unlock intermediate chains and sixteen passes extend composition across deeper hops at zero extra KV cache memory. Out-of-distribution <strong>WildEval/ZebraLogic</strong> grids <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span> likewise reach their highest score at sixteen direct-answer passes, while compact <strong>Einstein-60</strong> grids already saturate in a single pass and <strong>BIG-Bench Hard</strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[10]</a></span> peaks at moderate direct-answer depth. Across every one of those closed-context suites, direct answers beat verbal chains of thought because compact-model scratchpads accumulate narrative drift and token-cap cutoffs on large constraint grids. Closed-book <strong>MMLU-200</strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span>, by contrast, stays flat near random guessing from one to sixteen passes, confirming that extra loops refine information present in context rather than recovering pruned factual weights.</p>
 <style>
 .ci-pass-widget {
   --r-bg: #fcfcfb;
@@ -733,14 +631,10 @@ body.quarto-dark .bi-ds-fig {
 
   --cp-p1: #94a3b8;
   --cp-p4: #0284c7;
-  --cp-p16: #059669;
-  --cp-ad: #7c3aed;
-  --cp-teach: #dc2626;
-
-  /* Distinct Panel B benchmark palette (zero color reuse with Panel A pass lines!) */
-  --pb-bbh: #4f46e5;
-  --pb-zl: #0d9488;
-  --pb-soko: #d97706;
+  --cp-p16: #0f766e;
+  --cp-p16bar: #64748b;
+  --cp-ad: #059669;
+  --cp-pre: #b45309;
 
   margin: 1.4rem 0 1.8rem;
   border: 1px solid var(--r-line);
@@ -748,6 +642,7 @@ body.quarto-dark .bi-ds-fig {
   background: var(--r-bg);
   padding: 15px 18px 13px;
   color: var(--r-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 body.quarto-dark .ci-pass-widget {
   --r-bg: #181816;
@@ -755,15 +650,12 @@ body.quarto-dark .ci-pass-widget {
   --r-muted: #9c9a92;
   --r-line: #343430;
 
-  --cp-p1: #94a3b8;
+  --cp-p1: #64748b;
   --cp-p4: #38bdf8;
-  --cp-p16: #6ee7b7;
-  --cp-ad: #c084fc;
-  --cp-teach: #f87171;
-
-  --pb-bbh: #818cf8;
-  --pb-zl: #2dd4bf;
-  --pb-soko: #fbbf24;
+  --cp-p16: #2dd4bf;
+  --cp-p16bar: #94a3b8;
+  --cp-ad: #34d399;
+  --cp-pre: #fbbf24;
 }
 .ci-pass-legend {
   display: grid;
@@ -773,13 +665,10 @@ body.quarto-dark .ci-pass-widget {
   color: var(--r-ink);
   margin-bottom: 8px;
 }
-@media (max-width: 760px) {
-  .ci-pass-legend { grid-template-columns: 1fr; }
-}
 .ci-leg-col {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px 12px;
+  gap: 6px 12px;
   align-items: center;
 }
 .ci-pass-leg-item {
@@ -788,29 +677,23 @@ body.quarto-dark .ci-pass-widget {
   gap: 5px;
 }
 .ci-pass-swatch {
-  width: 14px;
+  width: 15px;
   height: 0;
-  border-top: 2.5px solid currentColor;
+  border-top: 2.6px solid currentColor;
   display: inline-block;
 }
 .ci-pass-swatch.dashed { border-top-style: dashed; }
-.ci-pass-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.ci-pass-box {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
   display: inline-block;
-}
-.ci-pass-dia {
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
-  display: inline-block;
-  border: 1.2px solid var(--r-ink);
 }
 .ci-pass-widget svg {
   width: 100%;
   height: auto;
   display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 .ci-pass-cap {
   margin-top: 9px;
@@ -827,230 +710,300 @@ body.quarto-dark .ci-pass-widget {
     <div class="ci-leg-col">
       <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-p1)"></span>1p</span>
       <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-p4)"></span>4p</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-p16)"></span>16p (9.44G)</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-ad)"></span>Adaptive</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-dot" style="background:var(--cp-teach)"></span>26.1B 3p (9.77G)</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--cp-p16)"></span>16p</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--cp-pre)"></span>Adaptive (N-Hop)</span>
     </div>
     <div class="ci-leg-col">
-      <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--pb-bbh)"></span>BBH NC</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-swatch" style="color:var(--pb-zl)"></span>WildEval NC</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-swatch dashed" style="color:var(--pb-soko)"></span>Soko CoT</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-dia" style="background:var(--pb-zl)"></span>Adaptive</span>
-      <span class="ci-pass-leg-item"><span class="ci-pass-dot" style="background:var(--cp-teach)"></span>26.1B 3p</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-box" style="background:var(--cp-p1)"></span>Fixed 1p</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-box" style="background:var(--cp-p16bar)"></span>Fixed 16p</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-box" style="background:var(--cp-ad)"></span>Adaptive</span>
+      <span class="ci-pass-leg-item"><span class="ci-pass-box" style="background:var(--cp-p4)"></span>Fixed 4p</span>
     </div>
   </div>
 
-  <svg viewbox="0 0 940 336" role="img" aria-label="Panel A plots N-Hop-1600 accuracy by hop depth from 1 to 16 hops, showing 16-pass 1.97B Baby overtaking 26.1B Zero-Shot 3p from 3 to 16 hops at matched FLOPs while per-token prefill freezing drops past 2 hops. Panel B plots problem GFLOPs versus accuracy across No-CoT deduction and CoT Sokoban planning along 1p, 4p, Adaptive, and 16p.">
-    <!-- ================= PANEL A: N-HOP-1600 BY HOP TIER ================= -->
-    <text x="20" y="20" fill="var(--r-ink)" font-size="11.5" font-weight="700">Panel A · N-Hop-1600 Accuracy Across 1 to 16 Hops</text>
+  <svg viewbox="0 0 970 326" role="img" aria-label="Panel A plots N-Hop-1600 accuracy across 1 to 16 hops on 1.97B Inkling Baby across Fixed 1p, Fixed 4p, Fixed 16p, and Token-Adaptive. Panel B plots CoT accuracy across all 5 CoT benchmarks plus 5-Suite Mean for Fixed 1p, Fixed 16p, Token-Adaptive, and Fixed 4p.">
+    <!-- Panel A -->
+    <text x="60" y="18" fill="var(--r-ink)" font-size="12.3" font-weight="800">A. N-Hop-1600 Across 1 to 16 Hops (No-CoT)</text>
+    <text x="60" y="34" fill="var(--r-muted)" font-size="10.1">Uniform 4p → 16p unlocks 3–8 hops · unsynchronized prefill exits drop past 2 hops</text>
+    <line x1="60" y1="278" x2="440" y2="278" stroke="var(--r-line)" stroke-width="1.2"></line>
+    <text x="51" y="281.5" text-anchor="end" fill="var(--r-muted)" font-size="10">0%</text>
+    <line x1="60" y1="223.5" x2="440" y2="223.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="227.0" text-anchor="end" fill="var(--r-muted)" font-size="10">25%</text>
+    <line x1="60" y1="169.0" x2="440" y2="169.0" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="172.5" text-anchor="end" fill="var(--r-muted)" font-size="10">50%</text>
+    <line x1="60" y1="114.5" x2="440" y2="114.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="118.0" text-anchor="end" fill="var(--r-muted)" font-size="10">75%</text>
+    <line x1="60" y1="60.0" x2="440" y2="60.0" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="51" y="63.5" text-anchor="end" fill="var(--r-muted)" font-size="10">100%</text>
+    <line x1="60.0" y1="278" x2="60.0" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="60.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">1</text>
+    <line x1="114.3" y1="278" x2="114.3" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="114.3" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">2</text>
+    <line x1="168.6" y1="278" x2="168.6" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="168.6" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">3</text>
+    <line x1="222.9" y1="278" x2="222.9" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="222.9" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">4</text>
+    <line x1="277.1" y1="278" x2="277.1" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="277.1" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">6</text>
+    <line x1="331.4" y1="278" x2="331.4" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="331.4" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">8</text>
+    <line x1="385.7" y1="278" x2="385.7" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="385.7" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">12</text>
+    <line x1="440.0" y1="278" x2="440.0" y2="283" stroke="var(--r-muted)" stroke-width="1.1"></line>
+    <text x="440.0" y="299" text-anchor="middle" fill="var(--r-ink)" font-size="10.0" font-weight="700">16</text>
+    <text x="250" y="320" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700">Lookup Chain Depth (Hops)</text>
+    <text x="15" y="169" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700" transform="rotate(-90 15 169)">Direct-Answer Accuracy</text>
 
-    <line x1="56" y1="286" x2="426" y2="286" stroke="var(--r-line)" stroke-width="1.2"></line>
-    <line x1="56" y1="226" x2="426" y2="226" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="166" x2="426" y2="166" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="106" x2="426" y2="106" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="56" y1="46" x2="426" y2="46" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <polyline points="60.0,138.5 114.3,257.3 168.6,255.1 222.9,264.9 277.1,260.6 331.4,263.8 385.7,251.8 440.0,262.7" fill="none" stroke="var(--cp-p1)" stroke-width="2.2"></polyline>
+    <circle cx="60.0" cy="138.5" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="114.3" cy="257.3" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="168.6" cy="255.1" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="222.9" cy="264.9" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="277.1" cy="260.6" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="331.4" cy="263.8" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="385.7" cy="251.8" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="440.0" cy="262.7" r="3.2" fill="var(--cp-p1)" stroke="var(--r-bg)" stroke-width="1.1"></circle>
+    <polyline points="60.0,65.5 114.3,111.2 168.6,201.7 222.9,244.2 277.1,262.7 331.4,255.1 385.7,261.6 440.0,251.8" fill="none" stroke="var(--cp-pre)" stroke-width="2.3" stroke-dasharray="5,4"></polyline>
+    <circle cx="60.0" cy="65.5" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="114.3" cy="111.2" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="168.6" cy="201.7" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="222.9" cy="244.2" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="277.1" cy="262.7" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="331.4" cy="255.1" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="385.7" cy="261.6" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="440.0" cy="251.8" r="3.3" fill="var(--cp-pre)" stroke="var(--r-bg)" stroke-width="1.1"></circle>
+    <polyline points="60.0,61.1 114.3,60.0 168.6,77.4 222.9,96.0 277.1,239.8 331.4,258.4 385.7,259.5 440.0,262.7" fill="none" stroke="var(--cp-p4)" stroke-width="2.6"></polyline>
+    <circle cx="60.0" cy="61.1" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="114.3" cy="60.0" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="168.6" cy="77.4" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="222.9" cy="96.0" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="277.1" cy="239.8" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="331.4" cy="258.4" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="385.7" cy="259.5" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="440.0" cy="262.7" r="3.5" fill="var(--cp-p4)" stroke="var(--r-bg)" stroke-width="1.1"></circle>
+    <polyline points="60.0,63.3 114.3,66.5 168.6,82.9 222.9,91.6 277.1,159.2 331.4,205.0 385.7,254.0 440.0,256.2" fill="none" stroke="var(--cp-p16)" stroke-width="3.2"></polyline>
+    <circle cx="60.0" cy="63.3" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="114.3" cy="66.5" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="168.6" cy="82.9" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="222.9" cy="91.6" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="277.1" cy="159.2" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="331.4" cy="205.0" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="385.7" cy="254.0" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle><circle cx="440.0" cy="256.2" r="3.9" fill="var(--cp-p16)" stroke="var(--r-bg)" stroke-width="1.1"></circle>
 
-    <g text-anchor="end" fill="var(--r-muted)" font-size="10.0" font-family="ui-monospace, monospace">
-      <text x="48" y="290">0%</text>
-      <text x="48" y="230">25%</text>
-      <text x="48" y="170">50%</text>
-      <text x="48" y="110">75%</text>
-      <text x="48" y="50">100%</text>
-    </g>
+    <text x="285.1" y="153.2" fill="var(--cp-p16)" font-size="9.9" font-weight="800">Fixed 16p: 59.9%</text>
+    <text x="230.9" y="91.0" fill="var(--cp-p4)" font-size="9.6" font-weight="700">Fixed 4p: 52.1%</text>
+    <text x="160.6" y="205.7" text-anchor="end" fill="var(--cp-pre)" font-size="9.4" font-weight="700">Adaptive: 32.7%</text>
+    <text x="120.3" y="250.3" fill="var(--cp-p1)" font-size="9.3" font-weight="700">Fixed 1p: 15.4%</text>
 
-    <g fill="var(--r-ink)" font-size="9.8" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="56.0" y1="286" x2="56.0" y2="291" stroke="var(--r-muted)"></line><text x="56.0" y="304">1h</text><line x1="108.9" y1="286" x2="108.9" y2="291" stroke="var(--r-muted)"></line><text x="108.9" y="304">2h</text><line x1="161.7" y1="286" x2="161.7" y2="291" stroke="var(--r-muted)"></line><text x="161.7" y="304">3h</text><line x1="214.6" y1="286" x2="214.6" y2="291" stroke="var(--r-muted)"></line><text x="214.6" y="304">4h</text><line x1="267.4" y1="286" x2="267.4" y2="291" stroke="var(--r-muted)"></line><text x="267.4" y="304">6h</text><line x1="320.3" y1="286" x2="320.3" y2="291" stroke="var(--r-muted)"></line><text x="320.3" y="304">8h</text><line x1="373.1" y1="286" x2="373.1" y2="291" stroke="var(--r-muted)"></line><text x="373.1" y="304">12h</text><line x1="426.0" y1="286" x2="426.0" y2="291" stroke="var(--r-muted)"></line><text x="426.0" y="304">16h</text>
-    </g>
-    <text x="241" y="325" text-anchor="middle" fill="var(--r-muted)" font-size="9.8" font-family="ui-monospace, monospace">Lookup Chain Depth (200 Held-Out Chains / Tier)</text>
+    <!-- Panel B -->
+    <text x="546" y="18" fill="var(--r-ink)" font-size="12.3" font-weight="800">B. CoT Decoding: Adaptive Exit vs. Fixed Passes</text>
+    <text x="546" y="34" fill="var(--r-muted)" font-size="10.1">2.3K linear head lands in 2.6–6.0 decode passes, beating 1p (5/5) &amp; 16p (4/5 &amp; mean)</text>
+    <line x1="546" y1="278" x2="956" y2="278" stroke="var(--r-line)" stroke-width="1.2"></line>
+    <text x="537" y="281.5" text-anchor="end" fill="var(--r-muted)" font-size="10">0%</text>
+    <line x1="546" y1="218.5" x2="956" y2="218.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="537" y="222.0" text-anchor="end" fill="var(--r-muted)" font-size="10">15%</text>
+    <line x1="546" y1="159.1" x2="956" y2="159.1" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="537" y="162.6" text-anchor="end" fill="var(--r-muted)" font-size="10">30%</text>
+    <line x1="546" y1="99.6" x2="956" y2="99.6" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
+    <text x="537" y="103.1" text-anchor="end" fill="var(--r-muted)" font-size="10">45%</text>
+    <rect x="554.0" y="261.5" width="11.0" height="16.5" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="566.2" y="208.6" width="11.0" height="69.4" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="578.4" y="249.9" width="11.0" height="28.1" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="583.9" y="245.9" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">7</text>
+    <rect x="590.6" y="226.8" width="11.0" height="51.2" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="596.1" y="222.8" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">13</text>
+    <text x="577.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">WildEval</text>
+    <text x="577.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(3.4p)</text>
+    <rect x="621.0" y="257.6" width="11.0" height="20.4" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="633.2" y="207.8" width="11.0" height="70.2" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="645.4" y="198.7" width="11.0" height="79.3" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="650.9" y="194.7" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">20</text>
+    <rect x="657.6" y="201.0" width="11.0" height="77.0" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="663.1" y="197.0" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">19</text>
+    <text x="644.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">BBH</text>
+    <text x="644.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(5.0p)</text>
+    <rect x="688.0" y="245.0" width="11.0" height="33.0" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="700.2" y="126.1" width="11.0" height="151.9" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="712.4" y="119.5" width="11.0" height="158.5" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="717.9" y="115.5" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">40</text>
+    <rect x="724.6" y="86.4" width="11.0" height="191.6" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="730.1" y="82.4" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">48</text>
+    <text x="711.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">Einstein</text>
+    <text x="711.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(2.6p)</text>
+    <rect x="755.0" y="237.6" width="11.0" height="40.4" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="767.2" y="270.7" width="11.0" height="7.3" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="779.4" y="230.3" width="11.0" height="47.7" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="784.9" y="226.3" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">12</text>
+    <rect x="791.6" y="186.2" width="11.0" height="91.8" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="797.1" y="182.2" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">23</text>
+    <text x="778.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">SokoBench</text>
+    <text x="778.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(4.5p)</text>
+    <rect x="822.0" y="261.5" width="11.0" height="16.5" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="834.2" y="261.5" width="11.0" height="16.5" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="846.4" y="241.7" width="11.0" height="36.3" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="851.9" y="237.7" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">9</text>
+    <rect x="858.6" y="218.5" width="11.0" height="59.5" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="864.1" y="214.5" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">15</text>
+    <text x="845.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">GSM8K</text>
+    <text x="845.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(6.0p)</text>
+    <rect x="889.0" y="252.6" width="11.0" height="25.4" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="901.2" y="214.9" width="11.0" height="63.1" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="913.4" y="208.0" width="11.0" height="70.0" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="918.9" y="204.0" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">18</text>
+    <rect x="925.6" y="183.8" width="11.0" height="94.2" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="931.1" y="179.8" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">24</text>
+    <text x="912.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">5-Suite Mean</text>
+    <text x="912.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(4.3p)</text>
 
-    <polyline fill="none" stroke="var(--cp-teach)" stroke-width="2.1" stroke-dasharray="3,3" points="56.0,46.0 108.9,46.0 161.7,101.2 214.6,180.4 267.4,268.0 320.3,263.2 373.1,271.6 426.0,268.0"></polyline>
-    <circle cx="56.0" cy="46.0" r="3.2" fill="var(--cp-teach)"></circle><circle cx="108.9" cy="46.0" r="3.2" fill="var(--cp-teach)"></circle><circle cx="161.7" cy="101.2" r="3.2" fill="var(--cp-teach)"></circle><circle cx="214.6" cy="180.4" r="3.2" fill="var(--cp-teach)"></circle><circle cx="267.4" cy="268.0" r="3.2" fill="var(--cp-teach)"></circle><circle cx="320.3" cy="263.2" r="3.2" fill="var(--cp-teach)"></circle><circle cx="373.1" cy="271.6" r="3.2" fill="var(--cp-teach)"></circle><circle cx="426.0" cy="268.0" r="3.2" fill="var(--cp-teach)"></circle>
-
-    <polyline fill="none" stroke="var(--cp-p1)" stroke-width="2.0" points="56.0,132.4 108.9,263.2 161.7,260.8 214.6,271.6 267.4,266.8 320.3,270.4 373.1,257.2 426.0,269.2"></polyline>
-    <circle cx="56.0" cy="132.4" r="3.2" fill="var(--cp-p1)"></circle><circle cx="108.9" cy="263.2" r="3.2" fill="var(--cp-p1)"></circle><circle cx="161.7" cy="260.8" r="3.2" fill="var(--cp-p1)"></circle><circle cx="214.6" cy="271.6" r="3.2" fill="var(--cp-p1)"></circle><circle cx="267.4" cy="266.8" r="3.2" fill="var(--cp-p1)"></circle><circle cx="320.3" cy="270.4" r="3.2" fill="var(--cp-p1)"></circle><circle cx="373.1" cy="257.2" r="3.2" fill="var(--cp-p1)"></circle><circle cx="426.0" cy="269.2" r="3.2" fill="var(--cp-p1)"></circle>
-
-    <polyline fill="none" stroke="var(--cp-p4)" stroke-width="2.2" points="56.0,47.2 108.9,46.0 161.7,65.2 214.6,85.6 267.4,244.0 320.3,264.4 373.1,265.6 426.0,269.2"></polyline>
-    <circle cx="56.0" cy="47.2" r="3.2" fill="var(--cp-p4)"></circle><circle cx="108.9" cy="46.0" r="3.2" fill="var(--cp-p4)"></circle><circle cx="161.7" cy="65.2" r="3.2" fill="var(--cp-p4)"></circle><circle cx="214.6" cy="85.6" r="3.2" fill="var(--cp-p4)"></circle><circle cx="267.4" cy="244.0" r="3.2" fill="var(--cp-p4)"></circle><circle cx="320.3" cy="264.4" r="3.2" fill="var(--cp-p4)"></circle><circle cx="373.1" cy="265.6" r="3.2" fill="var(--cp-p4)"></circle><circle cx="426.0" cy="269.2" r="3.2" fill="var(--cp-p4)"></circle>
-
-    <polyline fill="none" stroke="var(--cp-p16)" stroke-width="2.6" points="56.0,49.6 108.9,53.2 161.7,71.2 214.6,80.8 267.4,155.2 320.3,205.6 373.1,259.6 426.0,262.0"></polyline>
-    <circle cx="56.0" cy="49.6" r="3.2" fill="var(--cp-p16)"></circle><circle cx="108.9" cy="53.2" r="3.2" fill="var(--cp-p16)"></circle><circle cx="161.7" cy="71.2" r="3.2" fill="var(--cp-p16)"></circle><circle cx="214.6" cy="80.8" r="3.2" fill="var(--cp-p16)"></circle><circle cx="267.4" cy="155.2" r="3.2" fill="var(--cp-p16)"></circle><circle cx="320.3" cy="205.6" r="3.2" fill="var(--cp-p16)"></circle><circle cx="373.1" cy="259.6" r="3.2" fill="var(--cp-p16)"></circle><circle cx="426.0" cy="262.0" r="3.2" fill="var(--cp-p16)"></circle>
-
-    <polyline fill="none" stroke="var(--cp-ad)" stroke-width="2.3" stroke-dasharray="6,3" points="56.0,52.0 108.9,102.4 161.7,202.0 214.6,248.8 267.4,269.2 320.3,260.8 373.1,268.0 426.0,257.2"></polyline>
-    <circle cx="56.0" cy="52.0" r="3.2" fill="var(--cp-ad)"></circle><circle cx="108.9" cy="102.4" r="3.2" fill="var(--cp-ad)"></circle><circle cx="161.7" cy="202.0" r="3.2" fill="var(--cp-ad)"></circle><circle cx="214.6" cy="248.8" r="3.2" fill="var(--cp-ad)"></circle><circle cx="267.4" cy="269.2" r="3.2" fill="var(--cp-ad)"></circle><circle cx="320.3" cy="260.8" r="3.2" fill="var(--cp-ad)"></circle><circle cx="373.1" cy="268.0" r="3.2" fill="var(--cp-ad)"></circle><circle cx="426.0" cy="257.2" r="3.2" fill="var(--cp-ad)"></circle>
-
-    <!-- ================= PANEL B: ISO-FLOP TOTAL COMPUTE FRONTIER ================= -->
-    <text x="486" y="20" fill="var(--r-ink)" font-size="11.5" font-weight="700">Panel B · Problem GFLOPs vs. Accuracy (1p → 4p → Ad → 16p)</text>
-
-    <line x1="512" y1="286" x2="904" y2="286" stroke="var(--r-line)" stroke-width="1.2"></line>
-    <line x1="512" y1="229.8" x2="904" y2="229.8" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="173.5" x2="904" y2="173.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="117.2" x2="904" y2="117.2" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-    <line x1="512" y1="61.0" x2="904" y2="61.0" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
-
-    <g text-anchor="end" fill="var(--r-muted)" font-size="10.0" font-family="ui-monospace, monospace">
-      <text x="504" y="290">0%</text>
-      <text x="504" y="233.8">15%</text>
-      <text x="504" y="177.5">30%</text>
-      <text x="504" y="121.2">45%</text>
-      <text x="504" y="65.0">60%</text>
-    </g>
-
-    <g fill="var(--r-ink)" font-size="9.5" font-weight="650" font-family="ui-monospace, monospace" text-anchor="middle">
-      <line x1="512.0" y1="286" x2="512.0" y2="291" stroke="var(--r-muted)"></line><text x="512.0" y="304">100G</text>
-      <line x1="599.0" y1="286" x2="599.0" y2="291" stroke="var(--r-muted)"></line><text x="599.0" y="304">300G</text>
-      <line x1="694.3" y1="286" x2="694.3" y2="291" stroke="var(--r-muted)"></line><text x="694.3" y="304">1,000G</text>
-      <line x1="781.3" y1="286" x2="781.3" y2="291" stroke="var(--r-muted)"></line><text x="781.3" y="304">3,000G</text>
-      <line x1="876.7" y1="286" x2="876.7" y2="291" stroke="var(--r-muted)"></line><text x="876.7" y="304">10,000G</text>
-    </g>
-    <text x="708" y="325" text-anchor="middle" fill="var(--r-muted)" font-size="9.8" font-family="ui-monospace, monospace">Mean Active GFLOPs / Problem (Log Scale)</text>
-
-    <!-- BBH No-CoT -->
-    <polyline fill="none" stroke="var(--pb-bbh)" stroke-width="2.2" points="557.3,170.3 626.2,151.0 693.0,155.3 721.2,164.9"></polyline>
-    <circle cx="557.3" cy="170.3" r="3.5" fill="var(--pb-bbh)"></circle><circle cx="626.2" cy="151.0" r="3.5" fill="var(--pb-bbh)"></circle><polygon points="693.0,150.3 698.0,155.3 693.0,160.3 688.0,155.3" fill="var(--pb-bbh)" stroke="var(--r-ink)" stroke-width="1.3"></polygon><circle cx="721.2" cy="164.9" r="3.5" fill="var(--pb-bbh)"></circle>
-    <circle cx="723.4" cy="62.1" r="5.0" fill="var(--cp-teach)" stroke="var(--r-ink)" stroke-width="1.2"></circle>
-    <text x="731.4" y="66.1" fill="var(--cp-teach)" font-size="9.2" font-weight="700">26.1B BBH (59.7%)</text>
-    <text x="622.2" y="143.0" fill="var(--pb-bbh)" font-size="9.2" font-weight="700">Baby BBH NC (4p: 36.0%)</text>
-
-    <!-- WildEval No-CoT -->
-    <polyline fill="none" stroke="var(--pb-zl)" stroke-width="2.2" points="643.3,193.8 712.2,193.8 787.4,184.4 807.3,178.2"></polyline>
-    <circle cx="643.3" cy="193.8" r="3.5" fill="var(--pb-zl)"></circle><circle cx="712.2" cy="193.8" r="3.5" fill="var(--pb-zl)"></circle><polygon points="787.4,179.4 792.4,184.4 787.4,189.4 782.4,184.4" fill="var(--pb-zl)" stroke="var(--r-ink)" stroke-width="1.3"></polygon><circle cx="807.3" cy="178.2" r="3.5" fill="var(--pb-zl)"></circle>
-    <circle cx="809.9" cy="117.2" r="5.0" fill="var(--cp-teach)" stroke="var(--r-ink)" stroke-width="1.2"></circle>
-    <text x="801.9" y="110.2" text-anchor="end" fill="var(--cp-teach)" font-size="9.2" font-weight="700">26.1B WildEval (45.0%)</text>
-    <text x="811.3" y="193.2" text-anchor="middle" fill="var(--pb-zl)" font-size="9.1" font-weight="700">Baby WildEval 16p (28.8%)</text>
-
-    <!-- SokoBench CoT -->
-    <polyline fill="none" stroke="var(--pb-soko)" stroke-width="2.3" stroke-dasharray="5,3.5" points="693.4,247.8 755.0,199.2 774.3,240.8 794.6,279.1"></polyline>
-    <circle cx="693.4" cy="247.8" r="3.5" fill="var(--pb-soko)"></circle><circle cx="755.0" cy="199.2" r="3.5" fill="var(--pb-soko)"></circle><polygon points="774.3,235.8 779.3,240.8 774.3,245.8 769.3,240.8" fill="var(--pb-soko)" stroke="var(--r-ink)" stroke-width="1.3"></polygon><circle cx="794.6" cy="279.1" r="3.5" fill="var(--pb-soko)"></circle>
-    <circle cx="858.1" cy="258.2" r="5.0" fill="var(--cp-teach)" stroke="var(--r-ink)" stroke-width="1.2"></circle>
-    <text x="850.1" y="248.2" text-anchor="middle" fill="var(--cp-teach)" font-size="9.2" font-weight="700">26.1B Soko CoT (7.4%)</text>
-    <text x="685.4" y="250.8" text-anchor="end" fill="var(--pb-soko)" font-size="9.2" font-weight="700">Baby Soko CoT (4p: 23.2%)</text>
+    <text x="506" y="169" text-anchor="middle" fill="var(--r-ink)" font-size="10.8" font-weight="700" transform="rotate(-90 506 169)">CoT Solve Accuracy</text>
   </svg>
 
-  <div class="bi-pass-cap ci-pass-cap">
-    <strong>Figure 2.</strong> At matched per-token FLOPs, 16-pass 1.97B Inkling Baby overtakes the zero-shot 26.1B 3-pass parent across 3 to 8 hops on N-Hop-1600 before both hit the 12–16 hop floor (Panel A), while moderate 4-pass CoT looping beats the zero-shot 26.1B parent on simulated Sokoban planning at 3.7× lower problem compute (Panel B).
+  <div class="ci-pass-cap">
+    <strong>Figure 2.</strong> Fixed-pass scaling versus per-token adaptive halting across lookup and chain-of-thought regimes. <strong>(A)</strong> Uniform multi-pass recurrence scales <em>No-CoT</em> multi-hop lookup from 1 to 8 hops, whereas unsynchronized per-token prefill exits drop off past 2 hops. <strong>(B)</strong> Across all five <em>CoT</em> suites, the post-hoc 2.3K linear exit head lands in 2.6 to 6.0 decode passes to outperform Fixed 1p on every suite and Fixed 16p on four of five suites plus the five-suite mean, while remaining below Fixed 4p on average.
   </div>
 </div>
 
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Token-Adaptive pass allocation and mean active GFLOPs per problem across all seven benchmarks.</caption>
+<caption><strong>Table 2.</strong> Mean generated chain-of-thought tokens and repetition-or-cutoff rates across loop schedules.</caption>
+<thead>
+<tr class="header">
+<th data-quarto-table-cell-role="th">CoT Benchmark</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">1p Tok / Cut</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">4p Tok / Cut</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">16p Tok / Cut</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Adaptive Tok / Cut</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>WildEval-ZL</td>
+<td class="grp-left" style="text-align: right;">489 / 73.8%</td>
+<td style="text-align: right;">476 / 48.3%</td>
+<td style="text-align: right;">324 / 37.1%</td>
+<td class="grp-left" style="text-align: right;">480 / 73.3%</td>
+</tr>
+<tr class="even">
+<td>Einstein-60</td>
+<td class="grp-left" style="text-align: right;">535 / 75.0%</td>
+<td style="text-align: right;">292 / 10.0%</td>
+<td style="text-align: right;">210 / 0.0%</td>
+<td class="grp-left" style="text-align: right;">358 / 30.0%</td>
+</tr>
+<tr class="odd">
+<td>BBH-350</td>
+<td class="grp-left" style="text-align: right;">254 / 60.6%</td>
+<td style="text-align: right;">228 / 38.0%</td>
+<td style="text-align: right;">90 / 17.4%</td>
+<td class="grp-left" style="text-align: right;">201 / 35.7%</td>
+</tr>
+<tr class="even">
+<td>GSM8K-120</td>
+<td class="grp-left" style="text-align: right;">224 / 51.7%</td>
+<td style="text-align: right;">117 / 11.7%</td>
+<td style="text-align: right;">102 / 15.8%</td>
+<td class="grp-left" style="text-align: right;">111 / 11.7%</td>
+</tr>
+<tr class="odd">
+<td>SokoBench-108</td>
+<td class="grp-left" style="text-align: right;">640 / 100.0%</td>
+<td style="text-align: right;">567 / 89.8%</td>
+<td style="text-align: right;">185 / 8.3%</td>
+<td class="grp-left" style="text-align: right;">456 / 57.4%</td>
+</tr>
+</tbody>
+</table>
+<p>When intermediate states must be written out step by step, the regime reverses. Direct answers stay near zero across all pass counts on <strong>SokoBench-108</strong> box pushing and <strong>GSM8K-120</strong> arithmetic <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span>, because tracking changing board coordinates or multi-digit carries across many moves requires an explicit external scratchpad. Pairing verbal chains of thought with four core passes per token unlocks multi-step progress on both tasks—though Sokoban solves at 1.97B scale rely on standard board simulation where invalid wall bumps act as no-ops rather than collision-free move sequences, and multi-digit math remains capacity-limited relative to larger frontier models.</p>
+<p>Table 2 reveals the exact generation dynamics behind the chain-of-thought <strong>inverted-U</strong> in Figure 1A. At a single pass, shallow per-token features cannot maintain multi-sentence state tracking and degenerate into verbatim repetition loops across the majority of problems. Moving to four passes cuts repetition sharply and produces peak solve rates on four of the five chain-of-thought suites. Pushing every generated word to sixteen passes, however, contracts average trace length across every suite—shrinking traces to roughly one-third to two-thirds of the four-pass length on four of the five benchmarks and mirroring a slight late-step rise in sixteen-pass chain-of-thought training cross-entropy—which aborts valid deductions prematurely on SokoBench, GSM8K, Einstein, and BIG-Bench Hard while helping only verbose WildEval traces finish more often before the generation cap.</p>
+</section>
+<section id="evaluating-the-post-hoc-2.3k-linear-exit-head" class="level3">
+<h3 class="anchored" data-anchor-id="evaluating-the-post-hoc-2.3k-linear-exit-head">2. Evaluating the Post-Hoc 2.3K Linear Exit Head</h3>
+<p>Because multi-hop lookups benefit from sixteen passes, factual choices saturate in one pass, and chains of thought require roughly four passes, no single fixed depth is optimal everywhere. During unified multi-exit training, updating the linear exit gate jointly online caused halting probabilities to collapse to maximum passes early in training, directly replicating the joint-training collapse analyzed by Popescu et al. <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span>. Freezing the trained backbone and fitting our single linear projection post-hoc against a small per-pass loop fee prevents that collapse and produces one unified halting rule across prefill and decoding (Table 3).</p>
+<table class="caption-top table">
+<caption><strong>Table 3.</strong> Token-Adaptive pass allocation by token role and mean active GFLOPs per problem.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Benchmark</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">NC Query P</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">NC Ans P</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">CoT Dec P</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">NC Prefill P</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">26B NC</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Baby 16p NC</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Adaptive NC</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">26B CoT</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Baby 4p CoT</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">Adaptive CoT</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">4p NC</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">16p NC</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Ad NC</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">4p CoT</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">Ad CoT</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>N-Hop-1600</td>
 <td class="grp-left" style="text-align: right;">11.71p</td>
+<td style="text-align: right;">3.66p</td>
 <td style="text-align: right;">—</td>
 <td style="text-align: right;">11.72p</td>
-<td class="grp-left" style="text-align: right;">9,646G</td>
+<td class="grp-left" style="text-align: right;">2,860G</td>
 <td style="text-align: right;">9,506G</td>
-<td style="text-align: right;">6,708G</td>
+<td style="text-align: right;">6,709G</td>
 <td class="grp-left" style="text-align: right;">—</td>
-<td style="text-align: right;">—</td>
 <td style="text-align: right;">—</td>
 </tr>
 <tr class="even">
 <td>MMLU-200</td>
 <td class="grp-left" style="text-align: right;">2.17p</td>
+<td style="text-align: right;">1.47p</td>
 <td style="text-align: right;">—</td>
 <td style="text-align: right;">10.87p</td>
-<td class="grp-left" style="text-align: right;">1,355G</td>
+<td class="grp-left" style="text-align: right;">395G</td>
 <td style="text-align: right;">1,312G</td>
 <td style="text-align: right;">935G</td>
 <td class="grp-left" style="text-align: right;">—</td>
-<td style="text-align: right;">—</td>
 <td style="text-align: right;">—</td>
 </tr>
 <tr class="odd">
 <td>WildEval-ZL</td>
 <td class="grp-left" style="text-align: right;">8.84p</td>
+<td style="text-align: right;">2.49p</td>
 <td style="text-align: right;">3.37p</td>
 <td style="text-align: right;">12.32p</td>
-<td class="grp-left" style="text-align: right;">4,304G</td>
+<td class="grp-left" style="text-align: right;">1,253G</td>
 <td style="text-align: right;">4,164G</td>
 <td style="text-align: right;">3,241G</td>
-<td class="grp-left" style="text-align: right;">9,809G</td>
-<td style="text-align: right;">2,585G</td>
+<td class="grp-left" style="text-align: right;">2,585G</td>
 <td style="text-align: right;">4,383G</td>
 </tr>
 <tr class="even">
 <td>Einstein-60</td>
 <td class="grp-left" style="text-align: right;">6.60p</td>
+<td style="text-align: right;">4.38p</td>
 <td style="text-align: right;">2.64p</td>
 <td style="text-align: right;">11.07p</td>
-<td class="grp-left" style="text-align: right;">1,811G</td>
+<td class="grp-left" style="text-align: right;">526G</td>
 <td style="text-align: right;">1,748G</td>
 <td style="text-align: right;">1,238G</td>
-<td class="grp-left" style="text-align: right;">7,260G</td>
-<td style="text-align: right;">1,334G</td>
+<td class="grp-left" style="text-align: right;">1,334G</td>
 <td style="text-align: right;">1,955G</td>
 </tr>
 <tr class="odd">
 <td>BBH-350</td>
 <td class="grp-left" style="text-align: right;">3.74p</td>
+<td style="text-align: right;">2.03p</td>
 <td style="text-align: right;">5.05p</td>
 <td style="text-align: right;">10.65p</td>
-<td class="grp-left" style="text-align: right;">1,443G</td>
+<td class="grp-left" style="text-align: right;">423G</td>
 <td style="text-align: right;">1,405G</td>
 <td style="text-align: right;">984G</td>
-<td class="grp-left" style="text-align: right;">5,331G</td>
-<td style="text-align: right;">1,047G</td>
+<td class="grp-left" style="text-align: right;">1,047G</td>
 <td style="text-align: right;">1,615G</td>
 </tr>
 <tr class="even">
 <td>GSM8K-120</td>
 <td class="grp-left" style="text-align: right;">15.37p</td>
+<td style="text-align: right;">3.52p</td>
 <td style="text-align: right;">5.98p</td>
 <td style="text-align: right;">11.62p</td>
-<td class="grp-left" style="text-align: right;">939G</td>
+<td class="grp-left" style="text-align: right;">273G</td>
 <td style="text-align: right;">907G</td>
 <td style="text-align: right;">678G</td>
-<td class="grp-left" style="text-align: right;">4,164G</td>
-<td style="text-align: right;">586G</td>
+<td class="grp-left" style="text-align: right;">586G</td>
 <td style="text-align: right;">1,073G</td>
 </tr>
 <tr class="odd">
 <td>SokoBench-108</td>
 <td class="grp-left" style="text-align: right;">8.00p</td>
+<td style="text-align: right;">4.05p</td>
 <td style="text-align: right;">4.54p</td>
 <td style="text-align: right;">11.01p</td>
-<td class="grp-left" style="text-align: right;">2,014G</td>
+<td class="grp-left" style="text-align: right;">638G</td>
 <td style="text-align: right;">1,874G</td>
 <td style="text-align: right;">1,340G</td>
-<td class="grp-left" style="text-align: right;">7,910G</td>
-<td style="text-align: right;">2,152G</td>
+<td class="grp-left" style="text-align: right;">2,152G</td>
 <td style="text-align: right;">2,744G</td>
 </tr>
 </tbody>
 </table>
-<p>On closed-context deduction, looping in place outperforms generating long scratchpads at 1.97B scale. On <strong>N-Hop-1600</strong>, the zero-shot 26.1B parent solves one- and two-hop lookups cleanly before hitting a three-pass composition ceiling, whereas 16-pass Inkling Baby spends the same active FLOPs across deeper recurrent steps to overtake the 26.1B parent across three to eight hops before both models hit the twelve-to-sixteen-hop guessing floor (Figure 2A). On unseen official <strong>WildEval/ZebraLogic</strong> grids <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span>, direct-answer accuracy likewise improves at sixteen passes, while verbal chains of thought hurt <strong>both</strong> the 1.97B student and the 26.1B parent because verbose prose deductions hit generation cutoffs on five- and six-house grids.</p>
-<p>When intermediate states cannot be held inside a fixed prompt representation, the regime flips. Multi-move <strong>SokoBench</strong> box pushing and multi-digit <strong>GSM8K</strong> arithmetic <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[10]</a></span> remain near floor under direct answers regardless of loop depth, because sequential board transitions and multi-step arithmetic carries need external workspace tokens. Pairing verbal chains of thought with four core passes per token unlocks simulated Sokoban planning—solving more than three times as many boards as the zero-shot 26.1B three-pass parent at under one-third of the total problem FLOPs (Figure 2B), though zero-shot 26.1B chains frequently hit the generation cap inside hidden thought blocks and our 1.97B student’s solves rely on standard wall-bump no-op simulation rather than collision-free move lists—while more than doubling direct-answer GSM8K accuracy.</p>
-<p>On four of the five chain-of-thought suites, loop depth follows an <strong>inverted-U</strong> (Figure 1A)—most sharply on SokoBench, GSM8K, and Einstein, whereas WildEval chains continue improving at sixteen passes as shorter generations hit fewer token cutoffs. At a single pass, shallow features fail to maintain multi-sentence deduction and fall into verbatim repetition loops. At sixteen passes, running maximum recurrence on every routine English connector word over-sharpens intermediate predictions and truncates chains prematurely, collapsing Sokoban and GSM8K gains while inflating compute.</p>
-</section>
-<section id="unified-per-token-halting-across-prefill-and-decode" class="level3">
-<h3 class="anchored" data-anchor-id="unified-per-token-halting-across-prefill-and-decode">2. Unified Per-Token Halting Across Prefill and Decode</h3>
-<p>Rather than choosing a fixed depth by hand or branching on prompt format, our unified 2.3K linear exit head evaluates each token independently across candidate exits. At the final query boundary where direct answers begin, average chosen passes scale upward with benchmark difficulty as measured by the 26.1B parent’s error rate (Figure 1B)—halting after roughly two passes on closed-book <strong>MMLU</strong> recall <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span> while allocating deeper recurrence on <strong>WildEval/ZebraLogic</strong>, <strong>SokoBench</strong>, and <strong>GSM8K</strong>.</p>
-<p>During autoregressive chain-of-thought decoding, the same linear head lands automatically in the interior two-to-six pass regime (Table 2). That adaptive budget avoids one-pass collapse across every suite and outperforms sixteen-pass decoding on four of the five chain-of-thought benchmarks—exceeding both Fixed 4p and Fixed 16p on <strong>BIG-Bench Hard</strong> chains of thought <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[12]</a></span>—without task labels.</p>
-<p>Table 2 and Figure 2A also expose two important tradeoffs of local per-token prefill halting. First, on <strong>N-Hop-1600</strong>, the exit head monotonically scales final-query depth from roughly seven passes on one-hop queries up to fifteen passes on sixteen-hop queries, yet freezing intermediate dictionary lines early during prefill breaks multi-position latent relay past two hops compared with uniform four- or sixteen-pass prefill. Second, because unpredictable clue words inside a problem statement carry high local next-word entropy even on simple questions, interior prompt tokens average roughly eleven prefill passes across benchmarks, leaving Fixed 4p cheaper in prompt FLOPs on short direct-answer tasks.</p>
+<p>On <strong>query boundaries and autoregressive decode tokens</strong>, the post-hoc linear head adapts depth meaningfully without task or mode flags. Across <strong>N-Hop-1600</strong>, chosen passes at the final query token increase progressively across required hop tiers (Figure 1B), while direct-answer query and decode budgets stay lean on <strong>MMLU-200</strong> and <strong>BIG-Bench Hard</strong>. During chain-of-thought generation, the exact same linear head lands automatically inside the interior two-to-six pass window across all five suites (Figure 2B, Table 3), beating Fixed 1p on every suite, beating Fixed 16p on four of five suites plus the five-suite mean, and edging past Fixed 4p on <strong>BIG-Bench Hard</strong> chains of thought and <strong>WildEval</strong> direct answers.</p>
+<p>Table 1, Figure 2A, and Table 3 also isolate a clear <strong>negative result on per-token prompt prefill exits</strong>. Even though the linear head saves substantial compute relative to Fixed 16p across every benchmark, Fixed 4p beats Token-Adaptive in accuracy on nine of twelve evaluations and uses fewer total problem FLOPs on all twelve. Two prompt-prefill effects drive that gap: first, because calibration supervises sampled prompt tokens on predicting the immediately next prompt word, unpredictable interior prompt words average roughly eleven prefill passes across benchmarks; second, on <strong>N-Hop-1600</strong>, letting earlier dictionary tokens halt and freeze their keys and values at shallow passes while the final query token loops deeply disrupts multi-hop composition past two hops compared with synchronized four- or sixteen-pass prefill. Keeping prompt prefill synchronized at a shared pass depth—or supervising prompt exits directly on downstream answer loss—while running per-token adaptive exit on generated tokens is the direct implication.</p>
 </section>
 </section>
 <section id="how-inkling-baby-works" class="level2">
 <h2 class="anchored" data-anchor-id="how-inkling-baby-works">How Inkling Baby Works</h2>
-<section id="pruning-to-10-layers-on-a-shared-10-slot-kv-cache" class="level3">
-<h3 class="anchored" data-anchor-id="pruning-to-10-layers-on-a-shared-10-slot-kv-cache">1. Pruning to 10 Layers on a Shared 10-Slot KV Cache</h3>
-<p>Pretrained Inkling-2-Mini organizes 24 layers into four six-layer blocks: an input Prelude B1, two Core blocks B2 and B3 looped three times, and an output Coda B4. Each block pairs five sliding-window attention layers with one full-attention layer and 128 routed experts, activating eight experts per token. Profiling layer change <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[13]</a></span> and expert output norms <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[14]</a></span> across Passes 1 to 3 reveals a clean functional split between the two core blocks: B2 reuses over three-quarters of the same experts on every pass, whereas B3 rotates to fresh experts from pass to pass.</p>
-<p>We drop B2 and retain ten physical layers—two Prelude layers, six Core B3 layers, and two Coda layers (Figure 3)—preserving local-then-global attention in every stage. Prelude and Coda keep eight experts per layer with two active, Core B3 keeps 24 pass-rotating experts per layer with two active, and the vocabulary is sliced to 64,000 common tokens <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[15]</a></span>. Whenever a token halts at its chosen pass, it writes only that settled pass’s keys, values, and short-convolution state into ten fixed cache slots <span class="citation" data-cites="licakova2026kvreplay prairie2026benice"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[16]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[17]</a></span>. Table 3 compares active compute and 64K-context GPU memory.</p>
+<section id="pruning-onto-a-fixed-10-layer-kv-cache" class="level3">
+<h3 class="anchored" data-anchor-id="pruning-onto-a-fixed-10-layer-kv-cache">1. Pruning onto a Fixed 10-Layer KV Cache</h3>
+<p>Pretrained Inkling-2-Mini arranges 24 layers into four six-layer blocks: an input Prelude B1, two Core blocks B2 and B3 executed across three passes, and an output Coda B4, pairing five sliding-window layers with one full-attention layer per block across 128 routed experts. Profiling layer displacement <span class="citation" data-cites="men2024shortgpt"><a href="#ref-men2024shortgpt" role="doc-biblioref">[13]</a></span> and expert output norms <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[14]</a></span> across passes shows a clear division of labor between the two core blocks: B2 reuses over three-quarters of the same experts on every pass, whereas B3 rotates to fresh experts as passes advance.</p>
+<p>We drop B2 and retain ten physical layers—two Prelude layers, six Core B3 layers, and two Coda layers (Figure 3)—preserving local-then-global attention in every stage. Prelude and Coda retain eight experts per layer with two active, Core B3 retains 24 pass-rotating experts per layer with two active, and the vocabulary is sliced to 64,000 common tokens <span class="citation" data-cites="chijiwa2025vocab"><a href="#ref-chijiwa2025vocab" role="doc-biblioref">[15]</a></span>. Because each token overwrites the six core layers in place and caches only its settled pass’s keys and values <span class="citation" data-cites="licakova2026kvreplay prairie2026benice"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[16]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[17]</a></span>, every token occupies a <strong>fixed 10-layer KV cache</strong> (two Prelude, six Core, and two Coda entries) whether it loops once or sixteen times (Table 4).</p>
 <style>
 .ink-df-wrap {
   --df-bg: #f6f7f9;
@@ -1240,7 +1193,7 @@ body.quarto-dark .ink-df-wrap {
       <text class="bt" x="388" y="377" text-anchor="middle">Pass-3 Output</text>
       <text class="bd" x="388" y="392" text-anchor="middle">Pass 4+ breaks</text>
 
-      <text class="lbl f-rst" x="240" y="428" text-anchor="middle">Per-Pass KV Cache (48 slots at 3p, 204 at 16p)</text>
+      <text class="lbl f-rst" x="202" y="425" text-anchor="middle">Per-Pass KV Cache (48 KV entries at 3p, 204 at 16p)</text>
 
       <path class="e e-bf" d="M388 402V438H240V452" marker-end="url(#d1-bf)"></path>
 
@@ -1326,10 +1279,10 @@ body.quarto-dark .ink-df-wrap {
       <rect class="box-fp" x="810" y="318" width="116" height="84" rx="5"></rect>
       <text class="bt" x="868" y="337" text-anchor="middle">Settled-KV Freeze</text>
       <text class="bd" x="868" y="353" text-anchor="middle">Lock 1× (K, V)</text>
-      <text class="bd" x="868" y="369" text-anchor="middle">10 Fixed Slots</text>
+      <text class="bd" x="868" y="369" text-anchor="middle">10-Layer KV</text>
       <text class="bd" x="868" y="385" text-anchor="middle">Send H → Coda</text>
 
-      <text class="lbl f-fp" x="720" y="428" text-anchor="middle">Shared Final-Pass KV Cache (10 Fixed Slots at Any Depth)</text>
+      <text class="lbl f-fp" x="676" y="425" text-anchor="middle">Shared Settled KV Cache (Fixed 10-Layer KV at Any Depth)</text>
 
       <path class="e e-teal" d="M868 402V438H720V452" marker-end="url(#d1-teal)"></path>
 
@@ -1349,27 +1302,27 @@ body.quarto-dark .ink-df-wrap {
 </div>
 
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Per-token active compute and 64K-context inference VRAM at batch size 8 under per-pass versus shared settled-pass caching.</caption>
+<caption><strong>Table 4.</strong> Per-token active compute and 64K-context inference VRAM at batch size 8 under per-pass versus fixed 10-layer caching.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Model &amp; Cache</th>
 <th data-quarto-table-cell-role="th">Layout</th>
 <th data-quarto-table-cell-role="th">Core Routing</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">1p FLOPs</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">3p FLOPs</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">4p FLOPs</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">16p FLOPs</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">16p Slots</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">16p KV Entries</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">16p Cache</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">16p Total VRAM</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Inkling-2-Mini · Per-Pass</td>
+<td>Pretrained Parent · Per-Pass</td>
 <td>6 + 12 + 6</td>
 <td>top-8 / 128</td>
 <td class="grp-left" style="text-align: right;">5.35G</td>
-<td style="text-align: right;">9.77G</td>
+<td style="text-align: right;">11.98G</td>
 <td style="text-align: right;">38.50G</td>
 <td class="grp-left" style="text-align: right;">204</td>
 <td style="text-align: right;">73.31 GiB</td>
@@ -1380,18 +1333,18 @@ body.quarto-dark .ink-df-wrap {
 <td>2 + 6 + 2</td>
 <td>top-2 / 24</td>
 <td class="grp-left" style="text-align: right;">1.19G</td>
-<td style="text-align: right;">2.29G</td>
+<td style="text-align: right;">2.84G</td>
 <td style="text-align: right;">9.44G</td>
 <td class="grp-left" style="text-align: right;">100</td>
 <td style="text-align: right;">38.56 GiB</td>
 <td style="text-align: right;">42.23 GiB</td>
 </tr>
 <tr class="odd">
-<td>Inkling Baby · Shared 1×</td>
+<td>Inkling Baby · Fixed 10-Layer</td>
 <td>2 + 6 + 2</td>
 <td>top-2 / 24</td>
 <td class="grp-left" style="text-align: right;">1.19G</td>
-<td style="text-align: right;">2.29G</td>
+<td style="text-align: right;">2.84G</td>
 <td style="text-align: right;">9.44G</td>
 <td class="grp-left" style="text-align: right;"><strong>10</strong></td>
 <td style="text-align: right;"><strong>6.22 GiB</strong></td>
@@ -1400,10 +1353,10 @@ body.quarto-dark .ink-df-wrap {
 </tbody>
 </table>
 </section>
-<section id="four-lane-residual-highway-across-passes" class="level3">
-<h3 class="anchored" data-anchor-id="four-lane-residual-highway-across-passes">2. Four-Lane Residual Highway Across Passes</h3>
-<p>In native Inkling-2-Mini, the working residual stream resets back to the Prelude output after Pass 1 and Pass 2 while mixing in a summary from the previous pass through a rank-64 gate controller <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[18]</a></span>. Because those controllers are only trained across three passes, unrolling the parent beyond three passes degrades rapidly.</p>
-<p>We remove that reset, rescale pretrained weight rows back to their initial vector norms after each optimizer update <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[19]</a></span>, and carry a <strong>four-lane residual highway H</strong> <span class="citation" data-cites="zhu2025hc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[20]</a></span> intact across pass boundaries (Figure 4). At the start of every pass, Lane 0 is re-pinned to the Prelude output so the input anchor never fades <span class="citation" data-cites="prairie2026parcae feng2026recurloop"><a href="#ref-prairie2026parcae" role="doc-biblioref">[21]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[22]</a></span>, while Lanes 1 to 3 mix multi-pass scratch features at unit RMS scale. Adding separate per-token gated-delta memory tables along the loop axis proved unnecessary and lowered deep-hop accuracy (<a href="#appendix-setup">Appendix A</a>):</p>
+<section id="cross-pass-information-flow-and-retention-via-a-four-lane-highway" class="level3">
+<h3 class="anchored" data-anchor-id="cross-pass-information-flow-and-retention-via-a-four-lane-highway">2. Cross-Pass Information Flow and Retention via a Four-Lane Highway</h3>
+<p>The central architectural question in a compact looped model is how to <strong>flow and retain information efficiently across passes</strong>. In pretrained Inkling-2-Mini, the working residual stream resets back to the Prelude output after early passes while blending in a summary through a low-rank controller <span class="citation" data-cites="goodfire2026inkling2"><a href="#ref-goodfire2026inkling2" role="doc-biblioref">[18]</a></span>; unrolling past three passes causes representations to degrade because intermediate deductions cannot persist cleanly alongside the prompt anchor.</p>
+<p>To improve looping efficiency without expanding the KV cache, we remove that reset, project pretrained weight rows back to their initial vector norms after each optimizer update <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[19]</a></span>, and carry a <strong>four-lane residual highway H</strong> <span class="citation" data-cites="zhu2025hc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[20]</a></span> intact across pass boundaries (Figure 4). At the start of every pass, Lane 0 re-pins to the Prelude anchor so original prompt context is never overwritten <span class="citation" data-cites="prairie2026parcae feng2026recurloop"><a href="#ref-prairie2026parcae" role="doc-biblioref">[21]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[22]</a></span>, while Lanes 1 to 3 carry and mix evolving multi-pass scratch features at unit RMS scale. Motivated by compact puzzle cores where private per-token <strong>gated-delta memory</strong> tables helped tokens selectively write and erase loop hypotheses <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a></span>, we also tested attaching loop-axis gated-delta memory alongside the four-lane highway (<a href="#appendix-setup">Table 7 in Appendix A</a>). Unlike two-layer dense puzzle networks, our six-layer pass-rotating MoE core paired with the settled attention cache already routes and retains cross-pass information efficiently through the four-lane highway alone, whereas adding gated-delta tables offered negligible distillation benefit and lowered deep multi-hop accuracy:</p>
 <style>
 .bi-hs-fig {
   --f-bg: #fcfcfb;
@@ -1605,12 +1558,12 @@ body.quarto-dark .bi-hs-fig {
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    H_next <span class="op">=</span> unit_rms_norm(H_mix).to(H.dtype)</span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.where(frozen_mask[:, <span class="va">None</span>, <span class="va">None</span>], H_prev, H_next) <span class="cf">if</span> frozen_mask <span class="kw">is</span> <span class="kw">not</span> <span class="va">None</span> <span class="cf">else</span> H_next</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="unified-per-token-prefill-decode-and-two-sweep-settled-kv-training" class="level3">
-<h3 class="anchored" data-anchor-id="unified-per-token-prefill-decode-and-two-sweep-settled-kv-training">3. Unified Per-Token Prefill, Decode, and Two-Sweep Settled-KV Training</h3>
-<p>Earlier adaptive-depth designs either pick one global pass count for the entire prompt or hardcode a separate prefill budget whenever chain-of-thought generation is enabled. Inkling Baby instead runs <strong>one unified per-token halting rule</strong> across prompt prefill, response decoding, and training alike:</p>
+<section id="two-sweep-settled-kv-training-and-post-hoc-linear-exit-calibration" class="level3">
+<h3 class="anchored" data-anchor-id="two-sweep-settled-kv-training-and-post-hoc-linear-exit-calibration">3. Two-Sweep Settled-KV Training and Post-Hoc Linear Exit Calibration</h3>
+<p>Inkling Baby runs one unified per-token loop-and-freeze mechanism across training, prompt prefill, and autoregressive decoding (Figure 5):</p>
 <ol type="1">
-<li><strong>Parallel causal per-token prefill and token-wise decode.</strong> During prompt prefill, all prompt tokens advance in parallel under causal masking. At candidate exits of 1, 2, 4, 8, and 16 passes, the linear exit head evaluates each active token’s pooled unit-RMS state and halts any token whose cumulative stick-breaking stopping probability reaches one-half. Halted tokens freeze their four-lane highway state and lock their settled keys and values in the six core layers while still-active tokens continue looping and attending causally to earlier locked states. During autoregressive decoding, each newly sampled token executes the exact same loop-and-freeze test one token at a time against the 10-slot cache.</li>
-<li><strong>Two-sweep settled-KV training and post-hoc linear exit fit.</strong> After Stage-1 language distillation from the frozen three-pass parent, Stage 2 trains on mixed direct-answer and chain-of-thought batches (<a href="#appendix-setup">Table 5 in Appendix A</a>, Figure 5). Sweep 1 unrolls the core without gradients to latch per-token settled keys and values across both prompt and response tokens—mixing live exit-head decisions with random per-token and uniform pass draws so fixed and adaptive schedules stay equally calibrated. Sweep 2 replays all five candidate exits—attending causally to earlier tokens’ locked states while using each token’s own current-exit key and value for self-attention—and backpropagates weighted token cross-entropy across exits. Finally, following Popescu et al. <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span>, we freeze the trained backbone and fit the 2.3K linear exit head across held-out prompt, direct-answer, and chain-of-thought tokens to balance expected token cross-entropy against a linear per-pass loop fee:</li>
+<li><strong>Parallel causal prefill and token-wise decode.</strong> During prompt prefill, all prompt tokens enter the six-layer core in parallel under causal masking. At candidate exits of 1, 2, 4, 8, and 16 passes, the linear exit head scores each active token’s pooled unit-RMS state and halts any token whose cumulative stopping probability across checked exits reaches one-half. Halted tokens freeze their highway lanes and lock their keys and values in the six core layers while active later tokens continue looping and attending causally to earlier locked entries. During autoregressive decoding, each newly sampled token runs the identical loop-and-freeze test one token at a time against the fixed 10-layer cache.</li>
+<li><strong>Two-sweep multi-exit training and post-hoc linear fit.</strong> After Stage-1 language distillation from the frozen parent, Stage 2A trains on balanced direct-answer and chain-of-thought batches (<a href="#appendix-setup">Table 6 in Appendix A</a>). Sweep 1 unrolls the core without gradients to latch per-token settled keys and values—mixing live probe decisions with random per-token and uniform pass draws so fixed and adaptive schedules remain equally calibrated. Sweep 2 replays all five candidate exits against those locked states and backpropagates weighted token cross-entropy across exits. Stage 2B then freezes the trained backbone and fits the 2.3K linear exit head across held-out prompt, direct-answer, and chain-of-thought tokens <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> to minimize expected next-token cross-entropy plus a linear per-pass fee:</li>
 </ol>
 <style>
 .bi-qx-fig {
@@ -1804,13 +1757,13 @@ body.quarto-dark .bi-qx-fig {
 </section>
 <section id="evaluation-suite" class="level2">
 <h2 class="anchored" data-anchor-id="evaluation-suite">Data and Evaluation Setup</h2>
-<p>Every training split, calibration split, and evaluation suite has zero prompt overlap, enforced by full-string SHA-256 prompt hashing and disjoint entity pools on procedural tasks.</p>
+<p>Every training split, post-hoc calibration split, and evaluation suite enforces zero prompt overlap through full-string SHA-256 hashing and disjoint procedural entity pools.</p>
 <ul>
-<li><strong>Training and post-hoc calibration data.</strong> Stage 1 distills general language, math, code, and chat fluency from the frozen three-pass parent alongside on-policy rollouts <span class="citation" data-cites="agarwal2024gkd ko2024distillm"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[23]</a>, <a href="#ref-ko2024distillm" role="doc-biblioref">[24]</a></span>. Stage 2 packs balanced direct-answer sequences (multi-hop lookups, procedural Einstein grids, ARC-AGI-1 training grids, modular chains, Countdown, small Sudoku boards, Knights-and-Knaves, and multiple-choice questions) alongside verified chain-of-thought traces generated on disjoint training problems from math, symbolic logic, constraint puzzles, and box-pushing boards. Post-hoc exit calibration extracts frozen per-token exit features across held-out prompt clues, direct answers, and chain-of-thought responses.</li>
-<li><strong>Seven-benchmark evaluation matrix.</strong> Table 4 summarizes all seven evaluated benchmarks—<strong>N-Hop-1600</strong> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, <strong>MMLU-200</strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span>, <strong>WildEval/ZebraLogic</strong> <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span>, <strong>Einstein-60</strong>, <strong>BIG-Bench Hard</strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[12]</a></span>, <strong>GSM8K-120</strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[10]</a></span>, and <strong>SokoBench-108</strong>. Both Inkling-2-Mini (at its native three passes) and Inkling Baby (at 1, 4, 16, and Token-Adaptive passes) run greedy decoding under identical chat templates: direct answers condition on an open boxed prefix, while chains of thought generate up to a uniform token cap before emitting a final boxed answer, with Sokoban graded by standard board simulation where invalid wall or box bumps act as no-ops.</li>
+<li><strong>Training and post-hoc calibration splits.</strong> Stage 1 distills general language, math, code, and chat fluency from the frozen parent alongside on-policy rollouts <span class="citation" data-cites="agarwal2024gkd ko2024distillm"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[23]</a>, <a href="#ref-ko2024distillm" role="doc-biblioref">[24]</a></span>. Stage 2A packs balanced direct-answer problems (multi-hop dictionary lookups, procedural Einstein puzzles, ARC-AGI-1 training grids, modular chains, Countdown, small Sudoku boards, Knights-and-Knaves, and multiple-choice questions) alongside verified chain-of-thought traces on disjoint training instances from math, symbolic logic, constraint grids, and random box-pushing boards. Stage 2B fits the linear exit head on held-out calibration microbatches weighting chain-of-thought tokens, direct-answer tokens, and subsampled interior prompt tokens.</li>
+<li><strong>Seven-benchmark evaluation protocol.</strong> Table 5 lists all seven evaluated suites—<strong>N-Hop-1600</strong> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, <strong>MMLU-200</strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span>, <strong>WildEval/ZebraLogic</strong> <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span>, <strong>Einstein-60</strong>, <strong>BIG-Bench Hard</strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[10]</a></span>, <strong>GSM8K-120</strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span>, and <strong>SokoBench-108</strong>—where MMLU, WildEval, and BIG-Bench Hard are purely out-of-distribution task families unseen during Stage 2. All four schedules (Fixed 1p, Fixed 4p, Fixed 16p, and Token-Adaptive) run greedy decoding under identical chat templates: direct answers condition on an open boxed prefix, while chains of thought generate up to a uniform token cap before emitting a boxed answer.</li>
 </ul>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Seven evaluated benchmarks, item counts, evaluation modes, and exact grading criteria.</caption>
+<caption><strong>Table 5.</strong> Seven evaluated benchmarks, item counts, evaluation modes, and exact grading criteria.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Benchmark</th>
@@ -1875,15 +1828,15 @@ body.quarto-dark .bi-qx-fig {
 </section>
 <section id="related-work" class="level2">
 <h2 class="anchored" data-anchor-id="related-work">Related Work</h2>
-<p><strong>Looped Transformers and cross-pass highways.</strong> Pretraining depth-recurrent language models <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro"><a href="#ref-saunshi2025looped" role="doc-biblioref">[1]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span> or compact recursive puzzle cores <span class="citation" data-cites="wang2025hrm jolicoeur2025trm"><a href="#ref-wang2025hrm" role="doc-biblioref">[25]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[26]</a></span> requires bounded norms across loop iterations <span class="citation" data-cites="prairie2026parcae fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[19]</a>, <a href="#ref-prairie2026parcae" role="doc-biblioref">[21]</a></span> and full backpropagation across recurrent steps <span class="citation" data-cites="xiong2026truncate schwethelm2026isodepth"><a href="#ref-xiong2026truncate" role="doc-biblioref">[27]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[28]</a></span>. Multi-lane <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[20]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[29]</a></span> separate persistent input anchors from scratch channels <span class="citation" data-cites="feng2026recurloop zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[22]</a></span>. Closest to our setting, <strong>LoopUS</strong> <span class="citation" data-cites="park2026loopus"><a href="#ref-park2026loopus" role="doc-biblioref">[30]</a></span> converts dense pretrained language models into looped models, whereas we compress a pretrained three-pass MoE <span class="citation" data-cites="tinker2026inkling2mini tinker2026varloop"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a>, <a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> onto a flat 10-slot KV cache and verify in <a href="#appendix-setup">Appendix A</a> that a four-lane highway outperforms loop-axis gated-delta tables <span class="citation" data-cites="yang2024deltanet yang2025gateddelta kimi2025kda"><a href="#ref-yang2024deltanet" role="doc-biblioref">[31]</a>, <a href="#ref-yang2025gateddelta" role="doc-biblioref">[32]</a>, <a href="#ref-kimi2025kda" role="doc-biblioref">[33]</a></span>.</p>
-<p><strong>MoE pruning, settled-KV sharing, and per-token halting.</strong> Looped MoE studies show that rotating experts across passes expands effective capacity <span class="citation" data-cites="lee2026sparselayers he2026loom tian2026looptitan"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[34]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[35]</a>, <a href="#ref-tian2026looptitan" role="doc-biblioref">[36]</a></span>. Rather than duplicating per-pass weights <span class="citation" data-cites="zeng2026mimimo"><a href="#ref-zeng2026mimimo" role="doc-biblioref">[37]</a></span>, we prune inactive experts <span class="citation" data-cites="lasby2025reap muralidharan2024minitron"><a href="#ref-lasby2025reap" role="doc-biblioref">[14]</a>, <a href="#ref-muralidharan2024minitron" role="doc-biblioref">[38]</a></span> and cache only each token’s settled-pass KV state <span class="citation" data-cites="prairie2026benice licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[16]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[17]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[39]</a></span>. Learned halting mechanisms <span class="citation" data-cites="graves2016act banino2021pondernet schuster2022calm an2026vloop"><a href="#ref-graves2016act" role="doc-biblioref">[40]</a>, <a href="#ref-banino2021pondernet" role="doc-biblioref">[41]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[42]</a>, <a href="#ref-an2026vloop" role="doc-biblioref">[43]</a></span> and token-wise dynamic looping such as <strong>Think-at-Hard</strong> <span class="citation" data-cites="fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[44]</a></span> allocate variable depth across tokens, while <strong>Popescu et al.</strong> <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> show that joint halting gates drift during backbone training and post-hoc linear readouts match recurrent gates—motivating our frozen-backbone per-token linear exit calibration across both prompt prefill and chain-of-thought decoding.</p>
+<p><strong>Looped Transformers and cross-pass information highways.</strong> Pretraining depth-recurrent language models <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro"><a href="#ref-saunshi2025looped" role="doc-biblioref">[2]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[4]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[5]</a></span> or recursive puzzle cores <span class="citation" data-cites="wang2025hrm jolicoeur2025trm"><a href="#ref-wang2025hrm" role="doc-biblioref">[25]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[26]</a></span> requires bounded norms across loop steps <span class="citation" data-cites="prairie2026parcae fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[19]</a>, <a href="#ref-prairie2026parcae" role="doc-biblioref">[21]</a></span> and full backpropagation across passes <span class="citation" data-cites="xiong2026truncate schwethelm2026isodepth"><a href="#ref-xiong2026truncate" role="doc-biblioref">[27]</a>, <a href="#ref-schwethelm2026isodepth" role="doc-biblioref">[28]</a></span>. Multi-lane <strong>Hyper-Connections</strong> <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[20]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[29]</a></span> improve cross-pass information retention by separating persistent input anchors from scratch channels <span class="citation" data-cites="feng2026recurloop zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[3]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[22]</a></span>. Closest to our testbed construction, <strong>LoopUS</strong> <span class="citation" data-cites="park2026loopus"><a href="#ref-park2026loopus" role="doc-biblioref">[30]</a></span> converts dense pretrained language models into looped models, whereas we prune a pretrained looped MoE <span class="citation" data-cites="tinker2026inkling2mini tinker2026varloop"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[6]</a>, <a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span> onto a fixed 10-layer KV cache and verify in <a href="#appendix-setup">Appendix A</a> that a four-lane highway retains cross-pass state more effectively than adding loop-axis gated-delta memory <span class="citation" data-cites="yang2024deltanet yang2025gateddelta kimi2025kda"><a href="#ref-yang2024deltanet" role="doc-biblioref">[31]</a>, <a href="#ref-yang2025gateddelta" role="doc-biblioref">[32]</a>, <a href="#ref-kimi2025kda" role="doc-biblioref">[33]</a></span>.</p>
+<p><strong>MoE pruning, settled-KV caching, and per-token halting.</strong> Looped MoE studies show that rotating experts across passes expands effective capacity <span class="citation" data-cites="lee2026sparselayers he2026loom tian2026looptitan"><a href="#ref-lee2026sparselayers" role="doc-biblioref">[34]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[35]</a>, <a href="#ref-tian2026looptitan" role="doc-biblioref">[36]</a></span>. Rather than duplicating per-pass weights <span class="citation" data-cites="zeng2026mimimo"><a href="#ref-zeng2026mimimo" role="doc-biblioref">[37]</a></span>, we retain pass-rotating experts <span class="citation" data-cites="lasby2025reap muralidharan2024minitron"><a href="#ref-lasby2025reap" role="doc-biblioref">[14]</a>, <a href="#ref-muralidharan2024minitron" role="doc-biblioref">[38]</a></span> and cache only each token’s settled-pass KV entry <span class="citation" data-cites="prairie2026benice licakova2026kvreplay ladhak2026elr"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[16]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[17]</a>, <a href="#ref-ladhak2026elr" role="doc-biblioref">[39]</a></span>. Learned halting mechanisms <span class="citation" data-cites="graves2016act banino2021pondernet schuster2022calm an2026vloop"><a href="#ref-graves2016act" role="doc-biblioref">[40]</a>, <a href="#ref-banino2021pondernet" role="doc-biblioref">[41]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[42]</a>, <a href="#ref-an2026vloop" role="doc-biblioref">[43]</a></span> and token-wise dynamic looping such as <strong>Think-at-Hard</strong> <span class="citation" data-cites="fu2025tah"><a href="#ref-fu2025tah" role="doc-biblioref">[44]</a></span> allocate variable depth across tokens, while <strong>Popescu et al.</strong> <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> show that jointly trained halting gates drift and post-hoc linear readouts match recurrent gates—motivating our frozen-backbone linear exit calibration and exposing the distinction between autoregressive decode halting and multi-token prompt prefill synchronization.</p>
 </section>
 <section id="limitations-and-future-work" class="level2">
 <h2 class="anchored" data-anchor-id="limitations-and-future-work">Limitations and Future Work</h2>
 <ul>
-<li><strong>Static knowledge, arithmetic capacity, and zero-shot parent baseline.</strong> Removing over nine-tenths of expert parameters drops closed-book MMLU recall near random chance and leaves a wide gap against the 26.1B parent on multi-digit GSM8K word problems even when chains of thought more than double the student’s direct-answer score. Moreover, Table 1 evaluates the 26.1B parent zero-shot at its native three passes as a pretrained reference rather than a matched task-fine-tuned upper bound; fine-tuning the full 26.1B model on direct-answer data reaches higher ceiling accuracy because 24 physical layers compose multiple hops per pass, at 13 times the weight memory and a fixed three-pass ceiling.</li>
-<li><strong>Prefill relay and prompt-entropy limits under next-token-loss calibration.</strong> Fitting the exit head on local next-token cross-entropy causes unpredictable prompt clue words to loop deeply during prefill while simultaneously allowing intermediate N-Hop dictionary lines to freeze before deeper multi-position relays finish. Supervising prompt halting jointly at the span or downstream-answer level while keeping per-token halting on autoregressive decode tokens is a direct path to cutting prefill FLOPs without interrupting multi-hop prompt relay.</li>
-<li><strong>Compact post-pruning compute budget.</strong> Unified Stage-2 training ran for a modest packed-token budget on a single H100 GPU; scaling multi-epoch on-policy reinforcement learning over per-token exit decisions and verbal chain length should further sharpen the boundary between in-place looping and verbal generation.</li>
+<li><strong>Synchronized or answer-supervised prompt prefill.</strong> Applying local next-word exit decisions independently across prompt words inflates prompt FLOPs relative to Fixed 4p and interrupts multi-hop prompt composition past two hops. Pairing sequence-synchronized prompt prefill (or differentiable prompt halting supervised directly by downstream answer cross-entropy) with per-token adaptive decoding is the most direct architectural improvement.</li>
+<li><strong>Parametric knowledge, arithmetic scale, and Sokoban move precision.</strong> Pruning over nine-tenths of expert parameters removes closed-book MMLU knowledge and leaves compact multi-digit arithmetic capacity modest even at four chain-of-thought passes, while SokoBench chain-of-thought solves rely on standard wall-bump no-op simulation rather than collision-free action lists.</li>
+<li><strong>On-policy chain-of-thought budget optimization.</strong> Stage-2 training used a compact single-GPU packed-token budget under teacher-forced multi-exit cross-entropy; training on-policy rollouts under a joint accuracy and total pass-token compute objective can further align loop depth with scratchpad length.</li>
 </ul>
 </section>
 <section id="acknowledgments-and-disclosure" class="level2">
@@ -1891,10 +1844,10 @@ body.quarto-dark .bi-qx-fig {
 <p>AI tools helped with code, evaluation scripts, reference checks, and editing. The author designed the experiments, ran the GPU jobs, and checked all numbers and claims.</p>
 </section>
 <section id="appendix-setup" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-setup">Appendix A: Hyperparameters and Architectural Ablations</h2>
-<p>Table 5 lists reproducibility hyperparameters across Stage 1 distillation, Stage 2A unified direct-answer and chain-of-thought multi-exit training, and Stage 2B post-hoc per-token linear exit calibration. Table 6 summarizes two earlier design-stage negative ablations on direct-answer Stage-2 checkpoints that motivated our minimal highway plus linear exit architecture: adding per-token loop-axis gated-delta memory offered negligible Stage-1 distillation gain over the four-lane highway alone while lowering deep N-Hop accuracy, and replacing the linear halting projection with a recurrent GRU gate across exit trajectories yielded no accuracy improvement while increasing seed variance:</p>
+<h2 class="anchored" data-anchor-id="appendix-setup">Appendix A: Hyperparameters and Cross-Pass Design Ablations</h2>
+<p>Table 6 lists reproducibility hyperparameters across Stage 1 distillation, Stage 2A unified direct-answer and chain-of-thought multi-exit training, and Stage 2B post-hoc per-token linear exit calibration. Table 7 summarizes earlier design-stage ablations on direct-answer Stage-2 checkpoints testing how best to flow and retain information across passes: carrying the four-lane residual highway H substantially lowered sixteen-pass distillation KL relative to a single-stream loop, whereas adding private per-token loop-axis gated-delta memory alongside H yielded negligible distillation gain and reduced deep multi-hop accuracy, and replacing the linear halting readout with a recurrent GRU across exit trajectories gave no accuracy improvement while increasing seed variance.</p>
 <table class="caption-top table">
-<caption><strong>Table 5.</strong> Reproducibility hyperparameters across Stage 1 distillation, unified Stage 2A multi-exit training, and Stage 2B post-hoc per-token exit calibration.</caption>
+<caption><strong>Table 6.</strong> Reproducibility hyperparameters across Stage 1 distillation, Stage 2A multi-exit training, and Stage 2B post-hoc exit calibration.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Stage</th>
@@ -1911,7 +1864,7 @@ body.quarto-dark .bi-qx-fig {
 <td>4-domain + rollouts · 2K–8K</td>
 <td>126M tok + 505 steps</td>
 <td>1..16p</td>
-<td>3p teacher KL + cosine + 1× KV replay</td>
+<td>Parent KL + cosine + 1× KV replay</td>
 <td style="text-align: right;">1.8e-4 → 6e-5</td>
 </tr>
 <tr class="even">
@@ -1935,7 +1888,7 @@ body.quarto-dark .bi-qx-fig {
 
 
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Design-stage negative ablations on direct-answer Stage-2 checkpoints motivating the minimal highway H and linear exit head.</caption>
+<caption><strong>Table 7.</strong> Cross-pass information-retention and halting ablations on direct-answer Stage-2 checkpoints motivating minimal highway H and linear exit.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Architectural Comparison</th>
@@ -1943,7 +1896,7 @@ body.quarto-dark .bi-qx-fig {
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">Minimal Design</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Complex Variant</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Diff</th>
-<th style="text-align: right;" data-quarto-table-cell-role="th">95% Bootstrap CI</th>
+<th style="text-align: right;" data-quarto-table-cell-role="th">95% CI / Seeds</th>
 </tr>
 </thead>
 <tbody>
@@ -1956,7 +1909,7 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;">—</td>
 </tr>
 <tr class="even">
-<td>Stage-1 16p KL: H vs. H + Delta S</td>
+<td>Stage-1 16p KL: H vs. H + Gated-Delta</td>
 <td style="text-align: right;">0.61M vs 15.5M</td>
 <td class="grp-left" style="text-align: right;">0.904 KL</td>
 <td style="text-align: right;">0.901 KL</td>
@@ -1964,7 +1917,7 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;">—</td>
 </tr>
 <tr class="odd">
-<td>Direct N-Hop 16p: H vs. H + Delta S</td>
+<td>Direct N-Hop 16p: H vs. H + Gated-Delta</td>
 <td style="text-align: right;">0.61M vs 15.5M</td>
 <td class="grp-left" style="text-align: right;">77.7%</td>
 <td style="text-align: right;">72.0%</td>
@@ -1986,7 +1939,7 @@ body.quarto-dark .bi-qx-fig {
 <h2 class="anchored" data-anchor-id="citation">Citation</h2>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode bibtex code-with-copy"><code class="sourceCode bibtex"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">@misc</span>{<span class="ot">zorlu2026inklingbaby</span>,</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">author</span>       = {Zorlu, Deniz},</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Pruning a Looped {MoE} into a Compact Multi-Pass Reasoning Core},</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">title</span>        = {Inkling Baby: Recurrent Depth, Chain of Thought, and Per-Token Halting in a Compact Looped {MoE}},</span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">howpublished</span> = {Tinkerings},</span>
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">month</span>        = <span class="st">dec</span>,</span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">year</span>         = {2026},</span>
@@ -1996,11 +1949,11 @@ body.quarto-dark .bi-qx-fig {
 <section id="references-1" class="level2">
 <h2 class="anchored" data-anchor-id="references-1">References</h2>
 <div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
-<div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[1] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
-</div>
 <div id="ref-karpathy2025cognitivecore" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[2] </div><div class="csl-right-inline">A. Karpathy, <span>“Andrej <span>Karpathy</span> on the cognitive core (<span>Dwarkesh</span> podcast).”</span> Dwarkesh Podcast, Oct. 2025. Available: <a href="https://www.dwarkesh.com/p/andrej-karpathy">https://www.dwarkesh.com/p/andrej-karpathy</a></div>
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">A. Karpathy, <span>“Andrej <span>Karpathy</span> on the cognitive core (<span>Dwarkesh</span> podcast).”</span> Dwarkesh Podcast, Oct. 2025. Available: <a href="https://www.dwarkesh.com/p/andrej-karpathy">https://www.dwarkesh.com/p/andrej-karpathy</a></div>
+</div>
+<div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
 </div>
 <div id="ref-zorlu2026corecognition" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[3] </div><div class="csl-right-inline">D. Zorlu, <span>“Core cognition and looped transformers.”</span> Tinkerings, Dec. 2026. Available: <a href="https://tinkerings.dev/posts/core-cognition/">https://tinkerings.dev/posts/core-cognition/</a></div>
@@ -2023,14 +1976,14 @@ body.quarto-dark .bi-qx-fig {
 <div id="ref-lin2025zebralogic" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[9] </div><div class="csl-right-inline">B. Y. Lin <em>et al.</em>, <span>“<span>ZebraLogic</span>: On the scaling limits of <span>LLMs</span> for logical reasoning,”</span> in <em>International conference on machine learning (ICML)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.01100">https://arxiv.org/abs/2502.01100</a></div>
 </div>
-<div id="ref-cobbe2021gsm8k" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">K. Cobbe <em>et al.</em>, <span>“Training verifiers to solve math word problems,”</span> <em>arXiv preprint arXiv:2110.14168</em>, 2021, Available: <a href="https://arxiv.org/abs/2110.14168">https://arxiv.org/abs/2110.14168</a></div>
+<div id="ref-suzgun2023bbh" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">M. Suzgun <em>et al.</em>, <span>“Challenging <span>BIG-Bench</span> tasks and whether chain-of-thought can solve them,”</span> in <em>Findings of the association for computational linguistics (ACL)</em>, 2023. Available: <a href="https://arxiv.org/abs/2210.09261">https://arxiv.org/abs/2210.09261</a></div>
 </div>
 <div id="ref-hendrycks2021mmlu" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[11] </div><div class="csl-right-inline">D. Hendrycks <em>et al.</em>, <span>“Measuring massive multitask language understanding,”</span> in <em>International conference on learning representations (ICLR)</em>, 2021. Available: <a href="https://arxiv.org/abs/2009.03300">https://arxiv.org/abs/2009.03300</a></div>
 </div>
-<div id="ref-suzgun2023bbh" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">M. Suzgun <em>et al.</em>, <span>“Challenging <span>BIG-Bench</span> tasks and whether chain-of-thought can solve them,”</span> in <em>Findings of the association for computational linguistics (ACL)</em>, 2023. Available: <a href="https://arxiv.org/abs/2210.09261">https://arxiv.org/abs/2210.09261</a></div>
+<div id="ref-cobbe2021gsm8k" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">K. Cobbe <em>et al.</em>, <span>“Training verifiers to solve math word problems,”</span> <em>arXiv preprint arXiv:2110.14168</em>, 2021, Available: <a href="https://arxiv.org/abs/2110.14168">https://arxiv.org/abs/2110.14168</a></div>
 </div>
 <div id="ref-men2024shortgpt" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[13] </div><div class="csl-right-inline">X. Men <em>et al.</em>, <span>“<span>ShortGPT</span>: Layers in large language models are more redundant than you expect,”</span> <em>arXiv preprint arXiv:2403.03853</em>, 2024, Available: <a href="https://arxiv.org/abs/2403.03853">https://arxiv.org/abs/2403.03853</a></div>
