@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inkling Baby — Evaluation Trace Explorer</title>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --panel: #ffffff;
+      --panel-alt: #f4f3ed;
+      --border: #dcdad2;
+      --border-strong: #bcb9af;
+      --text: #1c1c1a;
+      --muted: #5f5e58;
+      --accent: #0f766e;
+      --accent-soft: #e6f4f1;
+      --pass-bg: #e7f6ed;
+      --pass-fg: #146c43;
+      --pass-bd: #a3cfbb;
+      --fail-bg: #fcebec;
+      --fail-fg: #9e2a2b;
+      --fail-bd: #efb8bc;
+      --warn-bg: #fef4e2;
+      --warn-fg: #945800;
+      --warn-bd: #f2cf92;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 22px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .header-top {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .title-wrap h1 {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+    .title-wrap .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-left: 10px;
+    }
+    .nav-links {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      font-size: 13px;
+    }
+    .nav-links a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .nav-links a:hover { text-decoration: underline; }
+
+    .suite-tabs {
+      max-width: 1440px;
+      margin: 10px auto 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .suite-tab {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .suite-tab:hover { border-color: var(--border-strong); }
+    .suite-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .suite-tab .cnt {
+      font-weight: 500;
+      font-size: 11.5px;
+      opacity: 0.85;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 14px auto 36px;
+      padding: 0 22px;
+    }
+    .controls-bar {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    select, input[type="text"] {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12.5px;
+      font-family: var(--sans);
+    }
+    input[type="text"] { min-width: 190px; }
+    .seg-group {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .seg-btn {
+      border: none;
+      background: var(--panel-alt);
+      color: var(--text);
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .seg-btn:last-child { border-right: none; }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .seg-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .summary-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      overflow-x: auto;
+    }
+    table.dense {
+      border-collapse: collapse;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      width: auto;
+    }
+    table.dense th, table.dense td {
+      white-space: nowrap;
+      padding: 4px 10px;
+      border-bottom: 1px solid #eceae2;
+      text-align: right;
+    }
+    table.dense th:first-child, table.dense td:first-child { text-align: left; }
+    table.dense th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      border-bottom: 1.5px solid var(--border);
+    }
+    table.dense tr.active-row {
+      background: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 330px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+    .item-list-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      max-height: calc(100vh - 190px);
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 108px;
+    }
+    .list-head {
+      padding: 9px 12px;
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .item-rows {
+      overflow-y: auto;
+      flex: 1;
+    }
+    .item-row {
+      padding: 8px 12px;
+      border-bottom: 1px solid #efede6;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .item-row:hover { background: #f8f7f2; }
+    .item-row.selected {
+      background: var(--accent-soft);
+      border-left: 3px solid var(--accent);
+      padding-left: 9px;
+    }
+    .row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .row-snip {
+      font-size: 11.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid transparent;
+    }
+    .b-pass { background: var(--pass-bg); color: var(--pass-fg); border-color: var(--pass-bd); }
+    .b-fail { background: var(--fail-bg); color: var(--fail-fg); border-color: var(--fail-bd); }
+    .b-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-bd); }
+    .b-neutral { background: var(--panel-alt); color: var(--muted); border-color: var(--border); }
+
+    .detail-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      min-width: 0;
+    }
+    .detail-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .detail-title {
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-nav button {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .step-nav button:hover { border-color: var(--border-strong); }
+
+    .sched-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .sched-pill {
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .sched-pill.active {
+      border: 2px solid var(--accent);
+      background: var(--accent-soft);
+      font-weight: 700;
+    }
+
+    .sec-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .sec-hdr {
+      background: var(--panel-alt);
+      padding: 6px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .sec-body {
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 440px;
+      overflow-y: auto;
+      background: #fff;
+    }
+    .sec-body.think-bg { background: #fbfaf5; }
+    .sec-body.ans-bg { background: #f5fbf9; }
+
+    .ans-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kv-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      background: #fff;
+    }
+    .kv-box .k {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .kv-box .v {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .pass-bar-wrap {
+      padding: 8px 12px;
+      background: #fcfbf8;
+      border-bottom: 1px solid var(--border);
+    }
+    .pass-bar {
+      display: flex;
+      height: 12px;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #eee;
+    }
+    .pass-seg { height: 100%; }
+    .pass-legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 5px;
+      font-family: var(--mono);
+    }
+    .sw {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .soko-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      padding: 10px 12px;
+      background: #fff;
+    }
+    .soko-board {
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.3;
+      background: #1e2220;
+      color: #eef2ef;
+      padding: 10px 12px;
+      border-radius: 6px;
+      display: inline-block;
+      white-space: pre;
+    }
+    .loading-msg {
+      padding: 36px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="title-wrap">
+        <h1>Inkling Baby (1.97B) &mdash; Evaluation Trace Explorer
+          <span class="sub" id="hdr-sub">Full item-level prompts, &lt;|content_thinking|&gt; traces, &lt;|content_text|&gt; answers, and per-token loop passes</span>
+        </h1>
+      </div>
+      <div class="nav-links">
+        <a href="../">&larr; Back to Paper</a>
+        <a href="#" id="download-json-link" download>Download Suite JSON</a>
+      </div>
+    </div>
+    <div class="suite-tabs" id="suite-tabs"></div>
+  </header>
+
+  <div class="container">
+    <div class="controls-bar">
+      <div class="ctrl-group" id="ckpt-group" style="display:none;">
+        <span class="ctrl-label">Checkpoint</span>
+        <div class="seg-group" id="ckpt-btns"></div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Mode</span>
+        <div class="seg-group" id="style-btns">
+          <button class="seg-btn" data-style="cot">CoT (Thinking)</button>
+          <button class="seg-btn" data-style="no_cot">No-CoT (Direct)</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Schedule</span>
+        <select id="mode-select"></select>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Filter</span>
+        <select id="filter-select">
+          <option value="all">All Items</option>
+          <option value="pass">Solved (Pass)</option>
+          <option value="fail">Failed</option>
+          <option value="cutoff">Cutoff / Repeat Loop</option>
+          <option value="unclosed_think">Missing &lt;|content_text|&gt; Close</option>
+          <option value="inv_u">4p Solved &amp; 16p Failed (Inverted-U)</option>
+          <option value="sync_win">Sync-Prefill Solved &amp; Unsync Adaptive Failed</option>
+          <option value="r1_win">Updated Checkpoint Solved &amp; Pre-Fix v6 Failed</option>
+        </select>
+      </div>
+      <div class="ctrl-group" id="subfilter-group" style="display:none;">
+        <span class="ctrl-label" id="subfilter-label">Tier</span>
+        <select id="subfilter-select"></select>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Search</span>
+        <input type="text" id="search-input" placeholder="Prompt, thought, or answer..." />
+      </div>
+    </div>
+
+    <div class="summary-card" id="summary-card"></div>
+
+    <div class="workspace">
+      <div class="item-list-panel">
+        <div class="list-head">
+          <span id="list-count">Loading...</span>
+          <span id="list-acc"></span>
+        </div>
+        <div class="item-rows" id="item-rows"></div>
+      </div>
+
+      <div class="detail-panel" id="detail-panel">
+        <div class="loading-msg">Loading evaluation traces...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MODE_LABELS = {
+      pass_1: "Fixed 1p",
+      pass_4: "Fixed 4p",
+      pass_16: "Fixed 16p",
+      pass_adaptive: "Token-Adaptive (Unsync Prefill)",
+      pass_sync4_adapt: "Sync-4p Prefill + Adaptive Decode",
+      pass_qsync_adapt: "Query-Sync Prefill + Adaptive Decode"
+    };
+    const MODE_ORDER = ["pass_1", "pass_4", "pass_16", "pass_adaptive", "pass_sync4_adapt", "pass_qsync_adapt"];
+    const PASS_COLORS = { 1: "#94a3b8", 2: "#38bdf8", 4: "#0f766e", 8: "#f59e0b", 16: "#e11d48" };
+
+    let manifest = null;
+    let suiteCache = {};
+    let curSuite = null;
+    let curCkptKey = "rung1";
+    let curStyle = "cot";
+    let curMode = "pass_4";
+    let curFilter = "all";
+    let curSubfilter = "all";
+    let curSearch = "";
+    let selectedItemIdx = 0;
+    let showRaw = false;
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function extractBalancedBoxes(text) {
+      const out = [];
+      const needle = "\\boxed{";
+      let pos = 0;
+      while (true) {
+        const idx = text.indexOf(needle, pos);
+        if (idx === -1) break;
+        let start = idx + needle.length;
+        let depth = 1;
+        let i = start;
+        while (i < text.length && depth > 0) {
+          if (text[i] === "{") depth++;
+          else if (text[i] === "}") depth--;
+          i++;
+        }
+        if (depth === 0) out.push(text.slice(start, i - 1));
+        pos = i;
+      }
+      return out;
+    }
+
+    function splitInklingTrace(rawText, isNoCot) {
+      const raw = String(rawText || "");
+      if (isNoCot) {
+        const cleanAns = raw.split("<|end_message|>")[0].split("<|content_model_end_sampling|>")[0];
+        const boxes = extractBalancedBoxes("\\boxed{" + cleanAns);
+        return {
+          hasThinkingTag: false,
+          hasTextTag: true,
+          thinking: "",
+          visible: "\\boxed{" + cleanAns,
+          extractedBox: boxes.length ? boxes[boxes.length - 1] : cleanAns.replace(/\}$/, "").trim()
+        };
+      }
+      const hasText = raw.includes("<|content_text|>");
+      let thinking = "";
+      let visible = "";
+      if (hasText) {
+        const parts = raw.split("<|content_text|>");
+        thinking = parts[0]
+          .replace("<|content_thinking|>", "")
+          .replace(/<\|end_message\|>\s*(<\|message_model\|>)?\s*$/, "")
+          .trim();
+        visible = parts
+          .slice(1)
+          .join("<|content_text|>")
+          .split("<|end_message|>")[0]
+          .split("<|content_model_end_sampling|>")[0]
+          .trim();
+      } else {
+        thinking = raw
+          .replace("<|content_thinking|>", "")
+          .split("<|end_message|>")[0]
+          .split("<|content_model_end_sampling|>")[0]
+          .trim();
+        visible = "";
+      }
+      const visBoxes = extractBalancedBoxes(visible);
+      const allBoxes = extractBalancedBoxes(raw);
+      const box = visBoxes.length ? visBoxes[visBoxes.length - 1] : (allBoxes.length ? allBoxes[allBoxes.length - 1] : "");
+      return { hasThinkingTag: true, hasTextTag: hasText, thinking, visible, extractedBox: box };
+    }
+
+    function simulateSokoban(smap, extractedMoveBody) {
+      if (!smap) return null;
+      const rows = smap.split("\n").filter(r => r.length > 0);
+      const walls = new Set(), goals = new Set(), boxes = new Set();
+      let player = null;
+      let width = 0;
+      rows.forEach((row, r) => {
+        if (row.length > width) width = row.length;
+        for (let c = 0; c < row.length; c++) {
+          const ch = row[c];
+          const k = r + "," + c;
+          if (ch === "#") walls.add(k);
+          else if (ch === ".") goals.add(k);
+          else if (ch === "$") boxes.add(k);
+          else if (ch === "*") { boxes.add(k); goals.add(k); }
+          else if (ch === "@") player = [r, c];
+          else if (ch === "+") { player = [r, c]; goals.add(k); }
+        }
+      });
+      if (!player) return null;
+      const norm = String(extractedMoveBody || "").toUpperCase()
+        .replace(/UP/g, "U").replace(/DOWN/g, "D").replace(/LEFT/g, "L").replace(/RIGHT/g, "R");
+      const moves = Array.from(norm).filter(ch => "UDLR".includes(ch));
+      const dmap = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
+      let p = [player[0], player[1]];
+      let wallBumps = 0, validPushes = 0;
+      if (moves.length <= 64) {
+        for (const mv of moves) {
+          const [dr, dc] = dmap[mv];
+          const nr = p[0] + dr, nc = p[1] + dc;
+          const nk = nr + "," + nc;
+          if (walls.has(nk)) { wallBumps++; continue; }
+          if (boxes.has(nk)) {
+            const br = nr + dr, bc = nc + dc;
+            const bk = br + "," + bc;
+            if (walls.has(bk) || boxes.has(bk)) { wallBumps++; continue; }
+            boxes.delete(nk);
+            boxes.add(bk);
+            validPushes++;
+          }
+          p = [nr, nc];
+        }
+      }
+      const outRows = [];
+      for (let r = 0; r < rows.length; r++) {
+        let line = "";
+        for (let c = 0; c < rows[r].length; c++) {
+          const k = r + "," + c;
+          const isP = (p[0] === r && p[1] === c);
+          const isB = boxes.has(k);
+          const isG = goals.has(k);
+          if (walls.has(k)) line += "#";
+          else if (isP && isG) line += "+";
+          else if (isP) line += "@";
+          else if (isB && isG) line += "*";
+          else if (isB) line += "$";
+          else if (isG) line += ".";
+          else line += " ";
+        }
+        outRows.push(line);
+      }
+      let solved = (boxes.size === goals.size);
+      if (solved) {
+        for (const g of goals) if (!boxes.has(g)) solved = false;
+      }
+      return {
+        finalBoard: outRows.join("\n"),
+        moveStr: moves.join(""),
+        moveCount: moves.length,
+        wallBumps,
+        validPushes,
+        solved: solved && moves.length > 0 && moves.length <= 64
+      };
+    }
+
+    function getActiveBundle(data) {
+      if (data.checkpoints && data.checkpoints[curCkptKey]) {
+        return data.checkpoints[curCkptKey];
+      }
+      return data;
+    }
+
+    async function loadSuite(suiteKey) {
+      curSuite = suiteKey;
+      document.querySelectorAll(".suite-tab").forEach(b => {
+        b.classList.toggle("active", b.dataset.suite === suiteKey);
+      });
+      document.getElementById("download-json-link").href = `./data/${suiteKey}.json`;
+
+      if (!suiteCache[suiteKey]) {
+        document.getElementById("detail-panel").innerHTML = `<div class="loading-msg">Loading ${esc(suiteKey)} traces...</div>`;
+        const resp = await fetch(`./data/${suiteKey}.json`);
+        suiteCache[suiteKey] = await resp.json();
+      }
+      const data = suiteCache[suiteKey];
+
+      // Checkpoint toggle
+      const ckptGroup = document.getElementById("ckpt-group");
+      const ckptBtns = document.getElementById("ckpt-btns");
+      if (data.checkpoints && Object.keys(data.checkpoints).length > 1) {
+        ckptGroup.style.display = "flex";
+        if (!data.checkpoints[curCkptKey]) curCkptKey = Object.keys(data.checkpoints)[0];
+        ckptBtns.innerHTML = Object.entries(data.checkpoints).map(([k, v]) =>
+          `<button class="seg-btn ${k === curCkptKey ? "active" : ""}" data-ckpt="${esc(k)}">${esc(v.label || k)}</button>`
+        ).join("");
+        ckptBtns.querySelectorAll("button").forEach(btn => {
+          btn.onclick = () => { curCkptKey = btn.dataset.ckpt; syncControlsAndRender(); };
+        });
+      } else {
+        ckptGroup.style.display = "none";
+        curCkptKey = data.checkpoints ? Object.keys(data.checkpoints)[0] : "rung1";
+      }
+
+      curSubfilter = "all";
+      selectedItemIdx = 0;
+      syncControlsAndRender();
+    }
+
+    function syncControlsAndRender() {
+      const data = suiteCache[curSuite];
+      const bundle = getActiveBundle(data);
+      const hasCot = bundle.runs && bundle.runs.cot && Object.keys(bundle.runs.cot).length > 0;
+      const hasNc = bundle.runs && bundle.runs.no_cot && Object.keys(bundle.runs.no_cot).length > 0;
+
+      if (curStyle === "cot" && !hasCot) curStyle = "no_cot";
+      if (curStyle === "no_cot" && !hasNc) curStyle = "cot";
+
+      document.querySelectorAll("#style-btns .seg-btn").forEach(btn => {
+        const st = btn.dataset.style;
+        btn.disabled = (st === "cot" && !hasCot) || (st === "no_cot" && !hasNc);
+        btn.classList.toggle("active", st === curStyle);
+      });
+
+      document.querySelectorAll("#ckpt-btns .seg-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.ckpt === curCkptKey);
+      });
+
+      const availModes = MODE_ORDER.filter(m => bundle.runs[curStyle] && bundle.runs[curStyle][m]);
+      if (!availModes.includes(curMode)) {
+        curMode = availModes.includes("pass_4") ? "pass_4" : (availModes[0] || "pass_1");
+      }
+      const modeSel = document.getElementById("mode-select");
+      modeSel.innerHTML = availModes.map(m =>
+        `<option value="${m}" ${m === curMode ? "selected" : ""}>${esc(MODE_LABELS[m] || m)}</option>`
+      ).join("");
+
+      // Subfilter setup (n_hops, tier, task, subject)
+      const subGroup = document.getElementById("subfilter-group");
+      const subLabel = document.getElementById("subfilter-label");
+      const subSel = document.getElementById("subfilter-select");
+      const items = data.items || [];
+      let subField = null, subTitle = "";
+      if (items.length && items[0].n_hops != null) { subField = "n_hops"; subTitle = "Hops"; }
+      else if (items.length && items[0].tier) { subField = "tier"; subTitle = "Moves"; }
+      else if (items.length && items[0].task) { subField = "task"; subTitle = "Task"; }
+      else if (items.length && items[0].subject) { subField = "subject"; subTitle = "Subject"; }
+
+      if (subField) {
+        subGroup.style.display = "flex";
+        subLabel.textContent = subTitle;
+        const vals = Array.from(new Set(items.map(it => String(it[subField])))).sort((a, b) => {
+          const na = Number(a), nb = Number(b);
+          return (!isNaN(na) && !isNaN(nb)) ? (na - nb) : a.localeCompare(b);
+        });
+        if (curSubfilter !== "all" && !vals.includes(curSubfilter)) curSubfilter = "all";
+        subSel.innerHTML = `<option value="all">All (${items.length})</option>` +
+          vals.map(v => `<option value="${esc(v)}" ${v === curSubfilter ? "selected" : ""}>${esc(v)}</option>`).join("");
+        subSel.dataset.field = subField;
+      } else {
+        subGroup.style.display = "none";
+        subSel.dataset.field = "";
+      }
+
+      renderSummaryTable(bundle);
+      renderListAndDetail();
+    }
+
+    function renderSummaryTable(bundle) {
+      const sum = (bundle.summary && bundle.summary[curStyle]) || {};
+      const modes = MODE_ORDER.filter(m => sum[m]);
+      if (!modes.length) {
+        document.getElementById("summary-card").innerHTML = "";
+        return;
+      }
+      const isSoko = curSuite === "sokobench_108";
+      const rowsHtml = modes.map(m => {
+        const s = sum[m];
+        const accPct = (s.acc * 100).toFixed(1) + "%";
+        const extraCols = isSoko
+          ? `<td>${((s.strict_acc || 0) * 100).toFixed(1)}%</td><td>${((s.clean_finish_rate || 0) * 100).toFixed(1)}%</td>`
+          : "";
+        return `<tr class="${m === curMode ? "active-row" : ""}" style="cursor:pointer" data-pickmode="${m}">
+          <td>${esc(MODE_LABELS[m] || m)}</td>
+          <td><strong>${accPct}</strong></td>
+          ${extraCols}
+          <td>${s.mean_prefill_passes.toFixed(2)}p</td>
+          <td>${s.mean_last_prompt_passes.toFixed(2)}p</td>
+          <td>${s.mean_decode_passes.toFixed(2)}p</td>
+          <td>${s.mean_gen_tokens.toFixed(1)}</td>
+          <td>${(s.cutoff_or_repeat_rate * 100).toFixed(1)}%</td>
+          <td>${Math.round(s.mean_gflops).toLocaleString()}G</td>
+        </tr>`;
+      }).join("");
+
+      document.getElementById("summary-card").innerHTML = `
+        <table class="dense">
+          <thead>
+            <tr>
+              <th>Schedule (${curStyle === "cot" ? "CoT" : "No-CoT"})</th>
+              <th>Accuracy</th>
+              ${isSoko ? "<th>Collision-Free</th><th>Clean Box %</th>" : ""}
+              <th>Prefill P</th>
+              <th>Query P</th>
+              <th>Decode P</th>
+              <th>Mean Tok</th>
+              <th>Cut / Rep</th>
+              <th>GFLOPs</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
+      document.querySelectorAll("#summary-card tr[data-pickmode]").forEach(tr => {
+        tr.onclick = () => {
+          curMode = tr.dataset.pickmode;
+          document.getElementById("mode-select").value = curMode;
+          renderSummaryTable(bundle);
+          renderListAndDetail();
+        };
+      });
+    }
+
+    function getRecMap(bundle, style, mode) {
+      const arr = (bundle.runs && bundle.runs[style] && bundle.runs[style][mode]) || [];
+      const mp = {};
+      for (const r of arr) mp[r.item_idx] = r;
+      return mp;
+    }
+
+    function renderListAndDetail() {
+      const data = suiteCache[curSuite];
+      const bundle = getActiveBundle(data);
+      const items = data.items || [];
+      const recMap = getRecMap(bundle, curStyle, curMode);
+      const rec4 = getRecMap(bundle, curStyle, "pass_4");
+      const rec16 = getRecMap(bundle, curStyle, "pass_16");
+      const recAd = getRecMap(bundle, curStyle, "pass_adaptive");
+      const recSync = Object.keys(getRecMap(bundle, curStyle, "pass_qsync_adapt")).length
+        ? getRecMap(bundle, curStyle, "pass_qsync_adapt")
+        : getRecMap(bundle, curStyle, "pass_sync4_adapt");
+      const r0Bundle = (data.checkpoints && data.checkpoints.rung0) || null;
+      const r0RecMap = r0Bundle ? getRecMap(r0Bundle, curStyle, curMode) : {};
+
+      const subField = document.getElementById("subfilter-select").dataset.field;
+      const q = curSearch.trim().toLowerCase();
+
+      const filtered = items.filter(it => {
+        const idx = it.item_idx;
+        const r = recMap[idx];
+        if (!r) return false;
+        if (subField && curSubfilter !== "all" && String(it[subField]) !== curSubfilter) return false;
+        if (curFilter === "pass" && !r.hit) return false;
+        if (curFilter === "fail" && r.hit) return false;
+        if (curFilter === "cutoff" && !r.cutoff) return false;
+        if (curFilter === "unclosed_think") {
+          const sp = splitInklingTrace(r.raw_output, curStyle === "no_cot");
+          if (curStyle === "no_cot" || sp.hasTextTag) return false;
+        }
+        if (curFilter === "inv_u") {
+          if (!(rec4[idx] && rec4[idx].hit && rec16[idx] && !rec16[idx].hit)) return false;
+        }
+        if (curFilter === "sync_win") {
+          if (!(recSync[idx] && recSync[idx].hit && recAd[idx] && !recAd[idx].hit)) return false;
+        }
+        if (curFilter === "r1_win") {
+          if (!(r.hit && r0RecMap[idx] && !r0RecMap[idx].hit)) return false;
+        }
+        if (q) {
+          const hay = (it.prompt + "\n" + it.gold + "\n" + (r.raw_output || "")).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const hits = filtered.reduce((acc, it) => acc + (recMap[it.item_idx]?.hit ? 1 : 0), 0);
+      document.getElementById("list-count").textContent = `${filtered.length} / ${items.length} items`;
+      document.getElementById("list-acc").textContent = filtered.length
+        ? `${hits}/${filtered.length} (${((hits / filtered.length) * 100).toFixed(1)}%)`
+        : "0%";
+
+      if (filtered.length && !filtered.some(it => it.item_idx === selectedItemIdx)) {
+        selectedItemIdx = filtered[0].item_idx;
+      }
+
+      const listEl = document.getElementById("item-rows");
+      listEl.innerHTML = filtered.map(it => {
+        const r = recMap[it.item_idx];
+        const tag = it.n_hops != null ? `${it.n_hops}-hop`
+          : (it.tier ? `${it.tier}m` : (it.task ? it.task : (it.task_id ? it.task_id : (it.subject || ""))));
+        const statusBadge = r.hit
+          ? `<span class="badge b-pass">PASS</span>`
+          : (r.cutoff ? `<span class="badge b-warn">CUT</span>` : `<span class="badge b-fail">FAIL</span>`);
+        const firstLine = it.prompt.replace(/\s+/g, " ").slice(0, 95);
+        return `<div class="item-row ${it.item_idx === selectedItemIdx ? "selected" : ""}" data-idx="${it.item_idx}">
+          <div class="row-top">
+            <span>#${it.item_idx} ${tag ? `<span class="badge b-neutral">${esc(tag)}</span>` : ""}</span>
+            <span><span style="font-weight:500;color:#666;font-size:11px;margin-right:4px;">${r.decode_mean_p.toFixed(1)}p &middot; ${r.gen_toks}t</span>${statusBadge}</span>
+          </div>
+          <div class="row-snip">${esc(firstLine)}</div>
+        </div>`;
+      }).join("");
+
+      listEl.querySelectorAll(".item-row").forEach(el => {
+        el.onclick = () => {
+          selectedItemIdx = Number(el.dataset.idx);
+          renderListAndDetail();
+        };
+      });
+
+      if (!filtered.length) {
+        document.getElementById("detail-panel").innerHTML = `<div class="loading-msg">No items match the current filter.</div>`;
+        return;
+      }
+      const curPos = filtered.findIndex(it => it.item_idx === selectedItemIdx);
+      const curItem = filtered[curPos >= 0 ? curPos : 0];
+      renderItemDetail(curItem, bundle, data, filtered, curPos >= 0 ? curPos : 0);
+    }
+
+    function renderPassSparkbar(decodePasses) {
+      if (!decodePasses || !decodePasses.length) return "";
+      const counts = { 1: 0, 2: 0, 4: 0, 8: 0, 16: 0 };
+      decodePasses.forEach(p => { counts[p] = (counts[p] || 0) + 1; });
+      // Downsample to <= 180 visual slices for crisp rendering
+      const step = Math.max(1, Math.ceil(decodePasses.length / 180));
+      const segs = [];
+      for (let i = 0; i < decodePasses.length; i += step) {
+        const p = decodePasses[i];
+        const col = PASS_COLORS[p] || "#0f766e";
+        segs.push(`<div class="pass-seg" style="flex:1;background:${col}" title="Token ${i + 1}: ${p} passes"></div>`);
+      }
+      const leg = [1, 2, 4, 8, 16].filter(p => counts[p] > 0).map(p =>
+        `<span><span class="sw" style="background:${PASS_COLORS[p]}"></span>${p}p: ${counts[p]} tok (${((counts[p] / decodePasses.length) * 100).toFixed(0)}%)</span>`
+      ).join("");
+      return `<div class="pass-bar-wrap">
+        <div class="pass-bar">${segs.join("")}</div>
+        <div class="pass-legend"><span>Per-token decode depth (${decodePasses.length} tok):</span>${leg}</div>
+      </div>`;
+    }
+
+    function renderItemDetail(item, bundle, fullData, filteredList, posInFiltered) {
+      const idx = item.item_idx;
+      const availModes = MODE_ORDER.filter(m => bundle.runs[curStyle] && bundle.runs[curStyle][m]);
+      const rec = getRecMap(bundle, curStyle, curMode)[idx];
+      if (!rec) return;
+
+      const parsed = splitInklingTrace(rec.raw_output, curStyle === "no_cot");
+      const stripHtml = availModes.map(m => {
+        const rm = getRecMap(bundle, curStyle, m)[idx];
+        if (!rm) return "";
+        const icon = rm.hit ? "✅" : (rm.cutoff ? "⚠️" : "❌");
+        const shortName = (MODE_LABELS[m] || m).replace(" Prefill + Adaptive Decode", "+Ad").replace(" (Unsync Prefill)", "");
+        return `<button class="sched-pill ${m === curMode ? "active" : ""}" data-switchmode="${m}">
+          <span>${icon}</span>
+          <span>${esc(shortName)}</span>
+          <span style="color:#666;font-size:11px;">${rm.decode_mean_p.toFixed(1)}p &middot; ${rm.gen_toks}t</span>
+        </button>`;
+      }).join("");
+
+      const metaBadges = [];
+      if (item.n_hops != null) metaBadges.push(`${item.n_hops} Hops`);
+      if (item.tier) metaBadges.push(`Optimal Tier: ${item.tier} moves`);
+      if (item.optimal_moves != null) metaBadges.push(`BFS Optimal: ${item.optimal_moves} moves`);
+      if (item.task) metaBadges.push(`BBH: ${item.task}`);
+      if (item.subject) metaBadges.push(`Subject: ${item.subject}`);
+      if (item.task_id) metaBadges.push(item.task_id);
+
+      let sokoHtml = "";
+      if (curSuite === "sokobench_108" && item.sokoban_map) {
+        const sim = simulateSokoban(item.sokoban_map, parsed.extractedBox);
+        sokoHtml = `<div class="sec-box">
+          <div class="sec-hdr">
+            <span>Sokoban Board Simulation (@ player, $ box, . goal, * box-on-goal, # wall)</span>
+            <span>${sim ? `Extracted Moves: ${sim.moveCount} | Valid Pushes: ${sim.validPushes} | Wall/Blocked Bumps: ${sim.wallBumps}` : ""}</span>
+          </div>
+          <div class="soko-grid">
+            <div>
+              <div style="font-size:11.5px;font-weight:700;color:#5f5e58;margin-bottom:4px;">Initial Board</div>
+              <div class="soko-board">${esc(item.sokoban_map)}</div>
+            </div>
+            <div>
+              <div style="font-size:11.5px;font-weight:700;color:#5f5e58;margin-bottom:4px;">After Model \\boxed{...} Moves ${sim && sim.solved ? "✅" : "❌"}</div>
+              <div class="soko-board">${esc(sim ? sim.finalBoard : item.sokoban_map)}</div>
+            </div>
+          </div>
+        </div>`;
+      }
+
+      const thinkCloseBadge = curStyle === "no_cot"
+        ? ""
+        : (parsed.hasTextTag
+            ? `<span class="badge b-pass">Closed into &lt;|content_text|&gt;</span>`
+            : `<span class="badge b-fail">Unclosed &lt;|content_thinking|&gt; Cutoff</span>`);
+
+      const detailEl = document.getElementById("detail-panel");
+      detailEl.innerHTML = `
+        <div class="detail-head">
+          <div class="detail-title">
+            <span>Item #${idx}</span>
+            ${rec.hit ? `<span class="badge b-pass">SOLVED</span>` : `<span class="badge b-fail">FAILED</span>`}
+            ${rec.strict_hit ? `<span class="badge b-pass">COLLISION-FREE</span>` : ""}
+            ${rec.cutoff ? `<span class="badge b-warn">CUTOFF / REPEAT</span>` : ""}
+            ${metaBadges.map(b => `<span class="badge b-neutral">${esc(b)}</span>`).join("")}
+          </div>
+          <div class="step-nav">
+            <button id="prev-btn" ${posInFiltered <= 0 ? "disabled" : ""}>&larr; Prev</button>
+            <span style="font-size:12px;color:#666;margin:0 6px;">${posInFiltered + 1} / ${filteredList.length}</span>
+            <button id="next-btn" ${posInFiltered >= filteredList.length - 1 ? "disabled" : ""}>Next &rarr;</button>
+          </div>
+        </div>
+
+        <div class="sched-strip">${stripHtml}</div>
+
+        <div class="ans-grid">
+          <div class="kv-box">
+            <div class="k">Extracted Prediction</div>
+            <div class="v">${esc(parsed.extractedBox || "(no \\boxed{} answer emitted)")}</div>
+          </div>
+          <div class="kv-box">
+            <div class="k">Reference Gold</div>
+            <div class="v">${esc(item.gold)}</div>
+          </div>
+          <div class="kv-box">
+            <div class="k">Pass &amp; Compute Telemetry</div>
+            <div class="v" style="font-size:12px;">Prefill ${rec.prefill_mean_p}p (Query ${rec.last_prompt_p}p) &middot; Decode ${rec.decode_mean_p}p &middot; ${rec.gen_toks} tok &middot; ${Math.round(rec.gflops)} GFLOPs</div>
+          </div>
+        </div>
+
+        ${sokoHtml}
+
+        ${curStyle === "cot" ? `
+        <div class="sec-box">
+          <div class="sec-hdr">
+            <span>&lt;|content_thinking|&gt; Reasoning Scratchpad</span>
+            <span>${thinkCloseBadge}</span>
+          </div>
+          ${renderPassSparkbar(rec.decode_passes)}
+          <div class="sec-body think-bg">${esc(parsed.thinking || "(empty thinking block)")}</div>
+        </div>` : renderPassSparkbar(rec.decode_passes)}
+
+        <div class="sec-box">
+          <div class="sec-hdr">
+            <span>&lt;|content_text|&gt; Visible AnswerSegment</span>
+            <button id="toggle-raw-btn" style="border:1px solid #ccc;background:#fff;border-radius:5px;padding:2px 8px;font-size:11px;cursor:pointer;">
+              ${showRaw ? "Hide Raw Token Stream" : "Show Raw Token Stream"}
+            </button>
+          </div>
+          <div class="sec-body ans-bg">${esc(parsed.visible || "(no <|content_text|> segment emitted)")}</div>
+        </div>
+
+        ${showRaw ? `
+        <div class="sec-box">
+          <div class="sec-hdr"><span>Exact Raw Generated String (including special tags)</span></div>
+          <div class="sec-body">${esc(rec.raw_output)}</div>
+        </div>` : ""}
+
+        <div class="sec-box">
+          <div class="sec-hdr"><span>Input Prompt (${rec.prompt_toks} prompt tokens)</span></div>
+          <div class="sec-body">${esc(item.prompt)}</div>
+        </div>
+        ${item.gold_solution ? `
+        <div class="sec-box">
+          <div class="sec-hdr"><span>Reference Gold Step-by-Step Solution</span></div>
+          <div class="sec-body">${esc(item.gold_solution)}</div>
+        </div>` : ""}
+      `;
+
+      detailEl.querySelectorAll("[data-switchmode]").forEach(btn => {
+        btn.onclick = () => {
+          curMode = btn.dataset.switchmode;
+          document.getElementById("mode-select").value = curMode;
+          renderSummaryTable(bundle);
+          renderListAndDetail();
+        };
+      });
+      const prevBtn = document.getElementById("prev-btn");
+      const nextBtn = document.getElementById("next-btn");
+      if (prevBtn) prevBtn.onclick = () => {
+        if (posInFiltered > 0) { selectedItemIdx = filteredList[posInFiltered - 1].item_idx; renderListAndDetail(); }
+      };
+      if (nextBtn) nextBtn.onclick = () => {
+        if (posInFiltered < filteredList.length - 1) { selectedItemIdx = filteredList[posInFiltered + 1].item_idx; renderListAndDetail(); }
+      };
+      const rawBtn = document.getElementById("toggle-raw-btn");
+      if (rawBtn) rawBtn.onclick = () => { showRaw = !showRaw; renderItemDetail(item, bundle, fullData, filteredList, posInFiltered); };
+    }
+
+    async function init() {
+      const resp = await fetch("./data/manifest.json");
+      manifest = await resp.json();
+      const tabsEl = document.getElementById("suite-tabs");
+      tabsEl.innerHTML = manifest.suites.map(s =>
+        `<button class="suite-tab" data-suite="${esc(s.suite_name)}">
+          <span>${esc(s.label)}</span>
+          <span class="cnt">(${s.n_items})</span>
+        </button>`
+      ).join("");
+      tabsEl.querySelectorAll(".suite-tab").forEach(btn => {
+        btn.onclick = () => loadSuite(btn.dataset.suite);
+      });
+
+      document.querySelectorAll("#style-btns .seg-btn").forEach(btn => {
+        btn.onclick = () => {
+          if (btn.disabled) return;
+          curStyle = btn.dataset.style;
+          syncControlsAndRender();
+        };
+      });
+      document.getElementById("mode-select").onchange = e => {
+        curMode = e.target.value;
+        renderSummaryTable(getActiveBundle(suiteCache[curSuite]));
+        renderListAndDetail();
+      };
+      document.getElementById("filter-select").onchange = e => {
+        curFilter = e.target.value;
+        renderListAndDetail();
+      };
+      document.getElementById("subfilter-select").onchange = e => {
+        curSubfilter = e.target.value;
+        renderListAndDetail();
+      };
+      document.getElementById("search-input").oninput = e => {
+        curSearch = e.target.value;
+        renderListAndDetail();
+      };
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const wantSuite = urlParams.get("suite");
+      const firstSuite = (wantSuite && manifest.suites.some(s => s.suite_name === wantSuite))
+        ? wantSuite
+        : manifest.suites[0].suite_name;
+      await loadSuite(firstSuite);
+    }
+
+    init().catch(err => {
+      document.getElementById("detail-panel").innerHTML =
+        `<div class="loading-msg" style="color:#9e2a2b;">Failed to load trace manifest: ${esc(err.message)}</div>`;
+    });
+  </script>
+</body>
+</html>
