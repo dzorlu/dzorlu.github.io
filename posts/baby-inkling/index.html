@@ -423,7 +423,7 @@ div.csl-indent {
 <div class="paper-abstract">
 <p><span class="paper-abstract-label">Abstract</span></p>
 <p>A reasoning language model can spend extra test-time compute either by writing intermediate steps out as discrete chain-of-thought tokens or by looping hidden states repeatedly through shared Transformer layers in place. Making those extra passes productive requires <strong>looping efficiency</strong>—flowing and retaining intermediate deductions across passes without overwriting original prompt clues or inflating key-value memory. To study how cross-pass state carry, verbal chains of thought, and adaptive halting interact at compact scale without pretraining from scratch, we prune pretrained Inkling-2-Mini into <strong>Inkling Baby</strong>, a 1.97B looped Mixture-of-Experts model on a fixed 10-layer key-value cache. Replacing the parent model’s between-pass residual reset with a four-lane residual highway unlocks stable inference from one to sixteen passes without needing auxiliary gated-delta memory tables, while a single post-hoc linear exit head evaluates each token at candidate exits.</p>
-<p>Evaluating fixed and adaptive loop schedules across seven benchmarks under both direct answers and chains of thought reveals a sharp structural split. When all premises already sit in the prompt, direct answers outperform verbal scratchpads across every closed-context benchmark—climbing up to sixteen passes on multi-hop lookups and larger logic grids while smaller tasks saturate at one to four passes, and pruned closed-book factual recall stays near random chance across all depths. When intermediate board states or arithmetic steps must be tracked sequentially, chains of thought become essential, yet loop depth follows an inverted-U: one pass collapses into repetitive loops, four passes reach peak accuracy, and sixteen passes contract trace lengths early. Fitting our post-hoc linear exit head avoids the sixteen-pass collapse of online gate training, scales query passes progressively across lookup hops, and lands chain-of-thought decoding in the interior pass window while isolating prompt-prefill synchronization as the next algorithmic bottleneck.</p>
+<p>Evaluating fixed and adaptive loop schedules across seven benchmarks under both direct answers and chains of thought reveals a sharp structural split. When all premises already sit in the prompt, direct answers outperform verbal scratchpads across every closed-context benchmark—climbing up to sixteen passes on multi-hop lookups and larger logic grids while smaller tasks saturate at one to four passes, and pruned closed-book factual recall stays near random chance across all depths. When intermediate arithmetic steps must be tracked sequentially, chains of thought become essential while multi-move spatial box pushing remains near floor at compact scale, and chain-of-thought loop depth follows an inverted-U: one pass collapses into repetitive loops, four passes reach peak accuracy on most suites, and sixteen passes contract trace lengths early. Fitting our post-hoc linear exit head avoids the sixteen-pass collapse of online gate training, scales query passes progressively across lookup hops, and lands chain-of-thought decoding in the interior pass window while isolating prompt-prefill synchronization as the next algorithmic bottleneck.</p>
 </div>
 <section id="introduction" class="level2">
 <h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
@@ -432,8 +432,8 @@ div.csl-indent {
 <p>Holding this 1.97B model fixed across all experiments lets us isolate how in-place recurrence, verbal chains of thought, and <strong>one 2.3K-parameter post-hoc linear exit head</strong> interact without scale or dataset confounds (Figure 1, Table 1):</p>
 <ul>
 <li><strong>In-place looping and chains of thought divide cleanly by task structure.</strong> When every clue already resides in the prompt, direct answers outperform verbal chains of thought across every closed-context benchmark—climbing up to sixteen passes on multi-hop lookups and larger logic grids while smaller closed-context tasks saturate at one to four passes, and closed-book factual recall remains at the random-chance floor across all loop depths.</li>
-<li><strong>Sequential chains of thought require moderate loop depth rather than maximum recurrence.</strong> Multi-move box pushing and multi-digit word math fail without verbal chains of thought at every pass count, yet inside chain-of-thought decoding loop depth follows an inverted-U: one pass falls into verbatim repetition before finishing a deduction, four passes unlock coherent multi-step traces, and sixteen passes contract generated traces early on four of five suites.</li>
-<li><strong>A post-hoc linear exit head scales recurrence with lookup difficulty and stabilizes decoding, while exposing a prefill synchronization gap.</strong> Joint online gate training collapses to maximum passes, whereas fitting a frozen-backbone linear readout <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> increases query passes progressively across required lookup hops and lands chain-of-thought decoding in the interior pass window to beat both one-pass and sixteen-pass extremes, while showing that unsynchronized early exits across prompt tokens degrade multi-hop lookup relative to uniform prefill.</li>
+<li><strong>Sequential chains of thought require moderate loop depth rather than maximum recurrence.</strong> Multi-step word math fails without verbal chains of thought across all pass counts and multi-move box pushing remains near floor at compact scale, while inside chain-of-thought decoding loop depth follows an inverted-U across three of the four active suites: one pass falls into verbatim repetition before finishing a deduction, four passes unlock coherent multi-step traces, and sixteen passes contract generated traces early.</li>
+<li><strong>A post-hoc linear exit head scales recurrence with lookup difficulty and stabilizes decoding, while exposing a prefill synchronization gap.</strong> Joint online gate training collapses to maximum passes, whereas fitting a frozen-backbone linear readout <span class="citation" data-cites="popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[8]</a></span> increases query passes progressively across required lookup hops and lands chain-of-thought decoding in the interior pass window to beat one-pass decoding across active suites and outperform sixteen-pass decoding on three of five benchmarks, while showing that unsynchronized early exits across prompt tokens degrade multi-hop lookup relative to uniform prefill.</li>
 </ul>
 <style>
 .bi-ds-fig {
@@ -477,7 +477,7 @@ body.quarto-dark .bi-ds-fig {
 </style>
 
 <div class="bi-ds-fig">
-  <svg viewbox="0 0 970 326" role="img" aria-label="Panel A contrasts multi-hop No-CoT scaling (N-Hop-1600 rising from 15.4% to 52.1% to 59.9%) against sequential CoT scaling (5-suite mean peaking at 23.8% at 4 passes). Panel B plots chosen query passes scaling from 6.8 passes at 1 hop up to 15.1 passes at 16 hops.">
+  <svg viewbox="0 0 970 326" role="img" aria-label="Panel A contrasts multi-hop No-CoT scaling (N-Hop-1600 rising from 15.4% to 52.1% to 59.9%) against sequential CoT scaling (5-suite mean peaking at 19.3% at 4 passes before dropping to 15.7% at 16 passes). Panel B plots chosen query passes scaling from 6.8 passes at 1 hop up to 15.1 passes at 16 hops.">
     <!-- Panel A -->
     <text x="60" y="18" fill="var(--r-ink)" font-size="12.6" font-weight="800">A. Two Loop-Depth Regimes: Multi-Hop No-CoT vs. CoT</text>
     <text x="60" y="34" fill="var(--r-muted)" font-size="10.3">Multi-hop lookup climbs to 16 passes · CoT generation peaks at 4 passes</text>
@@ -504,11 +504,11 @@ body.quarto-dark .bi-ds-fig {
     <text x="242.0" y="92.2" text-anchor="end" fill="var(--ds-nc)" font-size="10.3" font-weight="800">N-Hop-1600 No-CoT: 52.1% @ 4p</text>
     <text x="422.0" y="66.0" text-anchor="end" fill="var(--ds-nc)" font-size="10.5" font-weight="800">59.9% (3.9× over 1p)</text>
 
-    <polyline points="74.0,256.5 251.0,198.3 428.0,224.6" fill="none" stroke="var(--ds-cot)" stroke-width="3.2" stroke-linejoin="round"></polyline>
-    <circle cx="74.0" cy="256.5" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="251.0" cy="198.3" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="428.0" cy="224.6" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
-    <text x="85.0" y="260.5" fill="var(--ds-cot)" font-size="10.0" font-weight="700">6.4% (repeats)</text>
-    <text x="251.0" y="187.3" text-anchor="middle" fill="var(--ds-cot)" font-size="10.3" font-weight="800">Sequential CoT Mean: 23.8% Peak</text>
-    <text x="422.0" y="241.6" text-anchor="end" fill="var(--ds-cot)" font-size="9.9" font-weight="700">15.9% (truncates chains)</text>
+    <polyline points="74.0,263.4 251.0,213.2 428.0,225.3" fill="none" stroke="var(--ds-cot)" stroke-width="3.2" stroke-linejoin="round"></polyline>
+    <circle cx="74.0" cy="263.4" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="251.0" cy="213.2" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle><circle cx="428.0" cy="225.3" r="4.7" fill="var(--ds-cot)" stroke="var(--r-bg)" stroke-width="1.4"></circle>
+    <text x="85.0" y="267.4" fill="var(--ds-cot)" font-size="10.0" font-weight="700">4.4% (repeats)</text>
+    <text x="251.0" y="202.2" text-anchor="middle" fill="var(--ds-cot)" font-size="10.3" font-weight="800">Sequential CoT Mean: 19.3% Peak</text>
+    <text x="422.0" y="242.3" text-anchor="end" fill="var(--ds-cot)" font-size="9.9" font-weight="700">15.7% (truncates chains)</text>
 
     <!-- Panel B -->
     <text x="546" y="18" fill="var(--r-ink)" font-size="12.6" font-weight="800">B. Adaptive Exit Scales Loops With Lookup Difficulty</text>
@@ -579,7 +579,7 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;"><strong>56.7%</strong> / 8.3%</td>
 <td style="text-align: right;">30.9% / 5.1%</td>
 <td style="text-align: right;">2.5% / 4.2%</td>
-<td style="text-align: right;">1.9% / 10.2%</td>
+<td style="text-align: right;">0.9% / 0.0%</td>
 </tr>
 <tr class="even">
 <td>Fixed 4p</td>
@@ -590,7 +590,7 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;">50.0% / <strong>48.3%</strong></td>
 <td style="text-align: right;"><strong>36.0%</strong> / 19.4%</td>
 <td style="text-align: right;"><strong>5.8%</strong> / <strong>15.0%</strong></td>
-<td style="text-align: right;">1.9% / <strong>23.2%</strong></td>
+<td style="text-align: right;">0.9% / <strong>0.9%</strong></td>
 </tr>
 <tr class="odd">
 <td>Fixed 16p</td>
@@ -601,7 +601,7 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;">48.3% / 38.3%</td>
 <td style="text-align: right;">32.3% / 17.7%</td>
 <td style="text-align: right;">3.3% / 4.2%</td>
-<td style="text-align: right;">0.9% / 1.9%</td>
+<td style="text-align: right;">0.9% / <strong>0.9%</strong></td>
 </tr>
 <tr class="even" style="border-top: 1.6px solid #9c9a92;">
 <td>Token-Adaptive</td>
@@ -612,7 +612,7 @@ body.quarto-dark .bi-ds-fig {
 <td style="text-align: right;">48.3% / 40.0%</td>
 <td style="text-align: right;">34.9% / <strong>20.0%</strong></td>
 <td style="text-align: right;">5.0% / 9.2%</td>
-<td style="text-align: right;"><strong>3.7%</strong> / 12.0%</td>
+<td style="text-align: right;"><strong>3.7%</strong> / 0.0%</td>
 </tr>
 </tbody>
 </table>
@@ -770,7 +770,7 @@ body.quarto-dark .ci-pass-widget {
 
     <!-- Panel B -->
     <text x="546" y="18" fill="var(--r-ink)" font-size="12.3" font-weight="800">B. CoT Decoding: Adaptive Exit vs. Fixed Passes</text>
-    <text x="546" y="34" fill="var(--r-muted)" font-size="10.1">2.3K linear head lands in 2.6–6.0 decode passes, beating 1p (5/5) &amp; 16p (4/5 &amp; mean)</text>
+    <text x="546" y="34" fill="var(--r-muted)" font-size="10.1">2.3K linear head exits in 2.6–6.0 passes · beats 1p (4/4 active) &amp; 16p (3/5 suites)</text>
     <line x1="546" y1="278" x2="956" y2="278" stroke="var(--r-line)" stroke-width="1.2"></line>
     <text x="537" y="281.5" text-anchor="end" fill="var(--r-muted)" font-size="10">0%</text>
     <line x1="546" y1="218.5" x2="956" y2="218.5" stroke="var(--r-line)" stroke-width="1" stroke-dasharray="3,3"></line>
@@ -803,12 +803,12 @@ body.quarto-dark .ci-pass-widget {
     <text x="730.1" y="82.4" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">48</text>
     <text x="711.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">Einstein</text>
     <text x="711.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(2.6p)</text>
-    <rect x="755.0" y="237.6" width="11.0" height="40.4" rx="1.8" fill="var(--cp-p1)"></rect>
-    <rect x="767.2" y="270.7" width="11.0" height="7.3" rx="1.8" fill="var(--cp-p16bar)"></rect>
-    <rect x="779.4" y="230.3" width="11.0" height="47.7" rx="1.8" fill="var(--cp-ad)"></rect>
-    <text x="784.9" y="226.3" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">12</text>
-    <rect x="791.6" y="186.2" width="11.0" height="91.8" rx="1.8" fill="var(--cp-p4)"></rect>
-    <text x="797.1" y="182.2" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">23</text>
+    <rect x="755.0" y="278.0" width="11.0" height="0.0" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="767.2" y="274.3" width="11.0" height="3.7" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="779.4" y="278.0" width="11.0" height="0.0" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="784.9" y="274.0" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">0</text>
+    <rect x="791.6" y="274.3" width="11.0" height="3.7" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="797.1" y="270.3" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">1</text>
     <text x="778.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">SokoBench</text>
     <text x="778.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(4.5p)</text>
     <rect x="822.0" y="261.5" width="11.0" height="16.5" rx="1.8" fill="var(--cp-p1)"></rect>
@@ -819,12 +819,12 @@ body.quarto-dark .ci-pass-widget {
     <text x="864.1" y="214.5" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">15</text>
     <text x="845.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">GSM8K</text>
     <text x="845.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(6.0p)</text>
-    <rect x="889.0" y="252.6" width="11.0" height="25.4" rx="1.8" fill="var(--cp-p1)"></rect>
-    <rect x="901.2" y="214.9" width="11.0" height="63.1" rx="1.8" fill="var(--cp-p16bar)"></rect>
-    <rect x="913.4" y="208.0" width="11.0" height="70.0" rx="1.8" fill="var(--cp-ad)"></rect>
-    <text x="918.9" y="204.0" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">18</text>
-    <rect x="925.6" y="183.8" width="11.0" height="94.2" rx="1.8" fill="var(--cp-p4)"></rect>
-    <text x="931.1" y="179.8" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">24</text>
+    <rect x="889.0" y="260.7" width="11.0" height="17.3" rx="1.8" fill="var(--cp-p1)"></rect>
+    <rect x="901.2" y="215.7" width="11.0" height="62.3" rx="1.8" fill="var(--cp-p16bar)"></rect>
+    <rect x="913.4" y="217.6" width="11.0" height="60.4" rx="1.8" fill="var(--cp-ad)"></rect>
+    <text x="918.9" y="213.6" text-anchor="middle" fill="var(--cp-ad)" font-size="8.0" font-weight="800">15</text>
+    <rect x="925.6" y="201.4" width="11.0" height="76.6" rx="1.8" fill="var(--cp-p4)"></rect>
+    <text x="931.1" y="197.4" text-anchor="middle" fill="var(--cp-p4)" font-size="8.0" font-weight="800">19</text>
     <text x="912.8" y="297" text-anchor="middle" fill="var(--r-ink)" font-size="9.2" font-weight="700">5-Suite Mean</text>
     <text x="912.8" y="310" text-anchor="middle" fill="var(--cp-ad)" font-size="8.4" font-weight="700">(4.3p)</text>
 
@@ -832,7 +832,7 @@ body.quarto-dark .ci-pass-widget {
   </svg>
 
   <div class="ci-pass-cap">
-    <strong>Figure 2.</strong> Fixed-pass scaling versus per-token adaptive halting across lookup and chain-of-thought regimes. <strong>(A)</strong> Uniform multi-pass recurrence scales <em>No-CoT</em> multi-hop lookup from 1 to 8 hops, whereas unsynchronized per-token prefill exits drop off past 2 hops. <strong>(B)</strong> Across all five <em>CoT</em> suites, the post-hoc 2.3K linear exit head lands in 2.6 to 6.0 decode passes to outperform Fixed 1p on every suite and Fixed 16p on four of five suites plus the five-suite mean, while remaining below Fixed 4p on average.
+    <strong>Figure 2.</strong> Fixed-pass scaling versus per-token adaptive halting across lookup and chain-of-thought regimes. <strong>(A)</strong> Uniform multi-pass recurrence scales <em>No-CoT</em> multi-hop lookup from 1 to 8 hops, whereas unsynchronized per-token prefill exits drop off past 2 hops. <strong>(B)</strong> Across the five <em>CoT</em> suites, the post-hoc 2.3K linear exit head lands in 2.6 to 6.0 decode passes to outperform Fixed 1p on all four active suites plus the five-suite mean and beat Fixed 16p on Einstein, BIG-Bench Hard, and GSM8K, while remaining below Fixed 4p on average.
   </div>
 </div>
 
@@ -879,14 +879,14 @@ body.quarto-dark .ci-pass-widget {
 <tr class="odd">
 <td>SokoBench-108</td>
 <td class="grp-left" style="text-align: right;">640 / 100.0%</td>
-<td style="text-align: right;">567 / 89.8%</td>
-<td style="text-align: right;">185 / 8.3%</td>
-<td class="grp-left" style="text-align: right;">456 / 57.4%</td>
+<td style="text-align: right;">580 / 89.8%</td>
+<td style="text-align: right;">188 / 5.6%</td>
+<td class="grp-left" style="text-align: right;">448 / 52.8%</td>
 </tr>
 </tbody>
 </table>
-<p>When intermediate states must be written out step by step, the regime reverses. Direct answers stay near zero across all pass counts on <strong>SokoBench-108</strong> box pushing and <strong>GSM8K-120</strong> arithmetic <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span>, because tracking changing board coordinates or multi-digit carries across many moves requires an explicit external scratchpad. Pairing verbal chains of thought with four core passes per token unlocks multi-step progress on both tasks—though Sokoban solves at 1.97B scale rely on standard board simulation where invalid wall bumps act as no-ops rather than collision-free move sequences, and multi-digit math remains capacity-limited relative to larger frontier models.</p>
-<p>Table 2 reveals the exact generation dynamics behind the chain-of-thought <strong>inverted-U</strong> in Figure 1A. At a single pass, shallow per-token features cannot maintain multi-sentence state tracking and degenerate into verbatim repetition loops across the majority of problems. Moving to four passes cuts repetition sharply and produces peak solve rates on four of the five chain-of-thought suites. Pushing every generated word to sixteen passes, however, contracts average trace length across every suite—shrinking traces to roughly one-third to two-thirds of the four-pass length on four of the five benchmarks and mirroring a slight late-step rise in sixteen-pass chain-of-thought training cross-entropy—which aborts valid deductions prematurely on SokoBench, GSM8K, Einstein, and BIG-Bench Hard while helping only verbose WildEval traces finish more often before the generation cap.</p>
+<p>When intermediate states must be tracked step by step, the regime shifts. Direct answers stay near zero across all pass counts on <strong>GSM8K-120</strong> arithmetic <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span> and <strong>SokoBench-108</strong> box pushing. Pairing verbal chains of thought with four core passes per token unlocks multi-step arithmetic on GSM8K, whereas multi-move Sokoban planning stays near floor under boxed-move verification—solving only isolated short boards in direct mode while chain-of-thought rollouts either hit the generation cap at shallow depth or close invalid move lists early at sixteen passes, marking a clear horizon boundary alongside closed-book MMLU at 1.97B scale.</p>
+<p>Table 2 reveals the exact generation dynamics behind the chain-of-thought <strong>inverted-U</strong> in Figure 1A. At a single pass, shallow per-token features cannot maintain multi-sentence state tracking and degenerate into verbatim repetition loops across the majority of problems. Moving to four passes cuts repetition sharply and produces peak solve rates on Einstein, BIG-Bench Hard, and GSM8K. Pushing every generated word to sixteen passes, however, contracts average trace length across every suite—shrinking traces to roughly one-third to two-thirds of the four-pass length on four of the five benchmarks and mirroring a slight late-step rise in sixteen-pass chain-of-thought training cross-entropy—which aborts valid deductions prematurely on GSM8K, Einstein, and BIG-Bench Hard while helping only verbose WildEval traces finish more often before the generation cap.</p>
 </section>
 <section id="evaluating-the-post-hoc-2.3k-linear-exit-head" class="level3">
 <h3 class="anchored" data-anchor-id="evaluating-the-post-hoc-2.3k-linear-exit-head">2. Evaluating the Post-Hoc 2.3K Linear Exit Head</h3>
@@ -983,19 +983,19 @@ body.quarto-dark .ci-pass-widget {
 <tr class="odd">
 <td>SokoBench-108</td>
 <td class="grp-left" style="text-align: right;">8.00p</td>
-<td style="text-align: right;">4.05p</td>
-<td style="text-align: right;">4.54p</td>
-<td style="text-align: right;">11.01p</td>
-<td class="grp-left" style="text-align: right;">638G</td>
+<td style="text-align: right;">3.99p</td>
+<td style="text-align: right;">4.52p</td>
+<td style="text-align: right;">11.00p</td>
+<td class="grp-left" style="text-align: right;">645G</td>
 <td style="text-align: right;">1,874G</td>
-<td style="text-align: right;">1,340G</td>
-<td class="grp-left" style="text-align: right;">2,152G</td>
-<td style="text-align: right;">2,744G</td>
+<td style="text-align: right;">1,337G</td>
+<td class="grp-left" style="text-align: right;">2,189G</td>
+<td style="text-align: right;">2,711G</td>
 </tr>
 </tbody>
 </table>
-<p>On <strong>query boundaries and autoregressive decode tokens</strong>, the post-hoc linear head adapts depth meaningfully without task or mode flags. Across <strong>N-Hop-1600</strong>, chosen passes at the final query token increase progressively across required hop tiers (Figure 1B), while direct-answer query and decode budgets stay lean on <strong>MMLU-200</strong> and <strong>BIG-Bench Hard</strong>. During chain-of-thought generation, the exact same linear head lands automatically inside the interior two-to-six pass window across all five suites (Figure 2B, Table 3), beating Fixed 1p on every suite, beating Fixed 16p on four of five suites plus the five-suite mean, and edging past Fixed 4p on <strong>BIG-Bench Hard</strong> chains of thought and <strong>WildEval</strong> direct answers.</p>
-<p>Table 1, Figure 2A, and Table 3 also isolate a clear <strong>negative result on per-token prompt prefill exits</strong>. Even though the linear head saves substantial compute relative to Fixed 16p across every benchmark, Fixed 4p beats Token-Adaptive in accuracy on nine of twelve evaluations and uses fewer total problem FLOPs on all twelve. Two prompt-prefill effects drive that gap: first, because calibration supervises sampled prompt tokens on predicting the immediately next prompt word, unpredictable interior prompt words average roughly eleven prefill passes across benchmarks; second, on <strong>N-Hop-1600</strong>, letting earlier dictionary tokens halt and freeze their keys and values at shallow passes while the final query token loops deeply disrupts multi-hop composition past two hops compared with synchronized four- or sixteen-pass prefill. Keeping prompt prefill synchronized at a shared pass depth—or supervising prompt exits directly on downstream answer loss—while running per-token adaptive exit on generated tokens is the direct implication.</p>
+<p>On <strong>query boundaries and autoregressive decode tokens</strong>, the post-hoc linear head adapts depth meaningfully without task or mode flags. Across <strong>N-Hop-1600</strong>, chosen passes at the final query token increase progressively across required hop tiers (Figure 1B), while direct-answer query and decode budgets stay lean on <strong>MMLU-200</strong> and <strong>BIG-Bench Hard</strong>. During chain-of-thought generation, the exact same linear head lands automatically inside the interior two-to-six pass window across all five suites (Figure 2B, Table 3), outperforming Fixed 1p on all four active chain-of-thought benchmarks plus the five-suite mean, beating Fixed 16p on Einstein, BIG-Bench Hard, and GSM8K, and edging past Fixed 4p on <strong>BIG-Bench Hard</strong> chains of thought and <strong>WildEval</strong> direct answers.</p>
+<p>Table 1, Figure 2A, and Table 3 also isolate a clear <strong>negative result on per-token prompt prefill exits</strong>. Even though the linear head saves substantial compute relative to Fixed 16p across every benchmark, Fixed 4p beats Token-Adaptive in accuracy on nine of twelve evaluations and uses fewer total problem FLOPs on all twelve. Two prompt-prefill effects drive that gap: first, because calibration supervises sampled prompt tokens on predicting the immediately next prompt word, unpredictable syllable prefixes inside prompts loop heavily and pull average prefill depth near eleven passes across benchmarks; second, on <strong>N-Hop-1600</strong>, value-ending tokens right before deterministic newlines already achieve near-zero next-token loss in a single pass and halt early, freezing shallow key-value entries that disrupt multi-hop composition past two hops. Because the lookup query appears after all dictionary tables, no strictly causal per-token gate can know which table row will be queried; synchronizing all prompt tokens to the final query token’s exit decision on the exact same weights immediately recovers N-Hop accuracy close to Fixed 16p while preserving per-token adaptive decoding.</p>
 </section>
 </section>
 <section id="how-inkling-baby-works" class="level2">
@@ -1760,7 +1760,7 @@ body.quarto-dark .bi-qx-fig {
 <p>Every training split, post-hoc calibration split, and evaluation suite enforces zero prompt overlap through full-string SHA-256 hashing and disjoint procedural entity pools.</p>
 <ul>
 <li><strong>Training and post-hoc calibration splits.</strong> Stage 1 distills general language, math, code, and chat fluency from the frozen parent alongside on-policy rollouts <span class="citation" data-cites="agarwal2024gkd ko2024distillm"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[23]</a>, <a href="#ref-ko2024distillm" role="doc-biblioref">[24]</a></span>. Stage 2A packs balanced direct-answer problems (multi-hop dictionary lookups, procedural Einstein puzzles, ARC-AGI-1 training grids, modular chains, Countdown, small Sudoku boards, Knights-and-Knaves, and multiple-choice questions) alongside verified chain-of-thought traces on disjoint training instances from math, symbolic logic, constraint grids, and random box-pushing boards. Stage 2B fits the linear exit head on held-out calibration microbatches weighting chain-of-thought tokens, direct-answer tokens, and subsampled interior prompt tokens.</li>
-<li><strong>Seven-benchmark evaluation protocol.</strong> Table 5 lists all seven evaluated suites—<strong>N-Hop-1600</strong> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, <strong>MMLU-200</strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span>, <strong>WildEval/ZebraLogic</strong> <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span>, <strong>Einstein-60</strong>, <strong>BIG-Bench Hard</strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[10]</a></span>, <strong>GSM8K-120</strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span>, and <strong>SokoBench-108</strong>—where MMLU, WildEval, and BIG-Bench Hard are purely out-of-distribution task families unseen during Stage 2. All four schedules (Fixed 1p, Fixed 4p, Fixed 16p, and Token-Adaptive) run greedy decoding under identical chat templates: direct answers condition on an open boxed prefix, while chains of thought generate up to a uniform token cap before emitting a boxed answer.</li>
+<li><strong>Seven-benchmark evaluation protocol.</strong> Table 5 lists all seven evaluated suites—<strong>N-Hop-1600</strong> <span class="citation" data-cites="tinker2026varloop"><a href="#ref-tinker2026varloop" role="doc-biblioref">[7]</a></span>, <strong>MMLU-200</strong> <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[11]</a></span>, <strong>WildEval/ZebraLogic</strong> <span class="citation" data-cites="lin2025zebralogic"><a href="#ref-lin2025zebralogic" role="doc-biblioref">[9]</a></span>, <strong>Einstein-60</strong>, <strong>BIG-Bench Hard</strong> <span class="citation" data-cites="suzgun2023bbh"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[10]</a></span>, <strong>GSM8K-120</strong> <span class="citation" data-cites="cobbe2021gsm8k"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[12]</a></span>, and <strong>SokoBench-108</strong>—where MMLU, WildEval, and BIG-Bench Hard are purely out-of-distribution task families unseen during Stage 2. All four schedules (Fixed 1p, Fixed 4p, Fixed 16p, and Token-Adaptive) run greedy decoding under identical chat templates: direct answers condition on an open boxed prefix, while chains of thought generate up to a uniform token cap before emitting a boxed answer. Item-level prompts, generated traces, and per-token pass choices are browsable in our <a href="https://tinkerings.dev/posts/baby-inkling/traces/">interactive evaluation trace explorer</a>.</li>
 </ul>
 <table class="caption-top table">
 <caption><strong>Table 5.</strong> Seven evaluated benchmarks, item counts, evaluation modes, and exact grading criteria.</caption>
@@ -1821,7 +1821,7 @@ body.quarto-dark .bi-qx-fig {
 <td style="text-align: right;">108</td>
 <td>No-CoT &amp; CoT</td>
 <td>1–24 move Sokoban boards</td>
-<td>Simulated board solve rate</td>
+<td>Boxed move board solve rate</td>
 </tr>
 </tbody>
 </table>
@@ -1834,8 +1834,8 @@ body.quarto-dark .bi-qx-fig {
 <section id="limitations-and-future-work" class="level2">
 <h2 class="anchored" data-anchor-id="limitations-and-future-work">Limitations and Future Work</h2>
 <ul>
-<li><strong>Synchronized or answer-supervised prompt prefill.</strong> Applying local next-word exit decisions independently across prompt words inflates prompt FLOPs relative to Fixed 4p and interrupts multi-hop prompt composition past two hops. Pairing sequence-synchronized prompt prefill (or differentiable prompt halting supervised directly by downstream answer cross-entropy) with per-token adaptive decoding is the most direct architectural improvement.</li>
-<li><strong>Parametric knowledge, arithmetic scale, and Sokoban move precision.</strong> Pruning over nine-tenths of expert parameters removes closed-book MMLU knowledge and leaves compact multi-digit arithmetic capacity modest even at four chain-of-thought passes, while SokoBench chain-of-thought solves rely on standard wall-bump no-op simulation rather than collision-free action lists.</li>
+<li><strong>Query-synchronized or query-conditioned prompt prefill.</strong> Applying local next-word exit decisions independently across prompt words inflates prompt FLOPs on unpredictable prefixes while halting deterministic value-ending tokens at one pass, interrupting multi-hop prompt composition past two hops. Because causal prefill cannot observe a trailing query while reading earlier tables, pairing query-synchronized prompt prefill (or query-conditioned re-looping) with per-token adaptive decoding is the direct architectural remedy.</li>
+<li><strong>Parametric knowledge, arithmetic scale, and multi-move spatial search.</strong> Pruning over nine-tenths of expert parameters removes closed-book MMLU knowledge, leaves compact multi-digit arithmetic capacity modest at four chain-of-thought passes, and leaves multi-move Sokoban planning near floor without external search because compact thinking rollouts either hit the token limit at shallow depth or close invalid boxed move sequences early at sixteen passes.</li>
 <li><strong>On-policy chain-of-thought budget optimization.</strong> Stage-2 training used a compact single-GPU packed-token budget under teacher-forced multi-exit cross-entropy; training on-policy rollouts under a joint accuracy and total pass-token compute objective can further align loop depth with scratchpad length.</li>
 </ul>
 </section>
