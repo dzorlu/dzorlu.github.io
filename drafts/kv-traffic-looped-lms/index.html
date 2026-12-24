@@ -1,0 +1,2678 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Deniz Zorlu">
+<meta name="dcterms.date" content="2026-12-24">
+<meta name="description" content="How per-loop caches, last-loop memory, lazy prefill deepening, and diagonal parallel loops move information across tokens and passes.">
+
+<title>Following the KV Traffic in Looped Language Models – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-0d8f07f163e5819598fa13dc17485fe4.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-19ee89c8b1cb7e19c39e620da3b41804.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-0d8f07f163e5819598fa13dc17485fe4.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" id="toc-the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" class="nav-link" data-scroll-target="#the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory">1. The Basic 2D Grid: Per-Loop KV vs.&nbsp;Last-Loop Memory</a>
+  <ul class="collapse">
+  <li><a href="#per-loop-kv-horizontal-rows-and-flat-latent-depth" id="toc-per-loop-kv-horizontal-rows-and-flat-latent-depth" class="nav-link" data-scroll-target="#per-loop-kv-horizontal-rows-and-flat-latent-depth">Per-Loop KV: Horizontal Rows and Flat Latent Depth</a></li>
+  <li><a href="#last-loop-1x-kv-the-cross-token-staircase" id="toc-last-loop-1x-kv-the-cross-token-staircase" class="nav-link" data-scroll-target="#last-loop-1x-kv-the-cross-token-staircase">Last-Loop <code>1x</code> KV: The Cross-Token Staircase</a></li>
+  </ul></li>
+  <li><a href="#forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" id="toc-forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" class="nav-link" data-scroll-target="#forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires">2. Forward Traffic vs.&nbsp;Backward Gradients: KV Replay and Silent Latent Wires</a></li>
+  <li><a href="#prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" id="toc-prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" class="nav-link" data-scroll-target="#prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling">3. Prompt Prefill KV Traffic: Shallow Exits and SinkLoop Long-Context Scaling</a>
+  <ul class="collapse">
+  <li><a href="#why-myopic-per-token-prompt-exits-fail" id="toc-why-myopic-per-token-prompt-exits-fail" class="nav-link" data-scroll-target="#why-myopic-per-token-prompt-exits-fail">Why Myopic Per-Token Prompt Exits Fail</a></li>
+  <li><a href="#how-sinkloop-scales-8k-to-64k-contexts" id="toc-how-sinkloop-scales-8k-to-64k-contexts" class="nav-link" data-scroll-target="#how-sinkloop-scales-8k-to-64k-contexts">How SinkLoop Scales <code>8K</code> to <code>64K</code> Contexts</a></li>
+  </ul></li>
+  <li><a href="#eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" id="toc-eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" class="nav-link" data-scroll-target="#eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops">4. Eliminating the Serial Loop Latency Tax: OmegaLoop and Diagonal Loops</a>
+  <ul class="collapse">
+  <li><a href="#cross-loop-residual-and-stratified-depth-training" id="toc-cross-loop-residual-and-stratified-depth-training" class="nav-link" data-scroll-target="#cross-loop-residual-and-stratified-depth-training">1. Cross-Loop Residual and Stratified Depth Training</a></li>
+  <li><a href="#shift-residual-parallel-decoding-unfolding-loops-diagonally" id="toc-shift-residual-parallel-decoding-unfolding-loops-diagonally" class="nav-link" data-scroll-target="#shift-residual-parallel-decoding-unfolding-loops-diagonally">2. Shift-Residual Parallel Decoding: Unfolding Loops Diagonally</a></li>
+  <li><a href="#aggressive-speculative-decoding-for-exact-vertical-depth" id="toc-aggressive-speculative-decoding-for-exact-vertical-depth" class="nav-link" data-scroll-target="#aggressive-speculative-decoding-for-exact-vertical-depth">3. Aggressive Speculative Decoding for Exact Vertical Depth</a></li>
+  </ul></li>
+  <li><a href="#choosing-the-right-kv-traffic-pattern" id="toc-choosing-the-right-kv-traffic-pattern" class="nav-link" data-scroll-target="#choosing-the-right-kv-traffic-pattern">5. Choosing the Right KV Traffic Pattern</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Following the KV Traffic in Looped Language Models</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">reasoning</div>
+    <div class="quarto-category">architecture</div>
+    <div class="quarto-category">looped-transformers</div>
+    <div class="quarto-category">inference</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    How per-loop caches, last-loop memory, lazy prefill deepening, and diagonal parallel loops move information across tokens and passes.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Deniz Zorlu </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 24, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="abstract-box">
+<p><span class="abstract-label">Abstract</span></p>
+<p>Looped language models reuse one shared block of weights across multiple passes instead of stacking dozens of unique layers. Their reasoning power, memory cost, and decoding speed all depend on one rule: which key-value cache slots does each pass read and write? Placing tokens left to right and loop passes bottom to top turns every looped architecture into a simple two-dimensional traffic map. Per-loop caches isolate passes into horizontal rows, multiplying cache memory by loop depth and keeping early passes of new tokens blind to prior tokens’ final deductions. Keeping one slot per token and overwriting it on each pass instead connects tokens into a deep cross-token staircase at single-pass memory cost. Passing truncated gradients across that final-pass cache lets generated words carry silent intermediate calculations. On long prompts, pinning four initial sink tokens and lazily deepening query-selected evidence cuts prefill work by nearly two-thirds without hurting multi-hop retrieval. Finally, shifting loop inputs diagonally across adjacent tokens or verifying shallow drafts in blocks removes the serial latency tax of looped decoding.</p>
+</div>
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>A standard dense Transformer thinks once per layer as an input vector climbs a fixed stack of weights. <strong>Looped Language Models</strong> <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[1]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span> decouple computation depth from parameter count. They feed hidden states back through the same shared core block multiple times before emitting a word.</p>
+<p>At first glance, recent papers on looped memory, early exiting, silent chains of thought, and parallel loop decoding look unrelated. In practice, every one of them changes the wiring rules on the exact same two-dimensional grid:</p>
+<ul>
+<li><strong>Tokens run left to right</strong> along the sequence axis, covering prompt tokens during prefill and generated thought tokens during decoding.</li>
+<li><strong>Loop passes climb bottom to top</strong> from Pass 1 to Pass <code>P</code> inside the shared recurrent core.</li>
+<li><strong>Vertical arrows</strong> carry a single token’s residual stream upward from one pass to the next.</li>
+<li><strong>Horizontal and diagonal arrows</strong> carry <strong>key-value cache reads</strong>, letting an active cell attend to stored keys and values from earlier tokens.</li>
+</ul>
+<p>Following those cross-column key-value arrows makes four architectural behaviors immediately clear. First, it shows why horizontal per-loop caches prevent latent deductions from chaining across tokens. Second, it shows when a <code>1x</code> last-loop cache becomes a live latent reasoning wire. Third, it explains why naive per-token prompt exits break multi-hop lookup while <strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span> scales long contexts. Fourth, it reveals how <strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span> removes the serial latency tax of multi-pass decoding.</p>
+</section>
+<section id="the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" class="level2">
+<h2 class="anchored" data-anchor-id="the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory">1. The Basic 2D Grid: Per-Loop KV vs.&nbsp;Last-Loop Memory</h2>
+<p>Every time a token runs through the shared core on Pass <code>p</code>, each attention layer projects fresh key and value vectors. Two questions govern the rest of the model. Where do those vectors live in memory, and which row are future tokens allowed to read?</p>
+<p>Figure 1 lets you step through prompt prefill, thought-token decoding, and backward training gradients across the three main key-value rules.</p>
+<style>
+.kvt-w1 {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --c-blue: #0284c7;
+  --c-blue-bg: #e0f2fe;
+  --c-teal: #0d9488;
+  --c-teal-bg: #ccfbf1;
+  --c-amber: #d97706;
+  --c-amber-bg: #fef3c7;
+  --c-purple: #7c3aed;
+  --c-purple-bg: #ede9fe;
+  --c-red: #dc2626;
+  --c-red-bg: #fee2e2;
+  --c-dim: #cbd5e1;
+
+  margin: 1.45rem 0 1.85rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 16px 18px 14px;
+  color: var(--r-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+body.quarto-dark .kvt-w1 {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --c-blue: #38bdf8;
+  --c-blue-bg: #0c2d48;
+  --c-teal: #2dd4bf;
+  --c-teal-bg: #112e2b;
+  --c-amber: #fbbf24;
+  --c-amber-bg: #36260b;
+  --c-purple: #c084fc;
+  --c-purple-bg: #291a42;
+  --c-red: #f87171;
+  --c-red-bg: #3b1616;
+  --c-dim: #475569;
+}
+.kvt-w1-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.kvt-w1-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.kvt-w1-lbl {
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--r-muted);
+  margin-right: 4px;
+}
+.kvt-w1-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.kvt-w1-btn {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.kvt-w1-btn:hover {
+  border-color: var(--r-muted);
+}
+.kvt-w1-btn.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+.kvt-w1-step-btn {
+  background: var(--r-pill);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kvt-w1-step-btn.active {
+  background: var(--c-teal-bg);
+  color: var(--c-teal);
+  border-color: var(--c-teal);
+}
+.kvt-w1-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.kvt-w1-mcard {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 8px;
+  padding: 7px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kvt-w1-mk {
+  font: 600 0.69rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--r-muted);
+}
+.kvt-w1-mv {
+  font: 700 0.90rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--r-ink);
+}
+.kvt-w1-svgwrap {
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 10px;
+  padding: 8px 10px 6px;
+  overflow-x: auto;
+}
+.kvt-w1-svgwrap svg {
+  width: 100%;
+  min-width: 720px;
+  height: auto;
+  display: block;
+}
+.kvt-w1-callout {
+  margin-top: 10px;
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-left: 3.5px solid var(--c-teal);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  line-height: 1.52;
+  color: var(--r-ink);
+}
+.kvt-w1-cap {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--r-muted);
+  text-align: center;
+}
+.kvt-w1-cap strong { color: var(--r-ink); }
+</style>
+
+<div class="kvt-w1" id="kvtW1Root">
+  <div class="kvt-w1-top">
+    <div class="kvt-w1-row">
+      <div class="kvt-w1-btns" id="kvtW1Modes">
+        <span class="kvt-w1-lbl">KV Policy:</span>
+        <button type="button" class="kvt-w1-btn active" data-mode="per_loop">Per-Loop KV (Ouro / Inkling 2)</button>
+        <button type="button" class="kvt-w1-btn" data-mode="last_detached">Last-Loop 1x KV + Detached KV Replay</button>
+        <button type="button" class="kvt-w1-btn" data-mode="last_diff">Differentiable Last-Loop (Cases-Thomas)</button>
+      </div>
+    </div>
+    <div class="kvt-w1-row">
+      <div class="kvt-w1-btns" id="kvtW1Steps">
+        <span class="kvt-w1-lbl">Stage:</span>
+        <button type="button" class="kvt-w1-step-btn active" data-step="0">1. Prompt Prefill</button>
+        <button type="button" class="kvt-w1-step-btn" data-step="1">2. Decode Thought 1</button>
+        <button type="button" class="kvt-w1-step-btn" data-step="2">3. Decode Thought 2</button>
+        <button type="button" class="kvt-w1-step-btn" data-step="3">4. Backward Training Gradients</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kvt-w1-metrics">
+    <div class="kvt-w1-mcard">
+      <span class="kvt-w1-mk">Stored KV Slots</span>
+      <span class="kvt-w1-mv" id="kvtW1Slots">8 slots (4 per token)</span>
+    </div>
+    <div class="kvt-w1-mcard">
+      <span class="kvt-w1-mk">Active Read Arrows</span>
+      <span class="kvt-w1-mv" id="kvtW1Arrows">4 horizontal reads</span>
+    </div>
+    <div class="kvt-w1-mcard">
+      <span class="kvt-w1-mk">Stacked Full-Loop Depth</span>
+      <span class="kvt-w1-mv" id="kvtW1Depth">4 core passes</span>
+    </div>
+  </div>
+
+  <div class="kvt-w1-svgwrap">
+    <svg id="kvtW1Svg" viewbox="0 0 920 436" role="img" aria-label="Interactive 4 Tokens by 4 Loops grid comparing Per-Loop KV, Last-Loop 1x KV with Detached KV Replay, and Differentiable Last-Loop memory across prefill, decoding, and backward training gradients."></svg>
+  </div>
+
+  <div class="kvt-w1-callout" id="kvtW1Callout"></div>
+  <div class="kvt-w1-cap">
+    <strong>Figure 1.</strong> Token-by-pass KV traffic on a four-token, four-loop grid. Tokens advance left to right, loop passes climb bottom to top, vertical arrows carry one token's residual stream upward, and cross-column arrows show KV cache reads or backward training gradients.
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById("kvtW1Root");
+  if (!root) return;
+  var svg = document.getElementById("kvtW1Svg");
+  var elSlots = document.getElementById("kvtW1Slots");
+  var elArrows = document.getElementById("kvtW1Arrows");
+  var elDepth = document.getElementById("kvtW1Depth");
+  var elCallout = document.getElementById("kvtW1Callout");
+
+  var state = { mode: "per_loop", step: 0 };
+
+  var tokens = [
+    { idx: 0, title: "Token 1", sub: "Prompt: x = 7", x: 205, isPrompt: true },
+    { idx: 1, title: "Token 2", sub: "Prompt: y = x+3", x: 395, isPrompt: true },
+    { idx: 2, title: "Token 3", sub: "Thought 1", x: 585, isPrompt: false },
+    { idx: 3, title: "Token 4", sub: "Thought 2", x: 775, isPrompt: false }
+  ];
+
+  // Loop 1 at bottom, Loop 4 at top
+  var loops = [
+    { p: 1, label: "Pass 1", sub: "Base loop", y: 326 },
+    { p: 2, label: "Pass 2", sub: "Refine", y: 242 },
+    { p: 3, label: "Pass 3", sub: "Refine", y: 158 },
+    { p: 4, label: "Pass 4", sub: "Final loop", y: 74 }
+  ];
+
+  var BW = 128;
+  var BH = 46;
+
+  var captions = {
+    per_loop: [
+      "During prompt prefill, Per-Loop KV saves a separate key-value box at every pass row, consuming 8 slots across 2 prompt tokens. Pass p of Token 2 only reads Pass p of Token 1 along the same horizontal level.",
+      "When decoding Thought 1, each pass still reads horizontally from the matching pass of earlier tokens. What Token 2 figured out on Pass 4 never enters Pass 1 of Thought 1 except through the single printed word.",
+      "Decoding Thought 2 fills all 16 KV boxes (4x cache memory), yet new tokens reset to Pass-1 context instead of stacking 4 passes per token. If an easy token exited early at Pass 1, Passes 2 through 4 would face missing KV holes.",
+      "During training, backward gradients flow vertically inside each token and horizontally within the same pass row. Pass 1 of a later token sends zero gradient into Pass 4 of an earlier token, preventing cross-token latent chaining."
+    ],
+    last_detached: [
+      "During prompt prefill, tokens step upward together row by row and overwrite one KV slot per layer. Only the settled Pass-4 KV boxes remain stored, cutting persistent cache memory from 8 slots to 2 slots (1x footprint).",
+      "During Thought 1 decoding, Pass 1 reaches straight up to read the settled Pass-4 KV of Tokens 1 and 2. Starting Thought 1 from Pass-4 context stacks 4 new passes onto the 4-pass prefill for 8 sequential passes.",
+      "Thought 2 reads the settled Pass-4 KV of Thought 1, forming a 12-pass recurrent staircase across 4 stored KV slots. Every generated token adds +4 passes of sequential circuit depth at 1x memory cost.",
+      "KV Replay restores parallel GPU training in two sweeps: a no-grad pass latches Pass-4 KVs, and a second parallel pass trains against them. Because detached KV wires block cross-token gradients, silent multi-step arithmetic without written equations scores 0%."
+    ],
+    last_diff: [
+      "Prompt prefill follows the exact same 1x overwrite schedule, retaining only the settled Pass-4 KV slot per prompt token. Raw token embeddings enter only on Pass 1 so later passes do not wash out recurrent scratch state.",
+      "Thought 1 starts at Pass 1 by reading the settled Pass-4 KV slots of the prompt, reaching 8 cumulative sequential passes. Dedicated scratch capacity lets Pass 4 pack intermediate values directly into its outgoing KV vector.",
+      "Thought 2 reads Thought 1's Pass-4 KV slot, extending the latent staircase to 12 sequential passes in just 4 KV slots. Each verbal token can now carry multiple silent reasoning steps across the sequence.",
+      "Truncated cross-token KV gradients flow directly from Token 4's early passes back into Token 3's Pass-4 KV writer (6 to 10 hops). This live gradient bridge unlocks 45% cover-text arithmetic accuracy with 99-100% Jacobian-lens recoverable intermediate values."
+    ]
+  };
+
+  function getMetrics(mode, step) {
+    if (mode === "per_loop") {
+      if (step === 0) return ["8 slots (4x per token)", "4 horizontal reads", "4 passes (no P-pass stack)"];
+      if (step === 1) return ["12 slots (4x per token)", "8 horizontal reads", "4 passes (no P-pass stack)"];
+      if (step === 2) return ["16 slots (4x cache)", "12 horizontal reads", "4 passes (no P-pass stack)"];
+      return ["16 slots (4x cache)", "12 same-row grad wires", "4 passes (no cross-token bridge)"];
+    }
+    if (mode === "last_detached") {
+      if (step === 0) return ["2 slots (1x settled Pass 4)", "4 lockstep prefill reads", "4 core passes"];
+      if (step === 1) return ["3 slots (1x cache)", "8 staircase reads from Pass 4", "8 passes (4 + 4 staircase)"];
+      if (step === 2) return ["4 slots (1x cache)", "12 staircase reads from Pass 4", "12 passes (3 x 4 staircase)"];
+      return ["4 slots (latched Sweep 1)", "0 cross-token KV grads (detached)", "4 passes per token in backprop"];
+    }
+    // last_diff
+    if (step === 0) return ["2 slots (1x + Pass-1 input)", "4 lockstep prefill reads", "4 core passes"];
+    if (step === 1) return ["3 slots (1x live wire)", "8 staircase reads from Pass 4", "8 passes (4 + 4 staircase)"];
+    if (step === 2) return ["4 slots (1x live wire)", "12 staircase reads from Pass 4", "12 passes (3 x 4 staircase)"];
+    return ["4 slots (differentiable)", "12 cross-token KV grad wires", "12-pass end-to-end credit bridge"];
+  }
+
+  function activeTokenMax(step) {
+    if (step === 0) return 1;
+    if (step === 1) return 2;
+    return 3;
+  }
+
+  function loopY(p) {
+    for (var i = 0; i < loops.length; i++) {
+      if (loops[i].p === p) return loops[i].y;
+    }
+    return 326;
+  }
+
+  function render() {
+    var mode = state.mode;
+    var step = state.step;
+    var maxT = activeTokenMax(step);
+    var m = getMetrics(mode, step);
+    elSlots.textContent = m[0];
+    elArrows.textContent = m[1];
+    elDepth.textContent = m[2];
+    elCallout.textContent = captions[mode][step];
+
+    var out = [];
+    out.push('<defs>');
+    out.push('<marker id="w1-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-blue)"/></marker>');
+    out.push('<marker id="w1-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-teal)"/></marker>');
+    out.push('<marker id="w1-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-amber)"/></marker>');
+    out.push('<marker id="w1-arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-purple)"/></marker>');
+    out.push('<marker id="w1-arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-red)"/></marker>');
+    out.push('</defs>');
+
+    // Top legend strip inside SVG
+    out.push('<g transform="translate(135, 16)" font-size="10.5" font-weight="600" fill="var(--r-muted)">');
+    out.push('<line x1="0" y1="6" x2="22" y2="6" stroke="var(--c-purple)" stroke-width="2.2" marker-end="url(#w1-arr-purple)"/>');
+    out.push('<text x="28" y="10">Residual stream (upward)</text>');
+    if (step < 3) {
+      var rCol = mode === "per_loop" ? "var(--c-blue)" : "var(--c-teal)";
+      var rMk = mode === "per_loop" ? "w1-arr-blue" : "w1-arr-teal";
+      out.push('<line x1="198" y1="6" x2="222" y2="6" stroke="' + rCol + '" stroke-width="2.3" marker-end="url(#' + rMk + ')"/>');
+      out.push('<text x="228" y="10">Active KV cache read</text>');
+    } else {
+      var gCol = mode === "last_detached" ? "var(--c-red)" : "var(--c-amber)";
+      var gMk = mode === "last_detached" ? "w1-arr-red" : "w1-arr-amber";
+      out.push('<line x1="198" y1="6" x2="222" y2="6" stroke="' + gCol + '" stroke-width="2.3" stroke-dasharray="5,3" marker-end="url(#' + gMk + ')"/>');
+      out.push('<text x="228" y="10">' + (mode === "last_detached" ? "Blocked cross-token KV grad" : "Backward gradient flow") + '</text>');
+    }
+    out.push('<rect x="420" y="0" width="12" height="12" rx="3" fill="var(--c-teal-bg)" stroke="var(--c-teal)" stroke-width="1.5"/>');
+    out.push('<text x="438" y="10">Stored KV slot in GPU memory</text>');
+    out.push('</g>');
+
+    // Left Y-axis labels
+    out.push('<line x1="118" y1="350" x2="118" y2="52" stroke="var(--r-line)" stroke-width="1.4"/>');
+    for (var li = 0; li < loops.length; li++) {
+      var lp = loops[li];
+      out.push('<text x="106" y="' + (lp.y - 2) + '" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--r-ink)">' + lp.label + '</text>');
+      out.push('<text x="106" y="' + (lp.y + 13) + '" text-anchor="end" font-size="9.6" fill="var(--r-muted)">' + lp.sub + '</text>');
+      out.push('<line x1="114" y1="' + lp.y + '" x2="122" y2="' + lp.y + '" stroke="var(--r-muted)" stroke-width="1.3"/>');
+    }
+
+    // Horizontal faint guide lines
+    for (var gi = 0; gi < loops.length; gi++) {
+      out.push('<line x1="124" y1="' + loops[gi].y + '" x2="862" y2="' + loops[gi].y + '" stroke="var(--r-line)" stroke-width="0.9" stroke-dasharray="3,4" opacity="0.65"/>');
+    }
+
+    // Draw cross-column arrows BEFORE or AFTER boxes (curved / clean edges so zero text overlap)
+    if (step < 3) {
+      // Forward KV read arrows for current stage
+      if (mode === "per_loop") {
+        // Focus arrows on the active frontier token(s), fainter for earlier columns
+        for (var t = 1; t <= maxT; t++) {
+          var isFocus = (step === 0 && t === 1) || (step === 1 && t === 2) || (step === 2 && t === 3);
+          var op = isFocus ? "0.95" : "0.26";
+          var sw = isFocus ? "2.3" : "1.4";
+          for (var p = 1; p <= 4; p++) {
+            var y = loopY(p);
+            // Draw clean arrow from token t-1 to token t at same pass p
+            var x1 = tokens[t - 1].x + BW / 2 + 2;
+            var x2 = tokens[t].x - BW / 2 - 4;
+            out.push('<line x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '" stroke="var(--c-blue)" stroke-width="' + sw + '" opacity="' + op + '" marker-end="url(#w1-arr-blue)"/>');
+            // If focus and t >= 2, also show subtle curved arc from earlier tokens at Pass 4 to illustrate multi-token attend
+            if (isFocus && p === 4 && t >= 2) {
+              var sx = tokens[0].x + BW / 2 - 8;
+              var ex = tokens[t].x - BW / 2 + 6;
+              var cy = y - 34;
+              out.push('<path d="M ' + sx + ' ' + (y - BH / 2) + ' Q ' + ((sx + ex) / 2) + ' ' + cy + ' ' + ex + ' ' + (y - BH / 2 - 2) + '" fill="none" stroke="var(--c-blue)" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.7" marker-end="url(#w1-arr-blue)"/>');
+            }
+          }
+        }
+      } else {
+        // Last-Loop 1x KV forward traffic
+        // Prefill (t=1 reads t=0 row-by-row during lockstep prefill)
+        var preOp = step === 0 ? "0.92" : "0.22";
+        for (var pp = 1; pp <= 4; pp++) {
+          var py = loopY(pp);
+          out.push('<line x1="' + (tokens[0].x + BW / 2 + 2) + '" y1="' + py + '" x2="' + (tokens[1].x - BW / 2 - 4) + '" y2="' + py + '" stroke="var(--c-blue)" stroke-width="' + (step === 0 ? "2.1" : "1.3") + '" stroke-dasharray="3,3" opacity="' + preOp + '" marker-end="url(#w1-arr-blue)"/>');
+        }
+        // Decoded tokens t=2 and t=3 read ONLY Pass 4 of previous tokens!
+        for (var dt = 2; dt <= maxT; dt++) {
+          var isCur = (step === 1 && dt === 2) || (step === 2 && dt === 3);
+          var dop = isCur ? "0.96" : "0.32";
+          var sx4 = tokens[dt - 1].x + BW / 2 + 2;
+          var sy4 = loopY(4);
+          for (var dp = 1; dp <= 4; dp++) {
+            var ey = loopY(dp);
+            var ex4 = tokens[dt].x - BW / 2 - 4;
+            var sw4 = (dp === 1 && isCur) ? "2.8" : (isCur ? "1.8" : "1.3");
+            var c1x = sx4 + 26;
+            var c2x = ex4 - 24;
+            out.push('<path d="M ' + sx4 + ' ' + sy4 + ' C ' + c1x + ' ' + sy4 + ', ' + c2x + ' ' + ey + ', ' + ex4 + ' ' + ey + '" fill="none" stroke="var(--c-teal)" stroke-width="' + sw4 + '" opacity="' + dop + '" marker-end="url(#w1-arr-teal)"/>');
+          }
+        }
+      }
+    } else {
+      // Step 3: Backward Training Gradients
+      if (mode === "per_loop") {
+        for (var bt = 3; bt >= 1; bt--) {
+          for (var bp = 1; bp <= 4; bp++) {
+            var by = loopY(bp);
+            var bx1 = tokens[bt].x - BW / 2 - 2;
+            var bx2 = tokens[bt - 1].x + BW / 2 + 4;
+            out.push('<line x1="' + bx1 + '" y1="' + by + '" x2="' + bx2 + '" y2="' + by + '" stroke="var(--c-amber)" stroke-width="1.8" stroke-dasharray="5,3" opacity="0.82" marker-end="url(#w1-arr-amber)"/>');
+          }
+        }
+      } else if (mode === "last_detached") {
+        // Detached KV Replay: red dashed blocked wires with X badge at midpoint
+        for (var rt = 3; rt >= 2; rt--) {
+          var rx1 = tokens[rt].x - BW / 2 - 2;
+          var ry1 = loopY(1);
+          var rx2 = tokens[rt - 1].x + BW / 2 + 6;
+          var ry2 = loopY(4);
+          var mx = (rx1 + rx2) / 2;
+          var my = (ry1 + ry2) / 2;
+          out.push('<path d="M ' + rx1 + ' ' + ry1 + ' C ' + (rx1 - 22) + ' ' + ry1 + ', ' + (rx2 + 22) + ' ' + ry2 + ', ' + rx2 + ' ' + ry2 + '" fill="none" stroke="var(--c-red)" stroke-width="2.0" stroke-dasharray="4,4" opacity="0.75"/>');
+          out.push('<circle cx="' + mx + '" cy="' + my + '" r="10" fill="var(--c-red-bg)" stroke="var(--c-red)" stroke-width="1.5"/>');
+          out.push('<text x="' + mx + '" y="' + (my + 3.8) + '" text-anchor="middle" font-size="10.5" font-weight="800" fill="var(--c-red)">X</text>');
+        }
+      } else {
+        // Differentiable Last-Loop: live cross-token KV gradient bridge from (t, 1..4) -> (t-1, 4)
+        for (var gt = 3; gt >= 1; gt--) {
+          var gx2 = tokens[gt - 1].x + BW / 2 + 5;
+          var gy2 = loopY(4);
+          for (var gp = 1; gp <= 4; gp++) {
+            if (gt === 1 && gp < 4) continue;
+            var gx1 = tokens[gt].x - BW / 2 - 2;
+            var gy1 = loopY(gp);
+            var gsw = (gp === 1) ? "2.7" : "1.6";
+            var gop = (gp === 1) ? "0.96" : "0.52";
+            out.push('<path d="M ' + gx1 + ' ' + gy1 + ' C ' + (gx1 - 24) + ' ' + gy1 + ', ' + (gx2 + 24) + ' ' + gy2 + ', ' + gx2 + ' ' + gy2 + '" fill="none" stroke="var(--c-amber)" stroke-width="' + gsw + '" stroke-dasharray="6,3" opacity="' + gop + '" marker-end="url(#w1-arr-amber)"/>');
+          }
+        }
+      }
+    }
+
+    // Draw vertical residual / backprop arrows and cells per token
+    for (var ti = 0; ti < tokens.length; ti++) {
+      var tk = tokens[ti];
+      var isActive = ti <= maxT;
+      var colOp = isActive ? "1" : "0.26";
+
+      out.push('<g opacity="' + colOp + '">');
+
+      // Vertical arrows between passes
+      for (var vp = 1; vp <= 3; vp++) {
+        var vy1 = loopY(vp) - BH / 2 - 2;
+        var vy2 = loopY(vp + 1) + BH / 2 + 4;
+        if (step < 3) {
+          out.push('<line x1="' + tk.x + '" y1="' + vy1 + '" x2="' + tk.x + '" y2="' + vy2 + '" stroke="var(--c-purple)" stroke-width="2.1" marker-end="url(#w1-arr-purple)"/>');
+        } else {
+          // Downward gradient inside token
+          out.push('<line x1="' + tk.x + '" y1="' + (vy2 - 2) + '" x2="' + tk.x + '" y2="' + (vy1 + 2) + '" stroke="var(--c-amber)" stroke-width="2.1" stroke-dasharray="4,2.5" marker-end="url(#w1-arr-amber)"/>');
+        }
+      }
+
+      // 4 loop cells
+      for (var ci = 0; ci < loops.length; ci++) {
+        var cl = loops[ci];
+        var bx = tk.x - BW / 2;
+        var by0 = cl.y - BH / 2;
+
+        var kvStored = false;
+        if (isActive) {
+          if (mode === "per_loop") kvStored = true;
+          else kvStored = (cl.p === 4);
+        }
+
+        var fill = "var(--r-bg)";
+        var stroke = "var(--r-line)";
+        var sw0 = "1.4";
+        if (isActive) {
+          if (kvStored) {
+            fill = (mode === "per_loop") ? "var(--c-blue-bg)" : "var(--c-teal-bg)";
+            stroke = (mode === "per_loop") ? "var(--c-blue)" : "var(--c-teal)";
+            sw0 = "1.8";
+          } else {
+            fill = "var(--r-card)";
+            stroke = "var(--r-muted)";
+          }
+          if (step === 3 && mode === "last_diff" && cl.p === 4 && ti < 3) {
+            stroke = "var(--c-amber)";
+            sw0 = "2.2";
+          }
+        }
+
+        out.push('<rect x="' + bx + '" y="' + by0 + '" width="' + BW + '" height="' + BH + '" rx="8" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw0 + '"/>');
+
+        // Cell label
+        var mainTxt = "h[" + (ti + 1) + ", " + cl.p + "]";
+        out.push('<text x="' + (bx + 10) + '" y="' + (cl.y - 3) + '" font-size="11" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-ink)">' + mainTxt + '</text>');
+
+        // Sub-badge inside box
+        var subTxt = "";
+        var subCol = "var(--r-muted)";
+        if (!isActive) {
+          subTxt = "pending";
+        } else if (kvStored) {
+          if (mode === "per_loop") {
+            subTxt = "KV[p=" + cl.p + "] saved";
+            subCol = "var(--c-blue)";
+          } else if (mode === "last_detached" && step === 3) {
+            subTxt = "KV4 detached";
+            subCol = "var(--c-red)";
+          } else if (mode === "last_diff" && step === 3 && ti < 3) {
+            subTxt = "KV4 <- dL/dKV";
+            subCol = "var(--c-amber)";
+          } else {
+            subTxt = "1x KV saved";
+            subCol = "var(--c-teal)";
+          }
+        } else {
+          if (mode === "last_diff" && cl.p === 1) {
+            subTxt = "input + scratch";
+          } else {
+            subTxt = "overwritten";
+          }
+        }
+        out.push('<text x="' + (bx + 10) + '" y="' + (cl.y + 13) + '" font-size="9.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="' + subCol + '">' + subTxt + '</text>');
+      }
+
+      // Bottom column header
+      out.push('<text x="' + tk.x + '" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="var(--r-ink)">' + tk.title + '</text>');
+      out.push('<text x="' + tk.x + '" y="398" text-anchor="middle" font-size="10.2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-muted)">' + tk.sub + '</text>');
+
+      // Cumulative sequential depth pill beneath active column
+      if (isActive) {
+        var seqD = 4;
+        if (mode !== "per_loop") {
+          if (ti <= 1) seqD = 4;
+          else if (ti === 2) seqD = 8;
+          else seqD = 12;
+        }
+        var pillBg = (seqD > 4) ? "var(--c-teal-bg)" : "var(--r-card)";
+        var pillFg = (seqD > 4) ? "var(--c-teal)" : "var(--r-muted)";
+        out.push('<rect x="' + (tk.x - 46) + '" y="407" width="92" height="19" rx="9.5" fill="' + pillBg + '" stroke="' + pillFg + '" stroke-width="1.1"/>');
+        out.push('<text x="' + tk.x + '" y="420" text-anchor="middle" font-size="9.6" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="' + pillFg + '">depth: ' + seqD + 'p</text>');
+      }
+
+      out.push('</g>');
+    }
+
+    svg.innerHTML = out.join("");
+  }
+
+  var modeBtns = root.querySelectorAll("#kvtW1Modes button");
+  for (var i = 0; i < modeBtns.length; i++) {
+    modeBtns[i].addEventListener("click", function () {
+      state.mode = this.getAttribute("data-mode");
+      for (var j = 0; j < modeBtns.length; j++) modeBtns[j].classList.remove("active");
+      this.classList.add("active");
+      render();
+    });
+  }
+
+  var stepBtns = root.querySelectorAll("#kvtW1Steps button");
+  for (var k = 0; k < stepBtns.length; k++) {
+    stepBtns[k].addEventListener("click", function () {
+      state.step = parseInt(this.getAttribute("data-step"), 10);
+      for (var m = 0; m < stepBtns.length; m++) stepBtns[m].classList.remove("active");
+      this.classList.add("active");
+      render();
+    });
+  }
+
+  render();
+})();
+</script>
+
+<section id="per-loop-kv-horizontal-rows-and-flat-latent-depth" class="level3">
+<h3 class="anchored" data-anchor-id="per-loop-kv-horizontal-rows-and-flat-latent-depth">Per-Loop KV: Horizontal Rows and Flat Latent Depth</h3>
+<p>Models such as <strong>Ouro</strong> <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[5]</a></span>, and <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[1]</a></span> treat <code>P</code> loop passes like <code>P</code> untied layers in a dense model. Each token saves a separate key-value slot on every pass, multiplying total cache memory by <code>P</code>. During attention, Pass <code>p</code> of Token <code>t</code> only reads <strong>Pass <code>p</code></strong> of earlier tokens along the same horizontal row.</p>
+<p>Keeping horizontal rows isolated produces two major side effects:</p>
+<ol type="1">
+<li><strong>Early exits leave ragged cache holes.</strong> If Token 1 exits at Pass 1, Rows 2 through <code>P</code> hold empty slots when Token 2 climbs to Pass <code>P</code>. Production <code>Ouro-Thinking</code> therefore disables early exit unless skipped upper passes reuse the token’s last computed key-value pair <span class="citation" data-cites="mishra2026raggedkv prairie2026benice"><a href="#ref-mishra2026raggedkv" role="doc-biblioref">[6]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[7]</a></span>.</li>
+<li><strong>New tokens reset to shallow context.</strong> Pass 1 of Token 2 reads only Pass 1 of Token 1, so early passes never start from Token 1’s final Pass-<code>P</code> state. Even along the top row, hidden state advances by only one hop per token rather than stacking <code>P</code> passes per token <span class="citation" data-cites="zhu2026doloops chandradevan2026depth"><a href="#ref-zhu2026doloops" role="doc-biblioref">[8]</a>, <a href="#ref-chandradevan2026depth" role="doc-biblioref">[9]</a></span>.</li>
+</ol>
+</section>
+<section id="last-loop-1x-kv-the-cross-token-staircase" class="level3">
+<h3 class="anchored" data-anchor-id="last-loop-1x-kv-the-cross-token-staircase">Last-Loop <code>1x</code> KV: The Cross-Token Staircase</h3>
+<p><strong>Dory 4B</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[10]</a></span>, <strong>Elastic Latent Recurrence</strong> <span class="citation" data-cites="ladhak2026elr"><a href="#ref-ladhak2026elr" role="doc-biblioref">[11]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span>, and <strong>Inkling Baby</strong> <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span> keep one key-value slot per token in each physical layer. Each pass overwrites that slot in place so only <strong>Pass <code>P</code></strong> remains in memory.</p>
+<p>During prompt prefill, all prompt tokens climb Pass 1 through Pass <code>P</code> in lockstep, attending horizontally on each pass and keeping only their final Pass-<code>P</code> slot. Once generation begins, earlier tokens have already finished Pass <code>P</code>. Every pass of a new token, starting at Pass 1, then reads the <strong>settled Pass-<code>P</code> cache</strong> of prior tokens. New tokens no longer reset to shallow Pass-1 context. Instead, each generated thought token starts atop the prior token’s Pass-<code>P</code> state and adds <code>+P</code> passes of sequential circuit depth inside <code>1x</code> cache memory.</p>
+</section>
+</section>
+<section id="forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" class="level2">
+<h2 class="anchored" data-anchor-id="forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires">2. Forward Traffic vs.&nbsp;Backward Gradients: KV Replay and Silent Latent Wires</h2>
+<p>If last-loop memory stacks sequential circuit depth at <code>1x</code> memory cost, why is it tricky to train? Look at the diagonal arrow between Token 1 and Token 2. When Pass 1 of Token 2 waits for Pass 4 of Token 1, naive training becomes sequential token by token across the sequence.</p>
+<p><strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span> restores parallel GPU training in two sweeps across the sequence:</p>
+<ol type="1">
+<li><strong>Sweep 1 latches settled caches without gradients.</strong> All tokens run <code>P</code> passes in parallel under <code>torch.no_grad()</code> and save only their final Pass-<code>P</code> keys and values.</li>
+<li><strong>Sweep 2 trains all tokens in parallel.</strong> Every pass of every token reads the locked Pass-<code>P</code> cache from Sweep 1 while gradients flow vertically inside each token.</li>
+</ol>
+<p>Two-sweep replay trains fast and works well whenever verbal chains of thought write every intermediate step out loud <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span>. Yet look at Stage 4 of Figure 1 under Detached KV Replay. Because Sweep 1 runs without gradients, <strong>zero gradient ever crosses the key-value cache</strong> from a later reader token to an earlier writer token. Without cross-token KV gradients, Token <code>t</code> receives zero training signal telling its final pass to pack intermediate values into its key-value slot for later tokens.</p>
+<p><strong>Cases-Thomas</strong> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span> demonstrated what unlocks silent cross-token computation on <code>Dory 4B</code> across ten-step to forty-step sequential arithmetic programs. Without thought tokens, or under horizontal <code>per_loop</code> caches where early passes cannot read prior final passes, accuracy without written equations stays at <strong>zero percent</strong>.</p>
+<p>Two ingredients turn the <code>1x</code> <code>last_loop</code> cache into a live latent wire across tokens <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span>:</p>
+<ul>
+<li><strong>First-loop-only input injection.</strong> Injecting raw token embeddings only on Pass 1, or keeping separate scratch lanes, stops later passes from washing out recurrent scratch state.</li>
+<li><strong>Truncated cross-token KV gradients.</strong> Passing gradients six to ten hops back from reader queries to writer Pass-<code>P</code> caches teaches earlier tokens to store intermediate results.</li>
+</ul>
+<p>Once both conditions hold, <code>Dory 4B</code> reaches <strong>forty-five percent</strong> accuracy even while printing completely unrelated English cover text <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span>. Probing with the Jacobian lens recovers <strong>ninety-nine to one hundred percent</strong> of intermediate arithmetic values directly from the hidden states behind those cover tokens.</p>
+<p>For practical reasoning models, the goal is not hiding thoughts behind cover text. Rather, a short cross-token gradient bridge lets each chain-of-thought word carry two or three silent reasoning steps through its key-value vectors. Verbal chains of thought then stay much shorter while preserving accuracy.</p>
+<p>The PyTorch block below contrasts detached KV Replay with a truncated cross-token KV gradient bridge:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> detached_kv_replay(core, x_emb):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Sweep 1 latches settled Pass-P KVs without gradients -&gt; 0 cross-token KV grad</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> torch.no_grad():</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>        kv_settled <span class="op">=</span> run_passes_lockstep(core, x_emb)[<span class="op">-</span><span class="dv">1</span>].detach()     <span class="co"># [B, T, 2, D]</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x_emb                                                          <span class="co"># Pass-1 input</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(core.num_passes):</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> core.step(h, kv_settled, inject_input<span class="op">=</span><span class="va">False</span>)               <span class="co"># parallel in T</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> truncated_last_loop_bridge(core, x_emb, kv_prefix, window<span class="op">=</span><span class="dv">8</span>):</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Unroll across a 6-10 token window so Pass 1..P of token t backprop into</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="co"># token (t-1)'s live Pass-P KV write (with Pass-1-only input injection)</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    kv_cache <span class="op">=</span> kv_prefix.detach()</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    outs <span class="op">=</span> []</span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(x_emb.size(<span class="dv">1</span>)):</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> t <span class="op">&gt;</span> <span class="dv">0</span> <span class="kw">and</span> t <span class="op">%</span> window <span class="op">==</span> <span class="dv">0</span>:</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>            kv_cache <span class="op">=</span> kv_cache.detach()                               <span class="co"># 6-10 hop cap</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>        h_t <span class="op">=</span> x_emb[:, t : t <span class="op">+</span> <span class="dv">1</span>]                                      <span class="co"># Pass-1 input</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(core.num_passes):</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>            h_t, kv_t <span class="op">=</span> core.step_token(h_t, kv_cache, inject_input<span class="op">=</span><span class="va">False</span>)</span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        kv_cache <span class="op">=</span> torch.cat([kv_cache, kv_t], dim<span class="op">=</span><span class="dv">1</span>)                  <span class="co"># live Pass-P KV</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>        outs.append(h_t)</span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.cat(outs, dim<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" class="level2">
+<h2 class="anchored" data-anchor-id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling">3. Prompt Prefill KV Traffic: Shallow Exits and SinkLoop Long-Context Scaling</h2>
+<p>During generation, tokens arrive one by one. During prompt prefill, thousands of prompt tokens sit on the grid simultaneously. How those prompt tokens climb across passes determines both multi-hop retrieval accuracy and long-context prefill cost.</p>
+<p><strong>Xie et al.</strong> <span class="citation" data-cites="xie2026frozenkv"><a href="#ref-xie2026frozenkv" role="doc-biblioref">[15]</a></span> established a sharp <strong>Frozen-KV Expressivity Gap</strong> on this prefill grid. When all prompt rows update their keys and values together across <code>P</code> passes, intermediate lookup rows chain pointers in parallel. That parallel chaining resolves <code>k</code> hops in logarithmic pass depth. Freezing prompt caches at Pass 1 prevents intermediate rows from composing, forcing one trailing query token to chase every hop sequentially.</p>
+<p>Figure 2 traces this prefill traffic on a two-hop lookup prompt surrounded by irrelevant background text.</p>
+<style>
+.kvt-w2 {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --c-blue: #0284c7;
+  --c-blue-bg: #e0f2fe;
+  --c-teal: #0d9488;
+  --c-teal-bg: #ccfbf1;
+  --c-amber: #d97706;
+  --c-amber-bg: #fef3c7;
+  --c-purple: #7c3aed;
+  --c-purple-bg: #ede9fe;
+  --c-red: #dc2626;
+  --c-red-bg: #fee2e2;
+  --c-skip: #f1f5f9;
+
+  margin: 1.45rem 0 1.85rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 16px 18px 14px;
+  color: var(--r-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+body.quarto-dark .kvt-w2 {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --c-blue: #38bdf8;
+  --c-blue-bg: #0c2d48;
+  --c-teal: #2dd4bf;
+  --c-teal-bg: #112e2b;
+  --c-amber: #fbbf24;
+  --c-amber-bg: #36260b;
+  --c-purple: #c084fc;
+  --c-purple-bg: #291a42;
+  --c-red: #f87171;
+  --c-red-bg: #3b1616;
+  --c-skip: #1e2329;
+}
+.kvt-w2-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.kvt-w2-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.kvt-w2-lbl {
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--r-muted);
+  margin-right: 4px;
+}
+.kvt-w2-btn {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 5px 11px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kvt-w2-btn.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+.kvt-w2-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.kvt-w2-mcard {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 8px;
+  padding: 7px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kvt-w2-mk {
+  font: 600 0.69rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--r-muted);
+}
+.kvt-w2-mv {
+  font: 700 0.89rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--r-ink);
+}
+.kvt-w2-svgwrap {
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 10px;
+  padding: 8px 10px 6px;
+  overflow-x: auto;
+}
+.kvt-w2-svgwrap svg {
+  width: 100%;
+  min-width: 760px;
+  height: auto;
+  display: block;
+}
+.kvt-w2-callout {
+  margin-top: 10px;
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-left: 3.5px solid var(--c-blue);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  line-height: 1.52;
+  color: var(--r-ink);
+}
+.kvt-w2-cap {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--r-muted);
+  text-align: center;
+}
+.kvt-w2-cap strong { color: var(--r-ink); }
+</style>
+
+<div class="kvt-w2" id="kvtW2Root">
+  <div class="kvt-w2-bar">
+    <div class="kvt-w2-btns" id="kvtW2Modes">
+      <span class="kvt-w2-lbl">Prefill Schedule:</span>
+      <button type="button" class="kvt-w2-btn" data-mode="myopic">Myopic Per-Token Exit (Broken)</button>
+      <button type="button" class="kvt-w2-btn" data-mode="querysync">Query-Sync Lockstep</button>
+      <button type="button" class="kvt-w2-btn active" data-mode="sinkloop">SinkLoop Lazy Deepening</button>
+    </div>
+  </div>
+
+  <div class="kvt-w2-metrics">
+    <div class="kvt-w2-mcard">
+      <span class="kvt-w2-mk">Toy Grid Cell-Passes Computed</span>
+      <span class="kvt-w2-mv" id="kvtW2Cells">26 / 32 cells</span>
+    </div>
+    <div class="kvt-w2-mcard">
+      <span class="kvt-w2-mk">8K-64K Prefill FLOP &amp; KV Savings</span>
+      <span class="kvt-w2-mv" id="kvtW2Save">63% - 68% saved (90% noise skipped)</span>
+    </div>
+    <div class="kvt-w2-mcard">
+      <span class="kvt-w2-mk">Multi-Hop Retrieval Status</span>
+      <span class="kvt-w2-mv" id="kvtW2Status">Exact match (Sinks + Evidence @ L4)</span>
+    </div>
+  </div>
+
+  <div class="kvt-w2-svgwrap">
+    <svg id="kvtW2Svg" viewbox="0 0 950 434" role="img" aria-label="Interactive 8-token prompt by 4-loop prefill explorer comparing Myopic Per-Token Exit, Query-Sync Lockstep, and SinkLoop Lazy Deepening."></svg>
+  </div>
+
+  <div class="kvt-w2-callout" id="kvtW2Callout"></div>
+  <div class="kvt-w2-cap">
+    <strong>Figure 2.</strong> Prompt prefill KV traffic across eight prefix positions and four loop passes. Comparing local next-word exits, full lockstep prefill, and SinkLoop shallow-cut reuse with pinned sinks and query-guided evidence deepening.
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById("kvtW2Root");
+  if (!root) return;
+  var svg = document.getElementById("kvtW2Svg");
+  var elCells = document.getElementById("kvtW2Cells");
+  var elSave = document.getElementById("kvtW2Save");
+  var elStatus = document.getElementById("kvtW2Status");
+  var elCallout = document.getElementById("kvtW2Callout");
+
+  var state = { mode: "sinkloop" };
+
+  var cols = [
+    { i: 0, t1: "Sink 0", t2: "&lt;bos&gt;", role: "sink", x: 152 },
+    { i: 1, t1: "Sink 1", t2: "Intro", role: "sink", x: 256 },
+    { i: 2, t1: "Noise Row", t2: "P -> Q\\n", role: "noise", x: 360 },
+    { i: 3, t1: "Hop 1", t2: "A -> B\\n", role: "hop1", x: 464 },
+    { i: 4, t1: "Noise Row", t2: "R -> S\\n", role: "noise", x: 568 },
+    { i: 5, t1: "Hop 2", t2: "B -> C\\n", role: "hop2", x: 672 },
+    { i: 6, t1: "Noise Row", t2: "U -> V\\n", role: "noise", x: 776 },
+    { i: 7, t1: "Question", t2: "Follow A?", role: "query", x: 880 }
+  ];
+
+  var loops = [
+    { p: 1, label: "Loop 1", sub: "High drift", y: 332 },
+    { p: 2, label: "Loop 2", sub: "Shallow cut", y: 248 },
+    { p: 3, label: "Loop 3", sub: "Deepen", y: 164 },
+    { p: 4, label: "Loop 4", sub: "Full depth", y: 80 }
+  ];
+
+  var BW = 88;
+  var BH = 46;
+
+  function loopY(p) {
+    for (var i = 0; i < loops.length; i++) {
+      if (loops[i].p === p) return loops[i].y;
+    }
+    return 332;
+  }
+
+  function maxLoopForCol(mode, role) {
+    if (mode === "querysync") return 4;
+    if (mode === "myopic") {
+      // Sinks and table rows easily predict their local next token (\n) at Loop 1!
+      if (role === "query") return 4;
+      if (role === "sink") return 2;
+      return 1;
+    }
+    // sinkloop
+    if (role === "noise") return 2;
+    return 4;
+  }
+
+  function render() {
+    var mode = state.mode;
+
+    if (mode === "myopic") {
+      elCells.textContent = "14 / 32 cells (halted locally)";
+      elSave.textContent = "56% skipped (breaks retrieval)";
+      elStatus.textContent = "FAILS: Loop-4 Q vs Loop-1 Keys";
+      elCallout.style.borderLeftColor = "var(--c-red)";
+      elCallout.textContent = "On lookup lines like A -> B\\n, token B predicts the newline effortlessly on Loop 1 and freezes its KV immediately. When the trailing Question climbs to Loop 4, its deep query vector cannot match those drifted Loop-1 keys, and shallow sinks spill idle attention onto noise rows.";
+    } else if (mode === "querysync") {
+      elCells.textContent = "32 / 32 cells (100% lockstep)";
+      elSave.textContent = "0% saved (every noise token loops)";
+      elStatus.textContent = "PASSES: Parallel pointer chain";
+      elCallout.style.borderLeftColor = "var(--c-blue)";
+      elCallout.textContent = "Query-Sync keeps every prompt token stepping upward together until the trailing Question halts at Loop 4. Intermediate rows A -> B and B -> C compose pointers in parallel across passes, fixing short-prompt accuracy, but 8K to 64K prompts waste 90% of prefill compute looping irrelevant background text.";
+    } else {
+      elCells.textContent = "26 / 32 toy cells (noise stops @ L2)";
+      elSave.textContent = "63% - 68% saved at 8K-64K scale";
+      elStatus.textContent = "PASSES: Sinks + Top-10% Evidence";
+      elCallout.style.borderLeftColor = "var(--c-teal)";
+      elCallout.textContent = "SinkLoop runs all tokens to Loop 2 where key drift settles below 0.25, pins the initial sink tokens to Loop 4 so idle attention stays anchored, and reads the Question's Loop-2 attention spotlight to deepen only the top 10% evidence rows (A -> B and B -> C). Background noise stores one Loop-2 KV slot mapped virtually to deeper loops via per-head scale-and-shift, cutting long-context prefill FLOPs and prefix KV memory by nearly two-thirds.";
+    }
+
+    var out = [];
+    out.push('<defs>');
+    out.push('<marker id="w2-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-teal)"/></marker>');
+    out.push('<marker id="w2-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-amber)"/></marker>');
+    out.push('<marker id="w2-arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-red)"/></marker>');
+    out.push('<marker id="w2-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-blue)"/></marker>');
+    out.push('</defs>');
+
+    // Top legend
+    out.push('<g transform="translate(68, 15)" font-size="10.0" font-weight="600" fill="var(--r-muted)">');
+    out.push('<rect x="0" y="0" width="12" height="12" rx="3" fill="var(--c-purple-bg)" stroke="var(--c-purple)" stroke-width="1.5"/>');
+    out.push('<text x="16" y="10">Pinned Sinks</text>');
+    out.push('<rect x="102" y="0" width="12" height="12" rx="3" fill="var(--c-teal-bg)" stroke="var(--c-teal)" stroke-width="1.5"/>');
+    out.push('<text x="118" y="10">Deepened Evidence / Query</text>');
+    out.push('<rect x="284" y="0" width="12" height="12" rx="3" fill="var(--c-blue-bg)" stroke="var(--c-blue)" stroke-width="1.4"/>');
+    out.push('<text x="300" y="10">Shallow Base Pass</text>');
+    out.push('<rect x="416" y="0" width="12" height="12" rx="3" fill="var(--c-skip)" stroke="var(--r-line)" stroke-width="1.3" stroke-dasharray="3,2"/>');
+    out.push('<text x="432" y="10">Skipped Loop (Aligned KV)</text>');
+    if (mode === "myopic") {
+      out.push('<rect x="602" y="0" width="12" height="12" rx="3" fill="var(--c-red-bg)" stroke="var(--c-red)" stroke-width="1.5"/>');
+      out.push('<text x="618" y="10" fill="var(--c-red)">Frozen Shallow Mismatch</text>');
+    } else if (mode === "sinkloop") {
+      out.push('<line x1="602" y1="6" x2="624" y2="6" stroke="var(--c-amber)" stroke-width="2.2" stroke-dasharray="4,3" marker-end="url(#w2-arr-amber)"/>');
+      out.push('<text x="630" y="10" fill="var(--c-amber)">Loop-2 Attention Spotlight</text>');
+    }
+    out.push('</g>');
+
+    // Left Y-axis
+    out.push('<line x1="96" y1="356" x2="96" y2="56" stroke="var(--r-line)" stroke-width="1.4"/>');
+    for (var li = 0; li < loops.length; li++) {
+      var lp = loops[li];
+      out.push('<text x="86" y="' + (lp.y - 2) + '" text-anchor="end" font-size="11.2" font-weight="700" fill="var(--r-ink)">' + lp.label + '</text>');
+      out.push('<text x="86" y="' + (lp.y + 12) + '" text-anchor="end" font-size="9.3" fill="var(--r-muted)">' + lp.sub + '</text>');
+      out.push('<line x1="92" y1="' + lp.y + '" x2="100" y2="' + lp.y + '" stroke="var(--r-muted)" stroke-width="1.2"/>');
+    }
+
+    // Shallow cut horizontal separator line in SinkLoop mode
+    if (mode === "sinkloop") {
+      var cutY = (loopY(2) + loopY(3)) / 2;
+      out.push('<line x1="102" y1="' + cutY + '" x2="932" y2="' + cutY + '" stroke="var(--c-amber)" stroke-width="1.4" stroke-dasharray="6,4" opacity="0.85"/>');
+      out.push('<rect x="108" y="' + (cutY - 10) + '" width="196" height="19" rx="5" fill="var(--c-amber-bg)" stroke="var(--c-amber)" stroke-width="1.1"/>');
+      out.push('<text x="206" y="' + (cutY + 3) + '" text-anchor="middle" font-size="9.3" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--c-amber)">Shallow Cut (Drift &lt; 0.25)</text>');
+    }
+
+    // Draw cells and vertical pass arrows
+    for (var ci = 0; ci < cols.length; ci++) {
+      var c = cols[ci];
+      var maxP = maxLoopForCol(mode, c.role);
+
+      for (var p = 1; p <= 4; p++) {
+        var cy = loopY(p);
+        var bx = c.x - BW / 2;
+        var by = cy - BH / 2;
+        var computed = (p <= maxP);
+
+        if (computed && p < maxP) {
+          var ny = loopY(p + 1);
+          out.push('<line x1="' + c.x + '" y1="' + (cy - BH / 2 - 1) + '" x2="' + c.x + '" y2="' + (ny + BH / 2 + 2) + '" stroke="var(--r-muted)" stroke-width="1.6"/>');
+        }
+
+        var fill = "var(--c-skip)";
+        var stroke = "var(--r-line)";
+        var dash = ' stroke-dasharray="4,3"';
+        var sw = "1.3";
+        var badge = "reused L2 KV";
+        var badgeCol = "var(--r-muted)";
+
+        if (computed) {
+          dash = "";
+          sw = "1.7";
+          if (mode === "myopic" && (c.role === "hop1" || c.role === "hop2") && p === 1) {
+            fill = "var(--c-red-bg)";
+            stroke = "var(--c-red)";
+            sw = "2.1";
+            badge = "FROZEN @ L1";
+            badgeCol = "var(--c-red)";
+          } else if (mode === "myopic" && c.role === "noise" && p === 1) {
+            fill = "var(--r-card)";
+            stroke = "var(--r-muted)";
+            badge = "exit -> \\n";
+          } else if (c.role === "sink" && p >= 3) {
+            fill = "var(--c-purple-bg)";
+            stroke = "var(--c-purple)";
+            badge = (p === 4) ? "sink KV @ L4" : "pinning";
+            badgeCol = "var(--c-purple)";
+          } else if ((c.role === "hop1" || c.role === "hop2" || c.role === "query") && p >= 3) {
+            fill = "var(--c-teal-bg)";
+            stroke = "var(--c-teal)";
+            badge = (p === 4) ? "deep KV @ L4" : "selected";
+            badgeCol = "var(--c-teal)";
+          } else {
+            fill = "var(--c-blue-bg)";
+            stroke = "var(--c-blue)";
+            badge = (p === 2 && mode === "sinkloop" && c.role === "noise") ? "aligned L2 KV" : "computed";
+            badgeCol = "var(--c-blue)";
+          }
+        } else {
+          if (mode === "myopic") {
+            badge = "halted";
+          }
+        }
+
+        out.push('<rect x="' + bx + '" y="' + by + '" width="' + BW + '" height="' + BH + '" rx="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"' + dash + '/>');
+        out.push('<text x="' + c.x + '" y="' + (cy - 3) + '" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--r-ink)">' + c.t1 + '</text>');
+        out.push('<text x="' + c.x + '" y="' + (cy + 12) + '" text-anchor="middle" font-size="8.8" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="' + badgeCol + '">' + badge + '</text>');
+      }
+
+      // Bottom token labels
+      out.push('<text x="' + c.x + '" y="384" text-anchor="middle" font-size="11.2" font-weight="700" fill="var(--r-ink)">' + c.t1 + '</text>');
+      out.push('<text x="' + c.x + '" y="400" text-anchor="middle" font-size="9.8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-muted)">' + c.t2 + '</text>');
+    }
+
+    // Overlay interaction arcs (above boxes in clear air or clean curves so zero text is obscured)
+    if (mode === "myopic") {
+      // Question @ L4 fails to match Hop 2 @ L1 and Hop 1 @ L1
+      var qx = cols[7].x - BW / 2;
+      var qy = loopY(4);
+      var h2x = cols[5].x + BW / 2;
+      var h1x = cols[3].x + BW / 2;
+      var hy1 = loopY(1) - BH / 2;
+      out.push('<path d="M ' + qx + ' ' + qy + ' C ' + (qx - 60) + ' ' + (qy + 40) + ', ' + (h2x + 35) + ' ' + (hy1 - 50) + ', ' + h2x + ' ' + hy1 + '" fill="none" stroke="var(--c-red)" stroke-width="2.2" stroke-dasharray="5,3" marker-end="url(#w2-arr-red)"/>');
+      out.push('<path d="M ' + qx + ' ' + (qy + 8) + ' C ' + (qx - 140) + ' ' + (qy + 60) + ', ' + (h1x + 50) + ' ' + (hy1 - 70) + ', ' + h1x + ' ' + hy1 + '" fill="none" stroke="var(--c-red)" stroke-width="2.0" stroke-dasharray="5,3" marker-end="url(#w2-arr-red)"/>');
+      out.push('<rect x="520" y="34" width="214" height="20" rx="6" fill="var(--c-red-bg)" stroke="var(--c-red)" stroke-width="1.3"/>');
+      out.push('<text x="627" y="48" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--c-red)">Key Drift: L4 Query != L1 Keys</text>');
+    } else if (mode === "querysync") {
+      // Clean top arcs at Loop 4: Question -> Hop 2 -> Hop 1
+      var yTop = loopY(4) - BH / 2;
+      out.push('<path d="M ' + (cols[7].x - 16) + ' ' + yTop + ' Q ' + ((cols[7].x + cols[5].x) / 2) + ' 30 ' + (cols[5].x + 16) + ' ' + yTop + '" fill="none" stroke="var(--c-blue)" stroke-width="2.2" marker-end="url(#w2-arr-blue)"/>');
+      out.push('<path d="M ' + (cols[5].x - 16) + ' ' + yTop + ' Q ' + ((cols[5].x + cols[3].x) / 2) + ' 30 ' + (cols[3].x + 16) + ' ' + yTop + '" fill="none" stroke="var(--c-blue)" stroke-width="2.2" marker-end="url(#w2-arr-blue)"/>');
+      out.push('<text x="570" y="44" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-blue)">All 8 positions looped to L4 (A -&gt; B -&gt; C matched)</text>');
+    } else {
+      // SinkLoop:
+      // 1) Loop-2 spotlight from Question @ L2 to Hop 1 @ L2 and Hop 2 @ L2
+      var yL2 = loopY(2) + BH / 2;
+      out.push('<path d="M ' + (cols[7].x - 14) + ' ' + yL2 + ' Q ' + ((cols[7].x + cols[5].x) / 2) + ' ' + (yL2 + 28) + ' ' + (cols[5].x + 14) + ' ' + yL2 + '" fill="none" stroke="var(--c-amber)" stroke-width="2.1" stroke-dasharray="4,3" marker-end="url(#w2-arr-amber)"/>');
+      out.push('<path d="M ' + (cols[7].x - 22) + ' ' + yL2 + ' Q ' + ((cols[7].x + cols[3].x) / 2) + ' ' + (yL2 + 36) + ' ' + (cols[3].x + 14) + ' ' + yL2 + '" fill="none" stroke="var(--c-amber)" stroke-width="2.1" stroke-dasharray="4,3" marker-end="url(#w2-arr-amber)"/>');
+
+      // 2) Loop-4 exact multi-hop retrieval arcs across top
+      var yTopS = loopY(4) - BH / 2;
+      out.push('<path d="M ' + (cols[7].x - 16) + ' ' + yTopS + ' Q ' + ((cols[7].x + cols[5].x) / 2) + ' 30 ' + (cols[5].x + 16) + ' ' + yTopS + '" fill="none" stroke="var(--c-teal)" stroke-width="2.3" marker-end="url(#w2-arr-teal)"/>');
+      out.push('<path d="M ' + (cols[5].x - 16) + ' ' + yTopS + ' Q ' + ((cols[5].x + cols[3].x) / 2) + ' 30 ' + (cols[3].x + 16) + ' ' + yTopS + '" fill="none" stroke="var(--c-teal)" stroke-width="2.3" marker-end="url(#w2-arr-teal)"/>');
+      out.push('<text x="572" y="43" text-anchor="middle" font-size="10" font-weight="700" fill="var(--c-teal)">Deep L4 match on top-attended evidence (noise skipped above L2)</text>');
+    }
+
+    svg.innerHTML = out.join("");
+  }
+
+  var btns = root.querySelectorAll("#kvtW2Modes button");
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].addEventListener("click", function () {
+      state.mode = this.getAttribute("data-mode");
+      for (var j = 0; j < btns.length; j++) btns[j].classList.remove("active");
+      this.classList.add("active");
+      render();
+    });
+  }
+
+  render();
+})();
+</script>
+
+<section id="why-myopic-per-token-prompt-exits-fail" class="level3">
+<h3 class="anchored" data-anchor-id="why-myopic-per-token-prompt-exits-fail">Why Myopic Per-Token Prompt Exits Fail</h3>
+<p>Suppose each prompt token exits as soon as its local next-word prediction settles. On a lookup row mapping <code>A</code> to <code>B</code> before a line break, token <code>B</code> predicts the newline effortlessly at Pass 1. Token <code>B</code> immediately freezes its key-value cache at Row 1.</p>
+<p>Meanwhile, the trailing <code>Question</code> climbs to Pass 4 or Pass 16 to trace the full pointer chain. Because <code>B</code> froze at Row 1, its shallow key no longer matches the deep query vector, breaking retrieval <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span>. On short prompts, <strong>Query-Sync</strong> fixes this mismatch immediately by stepping all prompt tokens together until the trailing <code>Question</code> halts.</p>
+</section>
+<section id="how-sinkloop-scales-8k-to-64k-contexts" class="level3">
+<h3 class="anchored" data-anchor-id="how-sinkloop-scales-8k-to-64k-contexts">How SinkLoop Scales <code>8K</code> to <code>64K</code> Contexts</h3>
+<p>Stepping every prompt token to full depth works on short puzzles. On an eight-thousand to sixty-four-thousand token prompt, however, roughly ninety percent of the prefix is irrelevant background text. Running a four-loop <code>per_loop</code> model to full depth on all background text pays four-times prefill compute and stores four-times prefix cache memory <span class="citation" data-cites="qin2026loopexit zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a>, <a href="#ref-qin2026loopexit" role="doc-biblioref">[16]</a></span>.</p>
+<p><strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span> cuts that long-context cost in three coordinated steps:</p>
+<ol type="1">
+<li><strong>Shallow cut with virtual KV alignment.</strong> Pass-to-pass key drift drops sharply after two <code>Ouro</code> loops or four <code>Huginn</code> loops. Background tokens stop there and store one shallow key-value copy, mapped virtually to deeper loops via a lightweight per-head pre-RoPE scale-and-shift.</li>
+<li><strong>Pinning the four sink tokens.</strong> Positions zero through three absorb over half of idle attention mass. Leaving them shallow collapses sink mass twenty-one-fold, whereas running those four tokens to full depth anchors the attention distribution.</li>
+<li><strong>Lazy deepening of top-ten-percent evidence.</strong> At the shallow cut, <code>SinkLoop</code> checks the Question’s attention weights and deepens only the four sinks, the Question, and the top ten percent evidence tokens.</li>
+</ol>
+<p>Storing one shallow slot for ninety percent of the prefix and four deep slots for ten percent shrinks a four-loop prefix cache to roughly <code>1.3x</code> a single-pass cache. Across <code>Ouro</code> and <code>Huginn</code>, <code>SinkLoop</code> cuts prefill FLOPs and prefix KV memory by <strong>sixty-three to sixty-eight percent</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span>. It matches full-depth multi-hop question answering and beats naive shallow copying by <strong>twenty-two and a half points</strong> on eight-thousand-token variable tracking.</p>
+<p>The PyTorch block below outlines the three-stage SinkLoop prefill schedule:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># h_prompt: [T, D] -&gt; 1. Run all T tokens to shallow cut; save 1x shallow kv_cut</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 2. Pin positions 0..3 (sinks) + top-10% query-attended evidence + question</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices           <span class="co"># [K_ev]</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 3. Deepen active tokens; map background kv_cut virtually via scale-and-shift</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)                 <span class="co"># virtual align</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>        h_act, kv_act <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], kv_view[active] <span class="op">=</span> h_act, kv_act              <span class="co"># 10% deep KVs</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+</section>
+<section id="eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" class="level2">
+<h2 class="anchored" data-anchor-id="eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops">4. Eliminating the Serial Loop Latency Tax: OmegaLoop and Diagonal Loops</h2>
+<p>Even with compact memory and fast prefill, autoregressive decoding faces a strict latency bottleneck. Generating one token through four sequential passes loads core weights from GPU memory four times back to back. Step latency rises nearly four-fold.</p>
+<p><strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span> removes this serial decode tax inside a looped Mixture-of-Experts model with <code>4.8B</code> total parameters and <code>0.46B</code> active parameters per pass. Figure 3 compares serial looping against OmegaLoop’s two parallel decoding modes.</p>
+<style>
+.kvt-w3 {
+  --r-bg: #fcfcfb;
+  --r-card: #f5f4f0;
+  --r-pill: #ffffff;
+  --r-ink: #1d1d1b;
+  --r-muted: #5f5e5a;
+  --r-line: #dcdad4;
+
+  --c-blue: #0284c7;
+  --c-blue-bg: #e0f2fe;
+  --c-teal: #0d9488;
+  --c-teal-bg: #ccfbf1;
+  --c-amber: #d97706;
+  --c-amber-bg: #fef3c7;
+  --c-purple: #7c3aed;
+  --c-purple-bg: #ede9fe;
+  --c-green: #059669;
+  --c-green-bg: #d1fae5;
+
+  margin: 1.45rem 0 1.85rem;
+  border: 1px solid var(--r-line);
+  border-radius: 12px;
+  background: var(--r-bg);
+  padding: 16px 18px 14px;
+  color: var(--r-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+body.quarto-dark .kvt-w3 {
+  --r-bg: #181816;
+  --r-card: #21211e;
+  --r-pill: #1b1b18;
+  --r-ink: #e8e6e1;
+  --r-muted: #9c9a92;
+  --r-line: #343430;
+
+  --c-blue: #38bdf8;
+  --c-blue-bg: #0c2d48;
+  --c-teal: #2dd4bf;
+  --c-teal-bg: #112e2b;
+  --c-amber: #fbbf24;
+  --c-amber-bg: #36260b;
+  --c-purple: #c084fc;
+  --c-purple-bg: #291a42;
+  --c-green: #34d399;
+  --c-green-bg: #0f2f24;
+}
+.kvt-w3-top {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.kvt-w3-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kvt-w3-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.kvt-w3-lbl {
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--r-muted);
+  margin-right: 4px;
+}
+.kvt-w3-btn {
+  background: var(--r-card);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kvt-w3-btn.active {
+  background: var(--r-ink);
+  color: var(--r-bg);
+  border-color: var(--r-ink);
+}
+.kvt-w3-action {
+  background: var(--c-teal-bg);
+  color: var(--c-teal);
+  border: 1px solid var(--c-teal);
+  border-radius: 7px;
+  padding: 5px 12px;
+  font-size: 0.77rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kvt-w3-step {
+  background: var(--r-pill);
+  color: var(--r-ink);
+  border: 1px solid var(--r-line);
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.kvt-w3-step.active {
+  background: var(--c-blue-bg);
+  color: var(--c-blue);
+  border-color: var(--c-blue);
+}
+.kvt-w3-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.kvt-w3-mcard {
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-radius: 8px;
+  padding: 7px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kvt-w3-mk {
+  font: 600 0.69rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--r-muted);
+}
+.kvt-w3-mv {
+  font: 700 0.89rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--r-ink);
+}
+.kvt-w3-svgwrap {
+  background: var(--r-pill);
+  border: 1px solid var(--r-line);
+  border-radius: 10px;
+  padding: 8px 10px 6px;
+  overflow-x: auto;
+}
+.kvt-w3-svgwrap svg {
+  width: 100%;
+  min-width: 760px;
+  height: auto;
+  display: block;
+}
+.kvt-w3-callout {
+  margin-top: 10px;
+  background: var(--r-card);
+  border: 1px solid var(--r-line);
+  border-left: 3.5px solid var(--c-teal);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 0.84rem;
+  line-height: 1.52;
+  color: var(--r-ink);
+}
+.kvt-w3-cap {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--r-muted);
+  text-align: center;
+}
+.kvt-w3-cap strong { color: var(--r-ink); }
+</style>
+
+<div class="kvt-w3" id="kvtW3Root">
+  <div class="kvt-w3-top">
+    <div class="kvt-w3-row">
+      <div class="kvt-w3-btns" id="kvtW3Modes">
+        <span class="kvt-w3-lbl">Decode Schedule:</span>
+        <button type="button" class="kvt-w3-btn" data-mode="seq">Sequential CLR Looping</button>
+        <button type="button" class="kvt-w3-btn active" data-mode="srp">OmegaLoop Shift-Residual Parallel (SRP)</button>
+        <button type="button" class="kvt-w3-btn" data-mode="asd">OmegaLoop Speculative Block Verify (ASD)</button>
+      </div>
+    </div>
+    <div class="kvt-w3-row">
+      <div class="kvt-w3-btns" id="kvtW3Steps">
+        <span class="kvt-w3-lbl">Wavefront:</span>
+        <button type="button" class="kvt-w3-step" data-tok="1">Decode Tok 1</button>
+        <button type="button" class="kvt-w3-step" data-tok="2">Decode Tok 2</button>
+        <button type="button" class="kvt-w3-step" data-tok="3">Decode Tok 3</button>
+        <button type="button" class="kvt-w3-step active" data-tok="4">Decode Tok 4</button>
+      </div>
+      <div class="kvt-w3-btns">
+        <button type="button" class="kvt-w3-action" id="kvtW3Next">Step Decode Token -&gt;</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kvt-w3-metrics">
+    <div class="kvt-w3-mcard">
+      <span class="kvt-w3-mk">Serial Core Launches / Token</span>
+      <span class="kvt-w3-mv" id="kvtW3Launches">1 batched launch (4 loops parallel)</span>
+    </div>
+    <div class="kvt-w3-mcard">
+      <span class="kvt-w3-mk">Step Latency &amp; Elapsed Wall-Clock</span>
+      <span class="kvt-w3-mv" id="kvtW3Time">2.8 ms/tok (11.2 ms for 4 tokens)</span>
+    </div>
+    <div class="kvt-w3-mcard">
+      <span class="kvt-w3-mk">Refinement Path &amp; KV Memory</span>
+      <span class="kvt-w3-mv" id="kvtW3Tradeoff">Diagonal 4-token chain | 4x KV</span>
+    </div>
+  </div>
+
+  <div class="kvt-w3-svgwrap">
+    <svg id="kvtW3Svg" viewbox="0 0 940 488" role="img" aria-label="Interactive Token by Loop dependency graph and GPU wall-clock kernel timeline comparing Sequential CLR Looping, OmegaLoop Shift-Residual Parallel decoding, and Speculative Block Verification."></svg>
+  </div>
+
+  <div class="kvt-w3-callout" id="kvtW3Callout"></div>
+  <div class="kvt-w3-cap">
+    <strong>Figure 3.</strong> Breaking the serial loop latency bottleneck. Top: token-by-loop state dependencies as the decode wavefront advances. Bottom: live GPU kernel launch timeline from 0 to 32 milliseconds across four generated tokens.
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.getElementById("kvtW3Root");
+  if (!root) return;
+  var svg = document.getElementById("kvtW3Svg");
+  var elLaunches = document.getElementById("kvtW3Launches");
+  var elTime = document.getElementById("kvtW3Time");
+  var elTradeoff = document.getElementById("kvtW3Tradeoff");
+  var elCallout = document.getElementById("kvtW3Callout");
+  var btnNext = document.getElementById("kvtW3Next");
+
+  var state = { mode: "srp", tok: 4 };
+
+  var cols = [
+    { t: 0, title: "Prefix t0", sub: "Settled prompt", x: 162 },
+    { t: 1, title: "Decode t1", sub: "Step +1", x: 324 },
+    { t: 2, title: "Decode t2", sub: "Step +2", x: 486 },
+    { t: 3, title: "Decode t3", sub: "Step +3", x: 648 },
+    { t: 4, title: "Decode t4", sub: "Step +4", x: 810 }
+  ];
+
+  var loops = [
+    { p: 1, label: "Loop 1", y: 292 },
+    { p: 2, label: "Loop 2", y: 218 },
+    { p: 3, label: "Loop 3", y: 144 },
+    { p: 4, label: "Loop 4", y: 70 }
+  ];
+
+  var BW = 104;
+  var BH = 42;
+
+  function loopY(p) {
+    for (var i = 0; i < loops.length; i++) {
+      if (loops[i].p === p) return loops[i].y;
+    }
+    return 292;
+  }
+
+  function render() {
+    var mode = state.mode;
+    var tok = state.tok;
+
+    if (mode === "seq") {
+      var msSeq = (tok * 8.0).toFixed(1);
+      elLaunches.textContent = "4 serial core calls / token";
+      elTime.textContent = "8.0 ms/tok (" + msSeq + " ms @ Tok " + tok + ")";
+      elTradeoff.textContent = "Same-token vertical depth (" + (tok * 4) + " calls)";
+      elCallout.style.borderLeftColor = "var(--c-purple)";
+      elCallout.textContent = "Sequential Cross-Loop Residual (CLR) looping waits for Loop k-1 at Token t before launching Loop k at Token t. Every generated word pays 4 back-to-back MoE weight loads from GPU HBM, multiplying step latency nearly four-fold to 8.0 ms per token.";
+    } else if (mode === "srp") {
+      var msSrp = (tok * 2.8).toFixed(1);
+      elLaunches.textContent = "1 batched GPU call (4 loops at once)";
+      elTime.textContent = "2.8 ms/tok (" + msSrp + " ms @ Tok " + tok + " — 2.84x faster)";
+      elTradeoff.textContent = "Diagonal 4-tok chain | 4x Per-Loop KV";
+      elCallout.style.borderLeftColor = "var(--c-teal)";
+      elCallout.textContent = "Shift-Residual Parallel (SRP) feeds Loop k at Token t from Token t-1's already-finished Loop k-1 state plus h_in[t], then sums all 4 core outputs vertically onto Token t. All 4 loops fire in one batched 2.8 ms GPU call, unfolding 4-loop refinement diagonally across consecutive tokens while keeping 4x per-loop KV caches.";
+    } else {
+      // ASD: Draft 3 tokens at Loop 1 (1.6 ms each) + block verify 3 tokens across 4 loops (4.8 ms) => ~3.2-3.6 ms/tok
+      var asdTimes = [0, 5.6, 9.2, 10.8, 16.4];
+      elLaunches.textContent = "1-loop draft + 3-token block verify";
+      elTime.textContent = "~3.6 ms/tok (" + asdTimes[tok].toFixed(1) + " ms @ Tok " + tok + ")";
+      elTradeoff.textContent = "Exact vertical depth | 4x Per-Loop KV";
+      elCallout.style.borderLeftColor = "var(--c-amber)";
+      elCallout.textContent = "Aggressive Speculative Decoding (ASD) drafts a block of tokens using Loop 1 against uniform Loop-1 KVs, checks shallow Loop-1 agreement early, and verifies accepted blocks across all 4 loops in parallel. Batching multiple tokens per verification sweep amortizes MoE expert memory reads while preserving exact vertical loop depth.";
+    }
+
+    var out = [];
+    out.push('<defs>');
+    out.push('<marker id="w3-arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-purple)"/></marker>');
+    out.push('<marker id="w3-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-teal)"/></marker>');
+    out.push('<marker id="w3-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-amber)"/></marker>');
+    out.push('<marker id="w3-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="var(--c-blue)"/></marker>');
+    out.push('</defs>');
+
+    // Top legend
+    out.push('<g transform="translate(105, 16)" font-size="10.4" font-weight="600" fill="var(--r-muted)">');
+    if (mode === "seq") {
+      out.push('<line x1="0" y1="6" x2="22" y2="6" stroke="var(--c-purple)" stroke-width="2.2" marker-end="url(#w3-arr-purple)"/>');
+      out.push('<text x="28" y="10">Serial vertical dependency (Loop k waits for Loop k-1 at same token)</text>');
+    } else if (mode === "srp") {
+      out.push('<line x1="0" y1="6" x2="22" y2="6" stroke="var(--c-teal)" stroke-width="2.3" marker-end="url(#w3-arr-teal)"/>');
+      out.push('<text x="28" y="10">Diagonal shifted input (t-1, k-1) -&gt; (t, k)</text>');
+      out.push('<line x1="286" y1="6" x2="308" y2="6" stroke="var(--c-purple)" stroke-width="1.9" stroke-dasharray="3,2.5"/>');
+      out.push('<text x="314" y="10">Parallel vertical CLR output sum onto Token t</text>');
+    } else {
+      out.push('<line x1="0" y1="6" x2="22" y2="6" stroke="var(--c-amber)" stroke-width="2.2" stroke-dasharray="4,2.5" marker-end="url(#w3-arr-amber)"/>');
+      out.push('<text x="28" y="10">1-Loop multi-token draft (Loop-1 KV)</text>');
+      out.push('<rect x="272" y="0" width="12" height="12" rx="3" fill="var(--c-blue-bg)" stroke="var(--c-blue)" stroke-width="1.5"/>');
+      out.push('<text x="289" y="10">Batched 3-token x 4-loop verification sweep</text>');
+    }
+    out.push('</g>');
+
+    // Left Y-axis
+    out.push('<line x1="94" y1="316" x2="94" y2="48" stroke="var(--r-line)" stroke-width="1.4"/>');
+    for (var li = 0; li < loops.length; li++) {
+      var lp = loops[li];
+      out.push('<text x="84" y="' + (lp.y + 4) + '" text-anchor="end" font-size="11.2" font-weight="700" fill="var(--r-ink)">' + lp.label + '</text>');
+      out.push('<line x1="90" y1="' + lp.y + '" x2="98" y2="' + lp.y + '" stroke="var(--r-muted)" stroke-width="1.2"/>');
+    }
+
+    // Highlight ASD verification block box around t1..t3 when mode === 'asd'
+    if (mode === "asd" && tok >= 1) {
+      var blkRight = cols[Math.min(tok, 3)].x + BW / 2 + 10;
+      var blkLeft = cols[1].x - BW / 2 - 10;
+      out.push('<rect x="' + blkLeft + '" y="42" width="' + (blkRight - blkLeft) + '" height="278" rx="10" fill="none" stroke="var(--c-blue)" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.75"/>');
+      out.push('<text x="' + ((blkLeft + blkRight) / 2) + '" y="38" text-anchor="middle" font-size="9.6" font-weight="700" fill="var(--c-blue)">Joint Multi-Token Verification Block</text>');
+    }
+
+    // Dependency arrows
+    if (mode === "srp") {
+      // Diagonal shifted inputs: (c-1, p-1) -> (c, p) for c = 1..tok, p = 2..4
+      for (var c = 1; c <= tok; c++) {
+        var isWave = (c === tok);
+        var op = isWave ? "0.96" : "0.34";
+        var sw = isWave ? "2.4" : "1.5";
+        for (var p = 2; p <= 4; p++) {
+          var x1 = cols[c - 1].x + BW / 2 + 2;
+          var y1 = loopY(p - 1) - 6;
+          var x2 = cols[c].x - BW / 2 - 4;
+          var y2 = loopY(p) + 6;
+          out.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="var(--c-teal)" stroke-width="' + sw + '" opacity="' + op + '" marker-end="url(#w3-arr-teal)"/>');
+        }
+      }
+      // Highlight the full 4-token diagonal chain ending at (tok, 4) when tok >= 3
+      if (tok >= 3) {
+        for (var stepK = 1; stepK <= 3; stepK++) {
+          var sc = tok - 4 + stepK;
+          if (sc >= 0) {
+            var hx1 = cols[sc].x + BW / 2 + 2;
+            var hy1 = loopY(stepK) - 6;
+            var hx2 = cols[sc + 1].x - BW / 2 - 4;
+            var hy2 = loopY(stepK + 1) + 6;
+            out.push('<line x1="' + hx1 + '" y1="' + hy1 + '" x2="' + hx2 + '" y2="' + hy2 + '" stroke="var(--c-amber)" stroke-width="2.6" opacity="0.92" marker-end="url(#w3-arr-amber)"/>');
+          }
+        }
+      }
+    } else if (mode === "asd") {
+      // Horizontal 1-loop draft arrows at Loop 1
+      for (var dc = 1; dc <= tok; dc++) {
+        var dx1 = cols[dc - 1].x + BW / 2 + 2;
+        var dx2 = cols[dc].x - BW / 2 - 4;
+        var dy = loopY(1);
+        out.push('<line x1="' + dx1 + '" y1="' + dy + '" x2="' + dx2 + '" y2="' + dy + '" stroke="var(--c-amber)" stroke-width="2.1" stroke-dasharray="4,2.5" marker-end="url(#w3-arr-amber)"/>');
+      }
+    }
+
+    // Columns & Cells
+    for (var ci = 0; ci < cols.length; ci++) {
+      var col = cols[ci];
+      var active = (ci <= tok);
+      var isFront = (ci === tok);
+      var gOp = active ? "1" : "0.24";
+      out.push('<g opacity="' + gOp + '">');
+
+      // Vertical lines inside column
+      if (ci > 0) {
+        for (var vp = 1; vp <= 3; vp++) {
+          var vy1 = loopY(vp) - BH / 2 - 2;
+          var vy2 = loopY(vp + 1) + BH / 2 + 3;
+          if (mode === "srp") {
+            // Dashed vertical sum indicator (no sequential wait!)
+            out.push('<line x1="' + col.x + '" y1="' + vy1 + '" x2="' + col.x + '" y2="' + vy2 + '" stroke="var(--c-purple)" stroke-width="1.6" stroke-dasharray="3,2.5"/>');
+          } else {
+            var vMk = (mode === "seq") ? "w3-arr-purple" : "w3-arr-blue";
+            var vCol = (mode === "seq") ? "var(--c-purple)" : "var(--c-blue)";
+            out.push('<line x1="' + col.x + '" y1="' + vy1 + '" x2="' + col.x + '" y2="' + vy2 + '" stroke="' + vCol + '" stroke-width="2.0" marker-end="url(#' + vMk + ')"/>');
+          }
+        }
+      }
+
+      for (var pi = 0; pi < loops.length; pi++) {
+        var lp2 = loops[pi];
+        var bx = col.x - BW / 2;
+        var by = lp2.y - BH / 2;
+
+        var fill = "var(--r-card)";
+        var stroke = "var(--r-muted)";
+        var sw2 = "1.4";
+        var sub = "done";
+
+        if (ci === 0) {
+          fill = "var(--r-card)";
+          stroke = "var(--r-muted)";
+          sub = "s[0, " + lp2.p + "]";
+        } else if (active) {
+          if (mode === "seq") {
+            fill = isFront ? "var(--c-purple-bg)" : "var(--r-card)";
+            stroke = isFront ? "var(--c-purple)" : "var(--r-muted)";
+            sw2 = isFront ? "2.0" : "1.4";
+            sub = "call #" + ((ci - 1) * 4 + lp2.p);
+          } else if (mode === "srp") {
+            var onChain = (tok >= 3) && ((ci - (tok - 4)) === lp2.p);
+            fill = isFront ? "var(--c-teal-bg)" : (onChain ? "var(--c-amber-bg)" : "var(--r-card)");
+            stroke = isFront ? "var(--c-teal)" : (onChain ? "var(--c-amber)" : "var(--r-muted)");
+            sw2 = (isFront || onChain) ? "2.0" : "1.4";
+            sub = (lp2.p === 1) ? "from h_in" : "<- s[t-1," + (lp2.p - 1) + "]";
+          } else {
+            if (lp2.p === 1) {
+              fill = "var(--c-amber-bg)";
+              stroke = "var(--c-amber)";
+              sub = "draft + L1 check";
+            } else {
+              fill = "var(--c-blue-bg)";
+              stroke = "var(--c-blue)";
+              sub = (ci <= 3) ? "block verify" : "next block";
+            }
+            sw2 = isFront ? "2.0" : "1.5";
+          }
+        } else {
+          sub = "waiting";
+        }
+
+        out.push('<rect x="' + bx + '" y="' + by + '" width="' + BW + '" height="' + BH + '" rx="7" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw2 + '"/>');
+        out.push('<text x="' + col.x + '" y="' + (lp2.y - 3) + '" text-anchor="middle" font-size="10.4" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-ink)">t' + ci + ' · L' + lp2.p + '</text>');
+        out.push('<text x="' + col.x + '" y="' + (lp2.y + 12) + '" text-anchor="middle" font-size="8.8" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-muted)">' + sub + '</text>');
+      }
+
+      // Column bottom title
+      out.push('<text x="' + col.x + '" y="338" text-anchor="middle" font-size="11.4" font-weight="700" fill="var(--r-ink)">' + col.title + '</text>');
+      out.push('<text x="' + col.x + '" y="353" text-anchor="middle" font-size="9.6" fill="var(--r-muted)">' + col.sub + '</text>');
+      out.push('</g>');
+    }
+
+    // Bottom GPU Wall-Clock Timeline (y = 376 .. 476)
+    var tlX0 = 135;
+    var tlW = 760; // maps 0 .. 32.0 ms => 23.75 px/ms
+    var pxPerMs = tlW / 32.0;
+
+    out.push('<line x1="94" y1="370" x2="908" y2="370" stroke="var(--r-line)" stroke-width="1.1"/>');
+    out.push('<text x="94" y="390" font-size="10.8" font-weight="800" fill="var(--r-ink)">GPU Wall-Clock Kernel Timeline (0 to 32 ms across Decode Tokens 1 to ' + tok + ')</text>');
+
+    // Reference ghost bar for Sequential 32 ms
+    out.push('<rect x="' + tlX0 + '" y="402" width="' + tlW + '" height="34" rx="6" fill="var(--r-card)" stroke="var(--r-line)" stroke-width="1.1"/>');
+
+    if (mode === "seq") {
+      // 4*tok serial blocks of 2.0 ms each
+      for (var s = 0; s < tok * 4; s++) {
+        var tIdx = Math.floor(s / 4) + 1;
+        var lIdx = (s % 4) + 1;
+        var sx = tlX0 + s * 2.0 * pxPerMs + 1;
+        var swB = 2.0 * pxPerMs - 2;
+        var isCurT = (tIdx === tok);
+        out.push('<rect x="' + sx + '" y="405" width="' + swB + '" height="28" rx="4" fill="' + (isCurT ? "var(--c-purple-bg)" : "var(--c-blue-bg)") + '" stroke="' + (isCurT ? "var(--c-purple)" : "var(--c-blue)") + '" stroke-width="1.3"/>');
+        out.push('<text x="' + (sx + swB / 2) + '" y="423" text-anchor="middle" font-size="8.7" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-ink)">t' + tIdx + 'L' + lIdx + '</text>');
+      }
+    } else if (mode === "srp") {
+      // tok batched blocks of 2.8 ms each!
+      for (var b = 0; b < tok; b++) {
+        var bx0 = tlX0 + b * 2.8 * pxPerMs + 1;
+        var bw0 = 2.8 * pxPerMs - 2;
+        var curB = (b + 1 === tok);
+        out.push('<rect x="' + bx0 + '" y="405" width="' + bw0 + '" height="28" rx="4" fill="' + (curB ? "var(--c-teal-bg)" : "var(--c-green-bg)") + '" stroke="' + (curB ? "var(--c-teal)" : "var(--c-green)") + '" stroke-width="1.6"/>');
+        out.push('<text x="' + (bx0 + bw0 / 2) + '" y="423" text-anchor="middle" font-size="9.2" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-ink)">t' + (b + 1) + ' [L1..4]</text>');
+      }
+    } else {
+      // ASD blocks: Draft t1..t3 (3 x 1.6 ms = 4.8 ms) + Block Verify L1..L4 (4 x 1.5 ms = 6.0 ms => 10.8 ms for 3 tokens), then t4 draft+verify
+      var blocks = [];
+      var nDraft = Math.min(tok, 3);
+      for (var d = 0; d < nDraft; d++) {
+        blocks.push({ start: d * 1.6, dur: 1.6, label: "D" + (d + 1), kind: "draft" });
+      }
+      var vStart = nDraft * 1.6;
+      var vDur = (tok === 1) ? 4.0 : (tok === 2 ? 6.0 : 6.0);
+      blocks.push({ start: vStart, dur: vDur, label: "Verify t1..t" + nDraft + " (4 loops)", kind: "verify" });
+      if (tok === 4) {
+        blocks.push({ start: 10.8, dur: 1.6, label: "D4", kind: "draft" });
+        blocks.push({ start: 12.4, dur: 4.0, label: "Verify t4", kind: "verify" });
+      }
+      for (var bi = 0; bi < blocks.length; bi++) {
+        var bk = blocks[bi];
+        var kx = tlX0 + bk.start * pxPerMs + 1;
+        var kw = bk.dur * pxPerMs - 2;
+        var kFill = (bk.kind === "draft") ? "var(--c-amber-bg)" : "var(--c-blue-bg)";
+        var kStr = (bk.kind === "draft") ? "var(--c-amber)" : "var(--c-blue)";
+        out.push('<rect x="' + kx + '" y="405" width="' + kw + '" height="28" rx="4" fill="' + kFill + '" stroke="' + kStr + '" stroke-width="1.4"/>');
+        out.push('<text x="' + (kx + kw / 2) + '" y="423" text-anchor="middle" font-size="8.8" font-weight="700" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-ink)">' + bk.label + '</text>');
+      }
+    }
+
+    // Millisecond ticks 0, 8, 16, 24, 32 ms
+    var ticks = [0, 4, 8, 12, 16, 20, 24, 28, 32];
+    for (var ti = 0; ti < ticks.length; ti++) {
+      var ms = ticks[ti];
+      var tx = tlX0 + ms * pxPerMs;
+      out.push('<line x1="' + tx + '" y1="436" x2="' + tx + '" y2="443" stroke="var(--r-muted)" stroke-width="1.2"/>');
+      out.push('<text x="' + tx + '" y="457" text-anchor="middle" font-size="9.6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="var(--r-muted)">' + ms + ' ms</text>');
+    }
+
+    svg.innerHTML = out.join("");
+  }
+
+  function syncStepButtons() {
+    var sBtns = root.querySelectorAll("#kvtW3Steps button");
+    for (var i = 0; i < sBtns.length; i++) {
+      var v = parseInt(sBtns[i].getAttribute("data-tok"), 10);
+      if (v === state.tok) sBtns[i].classList.add("active");
+      else sBtns[i].classList.remove("active");
+    }
+  }
+
+  var mBtns = root.querySelectorAll("#kvtW3Modes button");
+  for (var i = 0; i < mBtns.length; i++) {
+    mBtns[i].addEventListener("click", function () {
+      state.mode = this.getAttribute("data-mode");
+      for (var j = 0; j < mBtns.length; j++) mBtns[j].classList.remove("active");
+      this.classList.add("active");
+      render();
+    });
+  }
+
+  var sBtns = root.querySelectorAll("#kvtW3Steps button");
+  for (var k = 0; k < sBtns.length; k++) {
+    sBtns[k].addEventListener("click", function () {
+      state.tok = parseInt(this.getAttribute("data-tok"), 10);
+      syncStepButtons();
+      render();
+    });
+  }
+
+  btnNext.addEventListener("click", function () {
+    state.tok = (state.tok % 4) + 1;
+    syncStepButtons();
+    render();
+  });
+
+  render();
+})();
+</script>
+
+<section id="cross-loop-residual-and-stratified-depth-training" class="level3">
+<h3 class="anchored" data-anchor-id="cross-loop-residual-and-stratified-depth-training">1. Cross-Loop Residual and Stratified Depth Training</h3>
+<p>Early looped language models often plateaued after two passes. Re-injecting the prelude embedding every pass or post-normalizing the sum washes out late-pass refinements. OmegaLoop wraps the shared core in one unnormalized pre-norm identity stream (<strong>Cross-Loop Residual</strong>) so each pass adds a clean residual update. Assigning fixed slices of every training batch to one, two, three, and four loops yields strictly monotonic accuracy gains across depths <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>.</p>
+</section>
+<section id="shift-residual-parallel-decoding-unfolding-loops-diagonally" class="level3">
+<h3 class="anchored" data-anchor-id="shift-residual-parallel-decoding-unfolding-loops-diagonally">2. Shift-Residual Parallel Decoding: Unfolding Loops Diagonally</h3>
+<p>Standard looped decoding stalls because Loop <code>k</code> at Token <code>t</code> waits for Loop <code>k-1</code> at Token <code>t</code>. <strong>Shift-Residual Parallel</strong> decoding tilts that dependency arrow one column to the left. Loop <code>k</code> at Token <code>t</code> takes its recurrent input from <strong>Token <code>t-1</code>’s already-finished Loop <code>k-1</code></strong>, summed with Token <code>t</code>’s fresh normalized prelude input. Meanwhile, all <code>K</code> core outputs still sum vertically onto Token <code>t</code>.</p>
+<p>Because all <code>K</code> inputs are ready before Token <code>t</code> starts, <strong>all <code>K</code> loops launch together in one batched GPU call</strong>. Inside that call, Loop <code>k</code> writes to Row <code>k</code> of a <code>per_loop</code> cache and attends horizontally along Row <code>k</code>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> srp_parallel_decode_step(core, h_in_t, prev_states, kv_per_loop):</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># h_in_t: [B, 1, D] fresh prelude state; prev_states: [B, K-1, D] s[t-1, 1..K-1]</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))    <span class="co"># [B, K-1, D]</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)           <span class="co"># [B, K, D]</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fire all K loops in ONE batched GPU call; each loop k updates Row k of kv_per_loop</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)    <span class="co"># [B, K, D]</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    s_next <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># [B, K, D]</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> s_next[:, <span class="op">-</span><span class="dv">1</span>:], s_next[:, :<span class="op">-</span><span class="dv">1</span>], kv_per_loop</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Batching across the <code>K</code> loops keeps step latency flat near <strong><code>2.8</code> milliseconds per step</strong> from two loops to four loops <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>. That schedule runs <strong><code>2.84x</code> faster</strong> than serial four-loop decoding while matching sequential benchmark quality closely.</p>
+<p>Figure 3 also makes the honest trade-off obvious at a glance. Shift-Residual Parallel decoding keeps <code>K</code> separate <code>per_loop</code> caches, and an isolated single-token answer gets only one serial pass through the core. Full <code>K</code>-loop refinement unfolds <strong>diagonally across <code>K</code> consecutive tokens</strong>, making it ideal for multi-token streaming and chains of thought rather than single-token pointer chasing.</p>
+</section>
+<section id="aggressive-speculative-decoding-for-exact-vertical-depth" class="level3">
+<h3 class="anchored" data-anchor-id="aggressive-speculative-decoding-for-exact-vertical-depth">3. Aggressive Speculative Decoding for Exact Vertical Depth</h3>
+<p>When a problem requires exact vertical depth on every token, OmegaLoop uses <strong>Aggressive Speculative Decoding</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>. A one-loop multi-token drafter reads uniform Pass-1 caches so drafted tokens avoid mixed-pass cache mismatch. Pass-1 shallow checks filter bad drafts cheaply, and accepted token blocks undergo joint full-depth verification across all <code>K</code> loops in parallel. Because each <code>per_loop</code> row reads only same-row keys and values, running all <code>K</code> loops across an accepted token block preserves exact vertical depth while amortizing Mixture-of-Experts weight loads.</p>
+</section>
+</section>
+<section id="choosing-the-right-kv-traffic-pattern" class="level2">
+<h2 class="anchored" data-anchor-id="choosing-the-right-kv-traffic-pattern">5. Choosing the Right KV Traffic Pattern</h2>
+<p>Placing all five designs on one token-by-pass grid clarifies how cache size, prefill cost, sequential depth, and step latency interact. Table 1 compares the architectures across six practical axes:</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Key-value cache footprint, prefill traffic, cross-token sequential depth, and decode step latency across looped language model designs.</caption>
+<thead>
+<tr class="header">
+<th>Design</th>
+<th>KV Footprint</th>
+<th>Prefill Traffic</th>
+<th>Decode KV Read</th>
+<th>Depth Over M Tokens</th>
+<th>Decode Latency</th>
+<th>Best Use Case</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Per-Loop KV <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span></td>
+<td><code>P x</code> cache</td>
+<td>Full <code>P</code> passes</td>
+<td>Same pass <code>p</code></td>
+<td><code>P + M</code> shallow</td>
+<td><code>P x</code> serial</td>
+<td>Base pretraining</td>
+</tr>
+<tr class="even">
+<td>Detached Last-Loop <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span></td>
+<td><code>1 x</code> cache</td>
+<td>Full <code>P</code> overwrite</td>
+<td>Final pass <code>P</code></td>
+<td><code>M x P</code> forward</td>
+<td><code>P x</code> serial</td>
+<td>Verbal CoT in <code>1 x</code> RAM</td>
+</tr>
+<tr class="odd">
+<td>Diff Last-Loop <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span></td>
+<td><code>1 x</code> cache</td>
+<td>Full <code>P</code> overwrite</td>
+<td>Final pass <code>P</code></td>
+<td><code>M x P</code> live wire</td>
+<td><code>P x</code> serial</td>
+<td>Compact latent CoT</td>
+</tr>
+<tr class="even">
+<td>SinkLoop Prefill <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span></td>
+<td><code>1.3 x</code> prefix</td>
+<td>Shallow + top <code>10%</code></td>
+<td>Sinks + evidence</td>
+<td>Matches backbone</td>
+<td>Backbone rate</td>
+<td>Long <code>8K-64K</code> prefill</td>
+</tr>
+<tr class="odd">
+<td>OmegaLoop SRP <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span></td>
+<td><code>P x</code> cache</td>
+<td>Full <code>P</code> passes</td>
+<td>Same pass <code>p</code></td>
+<td><code>P</code>-token diagonal</td>
+<td><code>1 x</code> batched</td>
+<td>Fast streaming CoT</td>
+</tr>
+<tr class="even">
+<td>OmegaLoop ASD <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span></td>
+<td><code>P x</code> cache</td>
+<td>Full <code>P</code> passes</td>
+<td>Block verified</td>
+<td>Exact vertical</td>
+<td>Block amortized</td>
+<td>Exact deep reasoning</td>
+</tr>
+</tbody>
+</table>
+<p>For building a small, fast reasoning model, three takeaways stand out from the traffic map:</p>
+<ul>
+<li><strong>Use SinkLoop lazy deepening on long prompts.</strong> Stop background tokens at a shallow pass, pin the first four sink tokens to full depth, and deepen only the Question’s top ten percent evidence tokens.</li>
+<li><strong>Train <code>1x</code> last-loop memory with truncated cross-token KV gradients.</strong> Combining Pass-1-only input injection with a six-to-ten-hop KV gradient bridge lets each verbal thought word carry multiple silent reasoning steps.</li>
+<li><strong>Match the decode schedule to the generation horizon.</strong> Use shallow-draft block verification when exact single-token vertical depth matters, and use diagonal Shift-Residual Parallel decoding when multi-token chains of thought dominate latency.</li>
+</ul>
+
+
+
+</section>
+
+<div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+</div>
+<div id="ref-zhu2025ouro" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">R.-J. Zhu <em>et al.</em>, <span>“Scaling latent reasoning via looped language models,”</span> <em>arXiv preprint arXiv:2510.25741</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.25741">https://arxiv.org/abs/2510.25741</a></div>
+</div>
+<div id="ref-zhang2026sinkloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">Z. Zhang <em>et al.</em>, <span>“<span>SinkLoop</span>: Aligned shallow-prefill <span>KV</span> reuse for long-context recurrent-depth language models,”</span> <em>arXiv preprint arXiv:2612.26528</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.26528">https://arxiv.org/abs/2612.26528</a></div>
+</div>
+<div id="ref-zhou2026omegaloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">J. Zhou <em>et al.</em>, <span>“<span>OmegaLoop</span>: Towards scalable deep looping in language models,”</span> <em>arXiv preprint arXiv:2612.35519</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35519">https://arxiv.org/abs/2612.35519</a></div>
+</div>
+<div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+</div>
+<div id="ref-mishra2026raggedkv" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">M. Mishra, R. Panda, Y. Shen, Y. Kim, <em>et al.</em>, <span>“Enabling dynamic computation in looped <span>LMs</span>,”</span> <em>arXiv preprint arXiv:2610.09013</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.09013">https://arxiv.org/abs/2610.09013</a></div>
+</div>
+<div id="ref-prairie2026benice" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
+</div>
+<div id="ref-zhu2026doloops" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">S. Zhu, Z. Jin, S. Huang, and J. You, <span>“Do loops count as reasoning steps? On the nature of recurrence in pretrained looped language models,”</span> <em>arXiv preprint arXiv:2612.25599</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.25599">https://arxiv.org/abs/2612.25599</a></div>
+</div>
+<div id="ref-chandradevan2026depth" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">R. Chandradevan and S. Ghosh, <span>“Depth without composition: Why pretrained looped language models fail latent two-hop reasoning,”</span> <em>arXiv preprint arXiv:2612.17704</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.17704">https://arxiv.org/abs/2612.17704</a></div>
+</div>
+<div id="ref-fishman2026dory" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
+</div>
+<div id="ref-ladhak2026elr" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
+</div>
+<div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+</div>
+<div id="ref-zorlu2026inklingbaby" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Zorlu, <span>“<span>Inkling Baby</span>: Recurrent depth, chain of thought, and per-token halting in a compact looped <span>MoE</span>.”</span> Tinkerings, Dec. 2026. Available: <a href="https://tinkerings.dev/posts/baby-inkling/">https://tinkerings.dev/posts/baby-inkling/</a></div>
+</div>
+<div id="ref-casesthomas2026cover" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
+</div>
+<div id="ref-xie2026frozenkv" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">Q. Xie <em>et al.</em>, <span>“Expressivity gains and frozen-<span>KV</span> bottlenecks in looped transformers,”</span> <em>arXiv preprint arXiv:2612.12433</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.12433">https://arxiv.org/abs/2612.12433</a></div>
+</div>
+<div id="ref-qin2026loopexit" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">J. Qin <em>et al.</em>, <span>“<span>LoopExit</span>: Prefill early exit with cache sharing for looped transformers,”</span> <em>arXiv preprint arXiv:2612.17080</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.17080">https://arxiv.org/abs/2612.17080</a></div>
+</div>
+</div></section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
