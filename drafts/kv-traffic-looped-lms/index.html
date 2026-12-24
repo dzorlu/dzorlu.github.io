@@ -8,7 +8,7 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-24">
-<meta name="description" content="How per-loop caches, last-loop memory, lazy prefill deepening, and diagonal parallel loops move information across tokens and passes.">
+<meta name="description" content="A concise visual guide to per-loop vs.&nbsp;last-loop KV caches, cross-token KV gradients, SinkLoop prefill, and OmegaLoop parallel decoding.">
 
 <title>Following the KV Traffic in Looped Language Models – Tinkerings</title>
 <style>
@@ -348,25 +348,10 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" id="toc-the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" class="nav-link" data-scroll-target="#the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory">1. The Basic 2D Grid: Per-Loop KV vs.&nbsp;Last-Loop Memory</a>
-  <ul class="collapse">
-  <li><a href="#per-loop-kv-horizontal-rows-and-flat-latent-depth" id="toc-per-loop-kv-horizontal-rows-and-flat-latent-depth" class="nav-link" data-scroll-target="#per-loop-kv-horizontal-rows-and-flat-latent-depth">Per-Loop KV: Horizontal Rows and Flat Latent Depth</a></li>
-  <li><a href="#last-loop-1x-kv-the-cross-token-staircase" id="toc-last-loop-1x-kv-the-cross-token-staircase" class="nav-link" data-scroll-target="#last-loop-1x-kv-the-cross-token-staircase">Last-Loop <code>1x</code> KV: The Cross-Token Staircase</a></li>
-  </ul></li>
-  <li><a href="#forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" id="toc-forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" class="nav-link" data-scroll-target="#forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires">2. Forward Traffic vs.&nbsp;Backward Gradients: KV Replay and Silent Latent Wires</a></li>
-  <li><a href="#prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" id="toc-prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" class="nav-link" data-scroll-target="#prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling">3. Prompt Prefill KV Traffic: Shallow Exits and SinkLoop Long-Context Scaling</a>
-  <ul class="collapse">
-  <li><a href="#why-myopic-per-token-prompt-exits-fail" id="toc-why-myopic-per-token-prompt-exits-fail" class="nav-link" data-scroll-target="#why-myopic-per-token-prompt-exits-fail">Why Myopic Per-Token Prompt Exits Fail</a></li>
-  <li><a href="#how-sinkloop-scales-8k-to-64k-contexts" id="toc-how-sinkloop-scales-8k-to-64k-contexts" class="nav-link" data-scroll-target="#how-sinkloop-scales-8k-to-64k-contexts">How SinkLoop Scales <code>8K</code> to <code>64K</code> Contexts</a></li>
-  </ul></li>
-  <li><a href="#eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" id="toc-eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" class="nav-link" data-scroll-target="#eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops">4. Eliminating the Serial Loop Latency Tax: OmegaLoop and Diagonal Loops</a>
-  <ul class="collapse">
-  <li><a href="#cross-loop-residual-and-stratified-depth-training" id="toc-cross-loop-residual-and-stratified-depth-training" class="nav-link" data-scroll-target="#cross-loop-residual-and-stratified-depth-training">1. Cross-Loop Residual and Stratified Depth Training</a></li>
-  <li><a href="#shift-residual-parallel-decoding-unfolding-loops-diagonally" id="toc-shift-residual-parallel-decoding-unfolding-loops-diagonally" class="nav-link" data-scroll-target="#shift-residual-parallel-decoding-unfolding-loops-diagonally">2. Shift-Residual Parallel Decoding: Unfolding Loops Diagonally</a></li>
-  <li><a href="#aggressive-speculative-decoding-for-exact-vertical-depth" id="toc-aggressive-speculative-decoding-for-exact-vertical-depth" class="nav-link" data-scroll-target="#aggressive-speculative-decoding-for-exact-vertical-depth">3. Aggressive Speculative Decoding for Exact Vertical Depth</a></li>
-  </ul></li>
-  <li><a href="#choosing-the-right-kv-traffic-pattern" id="toc-choosing-the-right-kv-traffic-pattern" class="nav-link" data-scroll-target="#choosing-the-right-kv-traffic-pattern">5. Choosing the Right KV Traffic Pattern</a></li>
+  <li><a href="#two-kv-cache-rules-per-loop-vs.-last-loop-memory" id="toc-two-kv-cache-rules-per-loop-vs.-last-loop-memory" class="nav-link active" data-scroll-target="#two-kv-cache-rules-per-loop-vs.-last-loop-memory">1. Two KV Cache Rules: Per-Loop vs.&nbsp;Last-Loop Memory</a></li>
+  <li><a href="#kv-replay-vs.-cases-thomas-connecting-backward-kv-gradients" id="toc-kv-replay-vs.-cases-thomas-connecting-backward-kv-gradients" class="nav-link" data-scroll-target="#kv-replay-vs.-cases-thomas-connecting-backward-kv-gradients">2. KV Replay vs.&nbsp;Cases-Thomas: Connecting Backward KV Gradients</a></li>
+  <li><a href="#sinkloop-long-prompt-prefill-without-myopic-token-exits" id="toc-sinkloop-long-prompt-prefill-without-myopic-token-exits" class="nav-link" data-scroll-target="#sinkloop-long-prompt-prefill-without-myopic-token-exits">3. SinkLoop: Long-Prompt Prefill Without Myopic Token Exits</a></li>
+  <li><a href="#omegaloop-4-loop-quality-at-1-loop-decode-speed" id="toc-omegaloop-4-loop-quality-at-1-loop-decode-speed" class="nav-link" data-scroll-target="#omegaloop-4-loop-quality-at-1-loop-decode-speed">4. OmegaLoop: 4-Loop Quality at 1-Loop Decode Speed</a></li>
   </ul>
 </nav>
 </nav>
@@ -391,7 +376,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    How per-loop caches, last-loop memory, lazy prefill deepening, and diagonal parallel loops move information across tokens and passes.
+    A concise visual guide to per-loop vs.&nbsp;last-loop KV caches, cross-token KV gradients, SinkLoop prefill, and OmegaLoop parallel decoding.
   </div>
 </div>
 
@@ -422,24 +407,11 @@ div.csl-indent {
 
 <div class="abstract-box">
 <p><span class="abstract-label">Abstract</span></p>
-<p>Looped language models reuse one shared block of weights across multiple passes instead of stacking dozens of unique layers. Their reasoning power, memory cost, and decoding speed all depend on one rule: which key-value cache slots does each pass read and write? Placing tokens left to right and loop passes bottom to top turns every looped architecture into a simple two-dimensional traffic map. Per-loop caches isolate passes into horizontal rows, multiplying cache memory by loop depth and keeping early passes of new tokens blind to prior tokens’ final deductions. Keeping one slot per token and overwriting it on each pass instead connects tokens into a deep cross-token staircase at single-pass memory cost. Passing truncated gradients across that final-pass cache lets generated words carry silent intermediate calculations. On long prompts, pinning four initial sink tokens and lazily deepening query-selected evidence cuts prefill work by nearly two-thirds without hurting multi-hop retrieval. Finally, shifting loop inputs diagonally across adjacent tokens or verifying shallow drafts in blocks removes the serial latency tax of looped decoding.</p>
+<p>Looped language models run hidden states repeatedly through one shared block of layers instead of stacking dozens of unique layers. Their memory cost, silent reasoning depth, and decoding speed all depend on how passes read and write the key-value cache. Placing tokens left to right and loop passes bottom to top turns every recent design into one simple traffic map. Per-loop caches keep passes in separate horizontal rows at multi-pass memory cost. Overwriting one last-loop slot per token instead stacks passes from word to word in single-pass memory. Chaining parallel training sweeps across that last-loop cache lets tokens pass silent calculations forward. Finally, lazy evidence deepening cuts long-prompt prefill work, and shifted loop inputs run all decode passes in one GPU step.</p>
 </div>
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>A standard dense Transformer thinks once per layer as an input vector climbs a fixed stack of weights. <strong>Looped Language Models</strong> <span class="citation" data-cites="geiping2025huginn zhu2025ouro"><a href="#ref-geiping2025huginn" role="doc-biblioref">[1]</a>, <a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span> decouple computation depth from parameter count. They feed hidden states back through the same shared core block multiple times before emitting a word.</p>
-<p>At first glance, recent papers on looped memory, early exiting, silent chains of thought, and parallel loop decoding look unrelated. In practice, every one of them changes the wiring rules on the exact same two-dimensional grid:</p>
-<ul>
-<li><strong>Tokens run left to right</strong> along the sequence axis, covering prompt tokens during prefill and generated thought tokens during decoding.</li>
-<li><strong>Loop passes climb bottom to top</strong> from Pass 1 to Pass <code>P</code> inside the shared recurrent core.</li>
-<li><strong>Vertical arrows</strong> carry a single token’s residual stream upward from one pass to the next.</li>
-<li><strong>Horizontal and diagonal arrows</strong> carry <strong>key-value cache reads</strong>, letting an active cell attend to stored keys and values from earlier tokens.</li>
-</ul>
-<p>Following those cross-column key-value arrows makes four architectural behaviors immediately clear. First, it shows why horizontal per-loop caches prevent latent deductions from chaining across tokens. Second, it shows when a <code>1x</code> last-loop cache becomes a live latent reasoning wire. Third, it explains why naive per-token prompt exits break multi-hop lookup while <strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span> scales long contexts. Fourth, it reveals how <strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span> removes the serial latency tax of multi-pass decoding.</p>
-</section>
-<section id="the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory" class="level2">
-<h2 class="anchored" data-anchor-id="the-basic-2d-grid-per-loop-kv-vs.-last-loop-memory">1. The Basic 2D Grid: Per-Loop KV vs.&nbsp;Last-Loop Memory</h2>
-<p>Every time a token runs through the shared core on Pass <code>p</code>, each attention layer projects fresh key and value vectors. Two questions govern the rest of the model. Where do those vectors live in memory, and which row are future tokens allowed to read?</p>
-<p>Figure 1 lets you step through prompt prefill, thought-token decoding, and backward training gradients across the three main key-value rules.</p>
+<section id="two-kv-cache-rules-per-loop-vs.-last-loop-memory" class="level2">
+<h2 class="anchored" data-anchor-id="two-kv-cache-rules-per-loop-vs.-last-loop-memory">1. Two KV Cache Rules: Per-Loop vs.&nbsp;Last-Loop Memory</h2>
+<p>Across <code>P</code> loop passes, each pass through the shared core projects fresh key and value vectors inside every attention layer. Placing <strong>tokens left to right</strong> and <strong>loop passes bottom to top</strong> shows the two ways to store and read them (Figure 1).</p>
 <style>
 .kvt-w1 {
   --r-bg: #fcfcfb;
@@ -1012,76 +984,61 @@ body.quarto-dark .kvt-w1 {
 })();
 </script>
 
-<section id="per-loop-kv-horizontal-rows-and-flat-latent-depth" class="level3">
-<h3 class="anchored" data-anchor-id="per-loop-kv-horizontal-rows-and-flat-latent-depth">Per-Loop KV: Horizontal Rows and Flat Latent Depth</h3>
-<p>Models such as <strong>Ouro</strong> <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[5]</a></span>, and <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[1]</a></span> treat <code>P</code> loop passes like <code>P</code> untied layers in a dense model. Each token saves a separate key-value slot on every pass, multiplying total cache memory by <code>P</code>. During attention, Pass <code>p</code> of Token <code>t</code> only reads <strong>Pass <code>p</code></strong> of earlier tokens along the same horizontal row.</p>
-<p>Keeping horizontal rows isolated produces two major side effects:</p>
-<ol type="1">
-<li><strong>Early exits leave ragged cache holes.</strong> If Token 1 exits at Pass 1, Rows 2 through <code>P</code> hold empty slots when Token 2 climbs to Pass <code>P</code>. Production <code>Ouro-Thinking</code> therefore disables early exit unless skipped upper passes reuse the token’s last computed key-value pair <span class="citation" data-cites="mishra2026raggedkv prairie2026benice"><a href="#ref-mishra2026raggedkv" role="doc-biblioref">[6]</a>, <a href="#ref-prairie2026benice" role="doc-biblioref">[7]</a></span>.</li>
-<li><strong>New tokens reset to shallow context.</strong> Pass 1 of Token 2 reads only Pass 1 of Token 1, so early passes never start from Token 1’s final Pass-<code>P</code> state. Even along the top row, hidden state advances by only one hop per token rather than stacking <code>P</code> passes per token <span class="citation" data-cites="zhu2026doloops chandradevan2026depth"><a href="#ref-zhu2026doloops" role="doc-biblioref">[8]</a>, <a href="#ref-chandradevan2026depth" role="doc-biblioref">[9]</a></span>.</li>
-</ol>
-</section>
-<section id="last-loop-1x-kv-the-cross-token-staircase" class="level3">
-<h3 class="anchored" data-anchor-id="last-loop-1x-kv-the-cross-token-staircase">Last-Loop <code>1x</code> KV: The Cross-Token Staircase</h3>
-<p><strong>Dory 4B</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[10]</a></span>, <strong>Elastic Latent Recurrence</strong> <span class="citation" data-cites="ladhak2026elr"><a href="#ref-ladhak2026elr" role="doc-biblioref">[11]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span>, and <strong>Inkling Baby</strong> <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span> keep one key-value slot per token in each physical layer. Each pass overwrites that slot in place so only <strong>Pass <code>P</code></strong> remains in memory.</p>
-<p>During prompt prefill, all prompt tokens climb Pass 1 through Pass <code>P</code> in lockstep, attending horizontally on each pass and keeping only their final Pass-<code>P</code> slot. Once generation begins, earlier tokens have already finished Pass <code>P</code>. Every pass of a new token, starting at Pass 1, then reads the <strong>settled Pass-<code>P</code> cache</strong> of prior tokens. New tokens no longer reset to shallow Pass-1 context. Instead, each generated thought token starts atop the prior token’s Pass-<code>P</code> state and adds <code>+P</code> passes of sequential circuit depth inside <code>1x</code> cache memory.</p>
-</section>
-</section>
-<section id="forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires" class="level2">
-<h2 class="anchored" data-anchor-id="forward-traffic-vs.-backward-gradients-kv-replay-and-silent-latent-wires">2. Forward Traffic vs.&nbsp;Backward Gradients: KV Replay and Silent Latent Wires</h2>
-<p><strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span> is a training-only method that keeps parallel GPU training consistent with one-word-at-a-time test decoding. At test time, Word 1 finishes all four passes before Word 2 starts, so Word 2’s Pass 1 reads Word 1’s <strong>Pass-4 KV</strong>. During normal parallel training, however, all words enter Pass 1 at the same instant, when Word 1’s Pass-4 KV does not exist yet. Naive parallel training would therefore train Pass 1 to read <strong>Pass-1 KVs</strong>, breaking the model at test time. KV Replay fixes that mismatch without giving up GPU parallelism by running two fast parallel sweeps:</p>
-<ol type="1">
-<li><strong>Sweep 1 pre-fills final-pass caches without gradients.</strong> All tokens run <code>P</code> parallel passes under <code>torch.no_grad()</code> just to produce each token’s Pass-<code>P</code> keys and values.</li>
-<li><strong>Sweep 2 trains all tokens in parallel against those final-pass caches.</strong> Pass 1 through Pass <code>P</code> now practice reading prior tokens’ Pass-<code>P</code> caches, matching test-time decoding while keeping training parallel.</li>
-</ol>
-<p>Two-sweep replay trains fast and works well whenever verbal chains of thought write every intermediate step out loud <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span>. Yet look at Stage 4 of Figure 1 under Detached KV Replay. Because Sweep 1 runs without gradients, <strong>zero gradient ever crosses the key-value cache</strong> from a later reader token to an earlier writer token. Without cross-token KV gradients, Token <code>t</code> receives zero training signal telling its final pass to pack intermediate values into its key-value slot for later tokens.</p>
-<p><strong>Cases-Thomas</strong> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span> tested what it takes for tokens to pass ten-step to forty-step arithmetic <strong>silently through the KV cache</strong> on <code>Dory 4B</code> without writing equations in text. If you do not feed the previous token’s final-loop KV into Loop 1 of the next token, silent accuracy stays at <strong>zero percent</strong>. Making silent cross-token reasoning work requires three pieces together <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span>:</p>
 <ul>
-<li><strong>Feed the previous token’s final KV into Loop 1.</strong> Loop 1 of Token <code>t</code> must read Loop <code>P</code> of Token <code>t-1</code> so hidden progress stacks from token to token.</li>
-<li><strong>Inject the raw word embedding only on Loop 1.</strong> Re-adding the raw word embedding on later loops overwrites recurrent scratch state and freezes progress after Loop 1.</li>
-<li><strong>Pass gradients backward across that final-KV wire.</strong> Unrolling gradients six to ten tokens back teaches earlier tokens what intermediate values to store in their Pass-<code>P</code> KV slot.</li>
+<li><strong>Per-Loop KV (<code>P x</code> cache):</strong> <strong>Ouro</strong> <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[1]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span>, and <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> save a separate KV slot on every pass. Pass <code>p</code> only reads Pass <code>p</code> of earlier words, so Pass 1 never sees prior Pass-4 deductions <span class="citation" data-cites="zhu2026doloops"><a href="#ref-zhu2026doloops" role="doc-biblioref">[4]</a></span>.</li>
+<li><strong>Last-Loop KV (<code>1 x</code> cache):</strong> <strong>Dory 4B</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[5]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span>, and <strong>Inkling Baby</strong> <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[7]</a></span> overwrite one KV slot per word so only Pass 4 remains. Prompt words climb Passes 1 through 4 together in parallel, whereas each decoded word starts Pass 1 reading earlier words’ Pass-4 KVs.</li>
 </ul>
-<p>Once those three pieces hold, <code>Dory 4B</code> reaches <strong>forty-five percent</strong> accuracy on unseen ten-step to forty-step programs while printing filler words like <code>"The the the"</code> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span>. How do we verify the numbers inside those <code>"the"</code> states when the remaining output layers rotate the vector space? Cases-Thomas multiplies each hidden state by the <strong>Jacobian lens</strong>, the average derivative matrix of the remaining layers, and checks digits zero through nine. That linear readout recovers <strong>ninety-nine to one hundred percent</strong> of the intermediate arithmetic numbers. Better yet, swapping six tokens’ cached KVs from a second problem makes the model output the second problem’s answer seventy-two percent of the time.</p>
-<p>Cases-Thomas framed that experiment as a safety warning showing that chains of thought can hide real calculations from text monitors. For building an efficient reasoning model, the exact same mechanism cuts verbosity. Instead of printing all twenty algebra steps out loud across two hundred words, the model can print four or five milestone lines. The routine arithmetic steps between milestones then happen silently inside its loops and <code>1x</code> KV cache.</p>
-<p>How do repeated parallel sweeps connect gradients across tokens without running one token at a time? Let <code>Q[t]</code> denote Token <code>t</code>’s attention query vector, and let <code>kv_s[t]</code> denote Token <code>t</code>’s Pass-4 key-value pair written at the end of Sweep <code>s</code>. In a single sweep, Sweep 1 reads detached <code>kv_0</code> and discards its newly written <code>kv_1</code>, so backward gradients stop at the detached boundary. Running three parallel sweeps plugs Sweep 1’s live <code>kv_1[0]</code> into Token 1 of Sweep 2, and Sweep 2’s live <code>kv_2[1]</code> into Token 2 of Sweep 3:</p>
-<pre class="text"><code>SWEEP 1 (4 loops)              SWEEP 2 (4 loops)              SWEEP 3 (4 loops)
-Tok 0: x[0] -&gt; L1..4 -&gt; kv_1[0] ===&gt; read by Q[1] in L1..4
-                         ^                                      
-                         +--- Hop 2: dL/d(kv_1[0]) ---+         
-                                                      |         
-Tok 1: x[1] -&gt; L1..4           Tok 1: x[1] -&gt; L1..4 -&gt; kv_2[1] ===&gt; read by Q[2] in L1..4
-       (reads dead kv_0)                                ^                                  |
-                                                        +--- Hop 1: dL/d(kv_2[1]) ---------+
-                                                                                           |
-Tok 2: x[2] -&gt; L1..4           Tok 2: x[2] -&gt; L1..4           Tok 2: x[2] -&gt; L1..4 -----&gt; LOSS</code></pre>
-<p>The PyTorch block below contrasts one-sweep detached KV Replay against chaining six parallel gradient sweeps across the <code>1x</code> Pass-4 KV table:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> one_core_sweep_all_tokens(core, tokens, prev_pass4_kv):</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Word embedding enters ONLY on Pass 1; all T tokens run Passes 1..P in parallel</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> core.embed(tokens)                                             <span class="co"># [B, T, D]</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(core.num_passes):</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>        <span class="co"># Token t attends to earlier tokens' Pass-P KVs (prev_pass4_kv[:, :t])</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>        h, kv_this_pass <span class="op">=</span> core.step(h, past_kv<span class="op">=</span>prev_pass4_kv, inject_input<span class="op">=</span><span class="va">False</span>)</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    pass_p_kv <span class="op">=</span> kv_this_pass                                           <span class="co"># [B, T, 2, D] (1 slot/tok)</span></span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h, pass_p_kv</span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Exact forward Pass-P KV table (1 KV slot per token, computed without gradients):</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
-<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    kv_exact <span class="op">=</span> latch_exact_last_loop_kv(core, tokens)                  <span class="co"># [B, T, 2, D]</span></span>
-<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co"># OPTION A — Detached KV Replay (1 sweep = 0 cross-token KV gradient jumps):</span></span>
-<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>h_replay, _ <span class="op">=</span> one_core_sweep_all_tokens(core, tokens, kv_exact.detach())</span>
-<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="co"># OPTION B — Cases-Thomas 6-Hop KV Bridge (6 sweeps without detach between sweeps):</span></span>
-<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a>kv_grad <span class="op">=</span> kv_exact.detach()</span>
-<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> hop <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">6</span>):</span>
-<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Sweep (hop+1) reads Sweep (hop)'s live kv_grad -&gt; adds +1 cross-token KV grad jump!</span></span>
-<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a>    h_bridge, kv_grad <span class="op">=</span> one_core_sweep_all_tokens(core, tokens, kv_grad)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" class="level2">
-<h2 class="anchored" data-anchor-id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling">3. Prompt Prefill KV Traffic: Shallow Exits and SinkLoop Long-Context Scaling</h2>
-<p>During generation, tokens arrive one by one. During prompt prefill, thousands of prompt tokens sit on the grid simultaneously. How those prompt tokens climb across passes determines both multi-hop retrieval accuracy and long-context prefill cost.</p>
-<p><strong>Xie et al.</strong> <span class="citation" data-cites="xie2026frozenkv"><a href="#ref-xie2026frozenkv" role="doc-biblioref">[15]</a></span> established a sharp <strong>Frozen-KV Expressivity Gap</strong> on this prefill grid. When all prompt rows update their keys and values together across <code>P</code> passes, intermediate lookup rows chain pointers in parallel. That parallel chaining resolves <code>k</code> hops in logarithmic pass depth. Freezing prompt caches at Pass 1 prevents intermediate rows from composing, forcing one trailing query token to chase every hop sequentially.</p>
-<p>Figure 2 traces this prefill traffic on a two-hop lookup prompt surrounded by irrelevant background text.</p>
+<section id="kv-replay-vs.-cases-thomas-connecting-backward-kv-gradients" class="level2">
+<h2 class="anchored" data-anchor-id="kv-replay-vs.-cases-thomas-connecting-backward-kv-gradients">2. KV Replay vs.&nbsp;Cases-Thomas: Connecting Backward KV Gradients</h2>
+<p><strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span> is a <strong>training-only</strong> trick that keeps parallel GPU training consistent with one-word-at-a-time test decoding. During training, all words of a target answer enter Pass 1 at the exact same instant. Earlier words have not run Pass 4 yet, so naive parallel training would feed Pass-1 KVs into Pass 1. That mismatch breaks the model at test time when Pass 1 suddenly receives Pass-4 KVs.</p>
+<p>KV Replay fixes the forward pass by precomputing a detached Pass-4 KV table (<code>kv_0</code>) without gradients, then running one parallel training sweep reading <code>kv_0</code>. Because <code>kv_0</code> is detached, however, <strong>the backward gradient from <code>Tok 2</code> into <code>Tok 1</code> is cut</strong> (Figure 2A).</p>
+<div class="quarto-figure quarto-figure-center">
+<figure class="figure">
+<p><img src="fig_3sweep_kv_backprop.jpg" class="img-fluid figure-img" style="width:100.0%"></p>
+<figcaption><strong>Figure 2.</strong> One detached sweep cuts cross-token KV gradients, whereas three chained 4-loop sweeps connect backward gradients from Tok 2 through Tok 1 into Tok 0.</figcaption>
+</figure>
+</div>
+<p><strong>Cases-Thomas</strong> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span> reconnects that backward wire across Softmax Attention on <code>Dory 4B</code>. Reconnecting the wire lets tokens pass ten-step to forty-step arithmetic silently through the <code>1x</code> KV cache. Three rules make it work:</p>
+<ol type="1">
+<li><strong>Feed Pass-4 KV into Pass 1.</strong> Without passing the previous word’s final KV into Loop 1, silent multi-step accuracy stays at zero percent.</li>
+<li><strong>Inject the word embedding only on Pass 1.</strong> Re-adding the raw word vector on Passes 2 through 4 washes out hidden scratch progress.</li>
+<li><strong>Chain six parallel <code>4</code>-loop sweeps without detaching (Figure 2B).</strong> Sweep <code>s+1</code>’s queries <code>Q[t]</code> read Sweep <code>s</code>’s live Pass-4 KVs, letting <code>loss.backward()</code> hop backward across five chained KV links spanning six tokens:</li>
+</ol>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> one_4loop_sweep(x_emb, past_pass4_kv):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># x_emb: [T, D] enters ONLY on Pass 1; past_pass4_kv: ([T, D], [T, D])</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x_emb</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">4</span>):</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        q <span class="op">=</span> W_q(h)                                                  <span class="co"># [T, D] Q[t]</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        k_self, v_self <span class="op">=</span> W_k(h), W_v(h)                             <span class="co"># [T, D] live self</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        k_past, v_past <span class="op">=</span> past_pass4_kv                              <span class="co"># [T, D] s &lt; t Pass-4 KV</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> h <span class="op">+</span> causal_attention(q, k_past, v_past, k_self, v_self)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h, (k_self, v_self)                                      <span class="co"># [T, D] 1 Pass-4 slot/tok</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># KV Replay (1 sweep on detached kv_0 = 0 cross-token KV gradient hops):</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>h_replay, _ <span class="op">=</span> one_4loop_sweep(x_emb, (kv_0_k.detach(), kv_0_v.detach()))</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co"># Cases-Thomas (6 chained sweeps without detach = 5 cross-token KV hops across 6 tokens):</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>kv_table <span class="op">=</span> (kv_0_k.detach(), kv_0_v.detach())</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> sweep <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">6</span>):</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    h_out, kv_table <span class="op">=</span> one_4loop_sweep(x_emb, kv_table)              <span class="co"># live KV connects sweeps!</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>How do we verify hidden numbers inside <code>Dory 4B</code> when it prints filler words like <code>"the the the"</code>? Remaining layers before <code>lm_head</code> rotate the vector axes, so multiplying directly by <code>lm_head</code> fails. Instead, <code>Cases-Thomas</code> fits the <strong>Jacobian lens</strong> via ten backward passes (one per digit <code>'0'..'9'</code>) on forty-eight training examples:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fit_jacobian_lens_10_digits(remaining_layers, lm_head, h_loop_train, digit_ids):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    J_rows <span class="op">=</span> []</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> tok_id <span class="kw">in</span> digit_ids:                                        <span class="co"># digits '0'..'9'</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        h_in <span class="op">=</span> h_loop_train.detach().<span class="bu">float</span>().requires_grad_(<span class="va">True</span>)   <span class="co"># [48, D]</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>        digit_logit <span class="op">=</span> (remaining_layers(h_in) <span class="op">@</span> lm_head.weight[tok_id].<span class="bu">float</span>()).<span class="bu">sum</span>()</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>        (grad_h,) <span class="op">=</span> torch.autograd.grad(digit_logit, h_in)          <span class="co"># backward pass! [48, D]</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        J_rows.append(grad_h.mean(dim<span class="op">=</span><span class="dv">0</span>))</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(J_rows, dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># J_digits: [10, D]</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Linearized digit readout on unseen test loop vector h_test -&gt; recovers 99-100% of numbers!</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>pred_digit <span class="op">=</span> (h_test.<span class="bu">float</span>() <span class="op">@</span> J_digits.T).argmax(dim<span class="op">=-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>Cases-Thomas</code> studied hidden calculation as an AI safety warning. For building a small, fast reasoning model, the practical payoff is <strong>shorter chains of thought</strong>. Instead of printing twenty algebra steps across two hundred words, the model only prints four milestone lines. The routine arithmetic steps between milestones happen silently inside its loops and <code>1x</code> KV cache.</p>
+</section>
+<section id="sinkloop-long-prompt-prefill-without-myopic-token-exits" class="level2">
+<h2 class="anchored" data-anchor-id="sinkloop-long-prompt-prefill-without-myopic-token-exits">3. SinkLoop: Long-Prompt Prefill Without Myopic Token Exits</h2>
+<p>Stopping each prompt word as soon as it predicts its immediate next character breaks multi-hop lookup (Figure 3). On a dictionary row <code>A -&gt; B\n</code>, token <code>B</code> predicts the newline at Loop 1 and freezes a shallow key. When the trailing <code>Question</code> reaches Loop 4, its deep query cannot match <code>B</code>’s shallow Loop-1 key <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[7]</a></span>.</p>
 <style>
 .kvt-w2 {
   --r-bg: #fcfcfb;
@@ -1257,7 +1214,7 @@ body.quarto-dark .kvt-w2 {
 
   <div class="kvt-w2-callout" id="kvtW2Callout"></div>
   <div class="kvt-w2-cap">
-    <strong>Figure 2.</strong> Prompt prefill KV traffic across eight prefix positions and four loop passes. Comparing local next-word exits, full lockstep prefill, and SinkLoop shallow-cut reuse with pinned sinks and query-guided evidence deepening.
+    <strong>Figure 3.</strong> Prompt prefill KV traffic across eight prefix positions and four loop passes. Comparing local next-word exits, full lockstep prefill, and SinkLoop shallow-cut reuse with pinned sinks and query-guided evidence deepening.
   </div>
 </div>
 
@@ -1498,44 +1455,28 @@ body.quarto-dark .kvt-w2 {
 })();
 </script>
 
-<section id="why-myopic-per-token-prompt-exits-fail" class="level3">
-<h3 class="anchored" data-anchor-id="why-myopic-per-token-prompt-exits-fail">Why Myopic Per-Token Prompt Exits Fail</h3>
-<p>Suppose each prompt token exits as soon as its local next-word prediction settles. On a lookup row mapping <code>A</code> to <code>B</code> before a line break, token <code>B</code> predicts the newline effortlessly at Pass 1. Token <code>B</code> immediately freezes its key-value cache at Row 1.</p>
-<p>Meanwhile, the trailing <code>Question</code> climbs to Pass 4 or Pass 16 to trace the full pointer chain. Because <code>B</code> froze at Row 1, its shallow key no longer matches the deep query vector, breaking retrieval <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[13]</a></span>. On short prompts, <strong>Query-Sync</strong> fixes this mismatch immediately by stepping all prompt tokens together until the trailing <code>Question</code> halts.</p>
-</section>
-<section id="how-sinkloop-scales-8k-to-64k-contexts" class="level3">
-<h3 class="anchored" data-anchor-id="how-sinkloop-scales-8k-to-64k-contexts">How SinkLoop Scales <code>8K</code> to <code>64K</code> Contexts</h3>
-<p>Stepping every prompt token to full depth works on short puzzles. On an eight-thousand to sixty-four-thousand token prompt, however, roughly ninety percent of the prefix is irrelevant background text. Running a four-loop <code>per_loop</code> model to full depth on all background text pays four-times prefill compute and stores four-times prefix cache memory <span class="citation" data-cites="qin2026loopexit zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a>, <a href="#ref-qin2026loopexit" role="doc-biblioref">[16]</a></span>.</p>
-<p><strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span> cuts that long-context cost in three coordinated steps:</p>
+<p>On short prompts, <strong>Query-Sync</strong> fixes this by stepping all prompt words together until the <code>Question</code> stops. On <code>8K</code> to <code>64K</code> prompts where ninety percent of the text is background noise, <strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[9]</a></span> saves two-thirds of prefill work and prefix KV memory:</p>
 <ol type="1">
-<li><strong>Shallow cut with virtual KV alignment.</strong> Pass-to-pass key drift drops sharply after two <code>Ouro</code> loops or four <code>Huginn</code> loops. Background tokens stop there and store one shallow key-value copy, mapped virtually to deeper loops via a lightweight per-head pre-RoPE scale-and-shift.</li>
-<li><strong>Pinning the four sink tokens.</strong> Positions zero through three absorb over half of idle attention mass. Leaving them shallow collapses sink mass twenty-one-fold, whereas running those four tokens to full depth anchors the attention distribution.</li>
-<li><strong>Lazy deepening of top-ten-percent evidence.</strong> At the shallow cut, <code>SinkLoop</code> checks the Question’s attention weights and deepens only the four sinks, the Question, and the top ten percent evidence tokens.</li>
+<li><strong>Shallow cut with virtual alignment.</strong> Run all words two <code>Ouro</code> or four <code>Huginn</code> loops, mapping background KVs to deeper loops via per-head scale-and-shift.</li>
+<li><strong>Pin the first four sink tokens.</strong> Positions <code>0..3</code> hold over half of idle attention mass; running them to full depth keeps attention anchored.</li>
+<li><strong>Deepen only the Question’s top ten percent evidence.</strong> Check which prefix words the <code>Question</code> attends to at the shallow cut, and deepen only <code>[sinks 0..3] + [top 10% evidence] + [Question]</code>:</li>
 </ol>
-<p>Storing one shallow slot for ninety percent of the prefix and four deep slots for ten percent shrinks a four-loop prefix cache to roughly <code>1.3x</code> a single-pass cache. Across <code>Ouro</code> and <code>Huginn</code>, <code>SinkLoop</code> cuts prefill FLOPs and prefix KV memory by <strong>sixty-three to sixty-eight percent</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span>. It matches full-depth multi-hop question answering and beats naive shallow copying by <strong>twenty-two and a half points</strong> on eight-thousand-token variable tracking.</p>
-<p>The PyTorch block below outlines the three-stage SinkLoop prefill schedule:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># h_prompt: [T, D] -&gt; 1. Run all T tokens to shallow cut; save 1x shallow kv_cut</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 2. Pin positions 0..3 (sinks) + top-10% query-attended evidence + question</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices           <span class="co"># [K_ev]</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="co"># 3. Deepen active tokens; map background kv_cut virtually via scale-and-shift</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)                 <span class="co"># virtual align</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>        h_act, kv_act <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], kv_view[active] <span class="op">=</span> h_act, kv_act              <span class="co"># 10% deep KVs</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)              <span class="co"># virtual background KV</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], _ <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-</section>
-<section id="eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops" class="level2">
-<h2 class="anchored" data-anchor-id="eliminating-the-serial-loop-latency-tax-omegaloop-and-diagonal-loops">4. Eliminating the Serial Loop Latency Tax: OmegaLoop and Diagonal Loops</h2>
-<p>Even with compact memory and fast prefill, autoregressive decoding faces a strict latency bottleneck. Generating one token through four sequential passes loads core weights from GPU memory four times back to back. Step latency rises nearly four-fold.</p>
-<p><strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span> removes this serial decode tax inside a looped Mixture-of-Experts model with <code>4.8B</code> total parameters and <code>0.46B</code> active parameters per pass. Figure 3 compares serial looping against OmegaLoop’s two parallel decoding modes.</p>
+<section id="omegaloop-4-loop-quality-at-1-loop-decode-speed" class="level2">
+<h2 class="anchored" data-anchor-id="omegaloop-4-loop-quality-at-1-loop-decode-speed">4. OmegaLoop: 4-Loop Quality at 1-Loop Decode Speed</h2>
+<p>During decoding, words are generated one by one, so running four loops serially makes generation four times slower. <strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[10]</a></span> uses a simple fact of one-by-one decoding: when <code>Word t</code> starts, <strong>all four loops of <code>Word t-1</code> are already finished</strong> (Figure 4).</p>
 <style>
 .kvt-w3 {
   --r-bg: #fcfcfb;
@@ -1713,9 +1654,8 @@ body.quarto-dark .kvt-w3 {
     <div class="kvt-w3-row">
       <div class="kvt-w3-btns" id="kvtW3Modes">
         <span class="kvt-w3-lbl">Decode Schedule:</span>
-        <button type="button" class="kvt-w3-btn" data-mode="seq">Sequential CLR Looping</button>
-        <button type="button" class="kvt-w3-btn active" data-mode="srp">OmegaLoop Shift-Residual Parallel (SRP)</button>
-        <button type="button" class="kvt-w3-btn" data-mode="asd">OmegaLoop Speculative Block Verify (ASD)</button>
+        <button type="button" class="kvt-w3-btn" data-mode="seq">Sequential 4-Loop Decoding (8.0 ms)</button>
+        <button type="button" class="kvt-w3-btn active" data-mode="srp">OmegaLoop Shift-Residual Parallel (2.8 ms)</button>
       </div>
     </div>
     <div class="kvt-w3-row">
@@ -1753,7 +1693,7 @@ body.quarto-dark .kvt-w3 {
 
   <div class="kvt-w3-callout" id="kvtW3Callout"></div>
   <div class="kvt-w3-cap">
-    <strong>Figure 3.</strong> Breaking the serial loop latency bottleneck. Top: token-by-loop state dependencies as the decode wavefront advances. Bottom: live GPU kernel launch timeline from 0 to 32 milliseconds across four generated tokens.
+    <strong>Figure 4.</strong> Breaking the serial loop latency bottleneck. Top: token-by-loop state dependencies as the decode wavefront advances. Bottom: live GPU kernel launch timeline from 0 to 32 milliseconds across four generated tokens.
   </div>
 </div>
 
@@ -2086,163 +2026,104 @@ body.quarto-dark .kvt-w3 {
 })();
 </script>
 
-<section id="cross-loop-residual-and-stratified-depth-training" class="level3">
-<h3 class="anchored" data-anchor-id="cross-loop-residual-and-stratified-depth-training">1. Cross-Loop Residual and Stratified Depth Training</h3>
-<p>Early looped language models often plateaued after two passes. Re-injecting the prelude embedding every pass or post-normalizing the sum washes out late-pass refinements. OmegaLoop wraps the shared core in one unnormalized pre-norm identity stream (<strong>Cross-Loop Residual</strong>) so each pass adds a clean residual update. Assigning fixed slices of every training batch to one, two, three, and four loops yields strictly monotonic accuracy gains across depths <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>.</p>
-</section>
-<section id="shift-residual-parallel-decoding-unfolding-loops-diagonally" class="level3">
-<h3 class="anchored" data-anchor-id="shift-residual-parallel-decoding-unfolding-loops-diagonally">2. Shift-Residual Parallel Decoding: Unfolding Loops Diagonally</h3>
-<p>Standard looped decoding stalls because Loop <code>k</code> at Token <code>t</code> waits for Loop <code>k-1</code> at Token <code>t</code>. <strong>Shift-Residual Parallel</strong> decoding tilts that dependency arrow one column to the left. Loop <code>k</code> at Token <code>t</code> takes its recurrent input from <strong>Token <code>t-1</code>’s already-finished Loop <code>k-1</code></strong>, summed with Token <code>t</code>’s fresh normalized prelude input. Meanwhile, all <code>K</code> core outputs still sum vertically onto Token <code>t</code>.</p>
-<p>Because all <code>K</code> inputs are ready before Token <code>t</code> starts, <strong>all <code>K</code> loops launch together in one batched GPU call</strong>. Inside that call, Loop <code>k</code> writes to Row <code>k</code> of a <code>per_loop</code> cache and attends horizontally along Row <code>k</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> srp_parallel_decode_step(core, h_in_t, prev_states, kv_per_loop):</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># h_in_t: [B, 1, D] fresh prelude state; prev_states: [B, K-1, D] s[t-1, 1..K-1]</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))    <span class="co"># [B, K-1, D]</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>    batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)           <span class="co"># [B, K, D]</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Fire all K loops in ONE batched GPU call; each loop k updates Row k of kv_per_loop</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)    <span class="co"># [B, K, D]</span></span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    s_next <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># [B, K, D]</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> s_next[:, <span class="op">-</span><span class="dv">1</span>:], s_next[:, :<span class="op">-</span><span class="dv">1</span>], kv_per_loop</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Batching across the <code>K</code> loops keeps step latency flat near <strong><code>2.8</code> milliseconds per step</strong> from two loops to four loops <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>. That schedule runs <strong><code>2.84x</code> faster</strong> than serial four-loop decoding while matching sequential benchmark quality closely.</p>
-<p>Figure 3 also makes the honest trade-off obvious at a glance. Shift-Residual Parallel decoding keeps <code>K</code> separate <code>per_loop</code> caches, and an isolated single-token answer gets only one serial pass through the core. Full <code>K</code>-loop refinement unfolds <strong>diagonally across <code>K</code> consecutive tokens</strong>, making it ideal for multi-token streaming and chains of thought rather than single-token pointer chasing.</p>
-</section>
-<section id="aggressive-speculative-decoding-for-exact-vertical-depth" class="level3">
-<h3 class="anchored" data-anchor-id="aggressive-speculative-decoding-for-exact-vertical-depth">3. Aggressive Speculative Decoding for Exact Vertical Depth</h3>
-<p>When a problem requires exact vertical depth on every token, OmegaLoop uses <strong>Aggressive Speculative Decoding</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span>. A one-loop multi-token drafter reads uniform Pass-1 caches so drafted tokens avoid mixed-pass cache mismatch. Pass-1 shallow checks filter bad drafts cheaply, and accepted token blocks undergo joint full-depth verification across all <code>K</code> loops in parallel. Because each <code>per_loop</code> row reads only same-row keys and values, running all <code>K</code> loops across an accepted token block preserves exact vertical depth while amortizing Mixture-of-Experts weight loads.</p>
-</section>
-</section>
-<section id="choosing-the-right-kv-traffic-pattern" class="level2">
-<h2 class="anchored" data-anchor-id="choosing-the-right-kv-traffic-pattern">5. Choosing the Right KV Traffic Pattern</h2>
-<p>Placing all five designs on one token-by-pass grid clarifies how cache size, prefill cost, sequential depth, and step latency interact. Table 1 compares the architectures across six practical axes:</p>
+<p>Normally Loop 2 must wait for <code>Word t</code>’s own Loop-1 output vector. <strong>Shift-Residual Parallel</strong> (<code>SRP</code>) decoding instead adds <strong><code>Word t-1</code>’s finished Loop-1 hidden vector</strong> onto <code>Word t</code>’s fresh input vector at the entrance to Loop 2. Inside Loop 2, Attention still reads the normal Loop-2 KV cache of all earlier words:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># h_in_t: [B, 1, D] (Word t fresh input); prev_states: [B, 3, D] (Word t-1 Loops 1..3)</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Normal sequential Loop 2 must wait for s[t, 1], whereas SRP has all 4 inputs ready now:</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))     <span class="co"># [B, 3, D] Loops 2..4</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)            <span class="co"># [B, 4, D] Loops 1..4</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)     <span class="co"># [B, 4, D] in 1 call!</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>s_t_all <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># sum updates onto Word t</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Because all four loop inputs are ready immediately, all four loops run together in <strong>one <code>2.8 ms</code> GPU call</strong> (<code>2.84x</code> faster). Four-loop refinement unfolds diagonally across consecutive words while keeping <code>4x</code> per-loop KV caches.</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Key-value cache footprint, prefill traffic, cross-token sequential depth, and decode step latency across looped language model designs.</caption>
+<caption><strong>Table 1.</strong> Key-value cache memory, prefill traffic, cross-token gradients, and decode speed across the five looped designs.</caption>
 <thead>
 <tr class="header">
 <th>Design</th>
-<th>KV Footprint</th>
-<th>Prefill Traffic</th>
+<th>KV Memory</th>
+<th>Prefill Rule</th>
 <th>Decode KV Read</th>
-<th>Depth Over M Tokens</th>
-<th>Decode Latency</th>
-<th>Best Use Case</th>
+<th>Cross-Token Grad</th>
+<th>Decode Speed</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Per-Loop KV <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[2]</a></span></td>
+<td>Per-Loop KV <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[1]</a></span></td>
 <td><code>P x</code> cache</td>
 <td>Full <code>P</code> passes</td>
 <td>Same pass <code>p</code></td>
-<td><code>P + M</code> shallow</td>
+<td>Same pass only</td>
 <td><code>P x</code> serial</td>
-<td>Base pretraining</td>
 </tr>
 <tr class="even">
-<td>Detached Last-Loop <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[12]</a></span></td>
+<td>Detached KV Replay <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span></td>
 <td><code>1 x</code> cache</td>
 <td>Full <code>P</code> overwrite</td>
 <td>Final pass <code>P</code></td>
-<td><code>M x P</code> forward</td>
+<td>Cut at <code>detach</code></td>
 <td><code>P x</code> serial</td>
-<td>Verbal CoT in <code>1 x</code> RAM</td>
 </tr>
 <tr class="odd">
-<td>Diff Last-Loop <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[14]</a></span></td>
+<td>Chained Last-Loop <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span></td>
 <td><code>1 x</code> cache</td>
 <td>Full <code>P</code> overwrite</td>
 <td>Final pass <code>P</code></td>
-<td><code>M x P</code> live wire</td>
+<td><code>6</code>-sweep live KV</td>
 <td><code>P x</code> serial</td>
-<td>Compact latent CoT</td>
 </tr>
 <tr class="even">
-<td>SinkLoop Prefill <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[3]</a></span></td>
+<td>SinkLoop Prefill <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[9]</a></span></td>
 <td><code>1.3 x</code> prefix</td>
 <td>Shallow + top <code>10%</code></td>
 <td>Sinks + evidence</td>
 <td>Matches backbone</td>
 <td>Backbone rate</td>
-<td>Long <code>8K-64K</code> prefill</td>
 </tr>
 <tr class="odd">
-<td>OmegaLoop SRP <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span></td>
+<td>OmegaLoop SRP <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[10]</a></span></td>
 <td><code>P x</code> cache</td>
 <td>Full <code>P</code> passes</td>
 <td>Same pass <code>p</code></td>
-<td><code>P</code>-token diagonal</td>
+<td>Diagonal hidden</td>
 <td><code>1 x</code> batched</td>
-<td>Fast streaming CoT</td>
-</tr>
-<tr class="even">
-<td>OmegaLoop ASD <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[4]</a></span></td>
-<td><code>P x</code> cache</td>
-<td>Full <code>P</code> passes</td>
-<td>Block verified</td>
-<td>Exact vertical</td>
-<td>Block amortized</td>
-<td>Exact deep reasoning</td>
 </tr>
 </tbody>
 </table>
-<p>For building a small, fast reasoning model, three takeaways stand out from the traffic map:</p>
-<ul>
-<li><strong>Use SinkLoop lazy deepening on long prompts.</strong> Stop background tokens at a shallow pass, pin the first four sink tokens to full depth, and deepen only the Question’s top ten percent evidence tokens.</li>
-<li><strong>Train <code>1x</code> last-loop memory with truncated cross-token KV gradients.</strong> Combining Pass-1-only input injection with a six-to-ten-hop KV gradient bridge lets each verbal thought word carry multiple silent reasoning steps.</li>
-<li><strong>Match the decode schedule to the generation horizon.</strong> Use shallow-draft block verification when exact single-token vertical depth matters, and use diagonal Shift-Residual Parallel decoding when multi-token chains of thought dominate latency.</li>
-</ul>
 
 
 
 </section>
 
 <div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
-<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[1] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
-</div>
 <div id="ref-zhu2025ouro" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[2] </div><div class="csl-right-inline">R.-J. Zhu <em>et al.</em>, <span>“Scaling latent reasoning via looped language models,”</span> <em>arXiv preprint arXiv:2510.25741</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.25741">https://arxiv.org/abs/2510.25741</a></div>
-</div>
-<div id="ref-zhang2026sinkloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[3] </div><div class="csl-right-inline">Z. Zhang <em>et al.</em>, <span>“<span>SinkLoop</span>: Aligned shallow-prefill <span>KV</span> reuse for long-context recurrent-depth language models,”</span> <em>arXiv preprint arXiv:2612.26528</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.26528">https://arxiv.org/abs/2612.26528</a></div>
-</div>
-<div id="ref-zhou2026omegaloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[4] </div><div class="csl-right-inline">J. Zhou <em>et al.</em>, <span>“<span>OmegaLoop</span>: Towards scalable deep looping in language models,”</span> <em>arXiv preprint arXiv:2612.35519</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35519">https://arxiv.org/abs/2612.35519</a></div>
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">R.-J. Zhu <em>et al.</em>, <span>“Scaling latent reasoning via looped language models,”</span> <em>arXiv preprint arXiv:2510.25741</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.25741">https://arxiv.org/abs/2510.25741</a></div>
 </div>
 <div id="ref-tinker2026inkling2mini" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[5] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">Thinking Machines Lab, <span>“Introducing <span>Inkling</span> 2 <span>Mini</span>.”</span> Thinking Machines Lab Blog, Nov. 2026. Available: <a href="https://thinkingmachines.ai/news/inkling-2-mini/">https://thinkingmachines.ai/news/inkling-2-mini/</a></div>
 </div>
-<div id="ref-mishra2026raggedkv" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">M. Mishra, R. Panda, Y. Shen, Y. Kim, <em>et al.</em>, <span>“Enabling dynamic computation in looped <span>LMs</span>,”</span> <em>arXiv preprint arXiv:2610.09013</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.09013">https://arxiv.org/abs/2610.09013</a></div>
-</div>
-<div id="ref-prairie2026benice" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
+<div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
 </div>
 <div id="ref-zhu2026doloops" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">S. Zhu, Z. Jin, S. Huang, and J. You, <span>“Do loops count as reasoning steps? On the nature of recurrence in pretrained looped language models,”</span> <em>arXiv preprint arXiv:2612.25599</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.25599">https://arxiv.org/abs/2612.25599</a></div>
-</div>
-<div id="ref-chandradevan2026depth" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">R. Chandradevan and S. Ghosh, <span>“Depth without composition: Why pretrained looped language models fail latent two-hop reasoning,”</span> <em>arXiv preprint arXiv:2612.17704</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.17704">https://arxiv.org/abs/2612.17704</a></div>
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">S. Zhu, Z. Jin, S. Huang, and J. You, <span>“Do loops count as reasoning steps? On the nature of recurrence in pretrained looped language models,”</span> <em>arXiv preprint arXiv:2612.25599</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.25599">https://arxiv.org/abs/2612.25599</a></div>
 </div>
 <div id="ref-fishman2026dory" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
-</div>
-<div id="ref-ladhak2026elr" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">F. Ladhak, S. Acharya, S. Akle Serano, S. Sun, B. Ginsburg, and K. C. Puvvada, <span>“One model to loop them all: Elastic latent recurrence for language models,”</span> <em>arXiv preprint arXiv:2610.12582</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.12582">https://arxiv.org/abs/2610.12582</a></div>
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
 </div>
 <div id="ref-licakova2026kvreplay" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">L. Licakova, L. Hauzenberger, N. Schmidinger, S. Böck, and S. Hochreiter, <span>“Architectures and <span>KV</span> replay for depth-recurrent language models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2026. Available: <a href="https://arxiv.org/abs/2611.19446">https://arxiv.org/abs/2611.19446</a></div>
 </div>
 <div id="ref-zorlu2026inklingbaby" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">D. Zorlu, <span>“<span>Inkling Baby</span>: Recurrent depth, chain of thought, and per-token halting in a compact looped <span>MoE</span>.”</span> Tinkerings, Dec. 2026. Available: <a href="https://tinkerings.dev/posts/baby-inkling/">https://tinkerings.dev/posts/baby-inkling/</a></div>
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">D. Zorlu, <span>“<span>Inkling Baby</span>: Recurrent depth, chain of thought, and per-token halting in a compact looped <span>MoE</span>.”</span> Tinkerings, Dec. 2026. Available: <a href="https://tinkerings.dev/posts/baby-inkling/">https://tinkerings.dev/posts/baby-inkling/</a></div>
 </div>
 <div id="ref-casesthomas2026cover" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
 </div>
-<div id="ref-xie2026frozenkv" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[15] </div><div class="csl-right-inline">Q. Xie <em>et al.</em>, <span>“Expressivity gains and frozen-<span>KV</span> bottlenecks in looped transformers,”</span> <em>arXiv preprint arXiv:2612.12433</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.12433">https://arxiv.org/abs/2612.12433</a></div>
+<div id="ref-zhang2026sinkloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">Z. Zhang <em>et al.</em>, <span>“<span>SinkLoop</span>: Aligned shallow-prefill <span>KV</span> reuse for long-context recurrent-depth language models,”</span> <em>arXiv preprint arXiv:2612.26528</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.26528">https://arxiv.org/abs/2612.26528</a></div>
 </div>
-<div id="ref-qin2026loopexit" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[16] </div><div class="csl-right-inline">J. Qin <em>et al.</em>, <span>“<span>LoopExit</span>: Prefill early exit with cache sharing for looped transformers,”</span> <em>arXiv preprint arXiv:2612.17080</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.17080">https://arxiv.org/abs/2612.17080</a></div>
+<div id="ref-zhou2026omegaloop" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">J. Zhou <em>et al.</em>, <span>“<span>OmegaLoop</span>: Towards scalable deep looping in language models,”</span> <em>arXiv preprint arXiv:2612.35519</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35519">https://arxiv.org/abs/2612.35519</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
