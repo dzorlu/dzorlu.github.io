@@ -1053,20 +1053,18 @@ body.quarto-dark .kvt-w1 {
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> core.step(h, kv_settled, inject_input<span class="op">=</span><span class="va">False</span>)               <span class="co"># parallel in T</span></span>
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h</span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> truncated_last_loop_bridge(core, x_emb, kv_prefix, window<span class="op">=</span><span class="dv">8</span>):</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Unroll across a 6-10 token window so Pass 1..P of token t backprop into</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="co"># token (t-1)'s live Pass-P KV write (with Pass-1-only input injection)</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    kv_cache <span class="op">=</span> kv_prefix.detach()</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>    outs <span class="op">=</span> []</span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(x_emb.size(<span class="dv">1</span>)):</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> t <span class="op">&gt;</span> <span class="dv">0</span> <span class="kw">and</span> t <span class="op">%</span> window <span class="op">==</span> <span class="dv">0</span>:</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>            kv_cache <span class="op">=</span> kv_cache.detach()                               <span class="co"># 6-10 hop cap</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>        h_t <span class="op">=</span> x_emb[:, t : t <span class="op">+</span> <span class="dv">1</span>]                                      <span class="co"># Pass-1 input</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(core.num_passes):</span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>            h_t, kv_t <span class="op">=</span> core.step_token(h_t, kv_cache, inject_input<span class="op">=</span><span class="va">False</span>)</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        kv_cache <span class="op">=</span> torch.cat([kv_cache, kv_t], dim<span class="op">=</span><span class="dv">1</span>)                  <span class="co"># live Pass-P KV</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>        outs.append(h_t)</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.cat(outs, dim<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> neumann_6hop_kv_bridge(core, x_emb, n_hops<span class="op">=</span><span class="dv">6</span>):</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Forward latches exact settled Pass-P KVs; repeating parallel replay n_hops times</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="co"># lets PyTorch autograd flow backward across 6 chained Q @ K.T / @ V attention reads!</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    <span class="cf">with</span> torch.no_grad():</span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>        kv_settled <span class="op">=</span> latch_exact_last_loop_kv(core, x_emb)             <span class="co"># [B, T, 2, D]</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a>    kv_bank <span class="op">=</span> kv_settled.detach()</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> _ <span class="kw">in</span> <span class="bu">range</span>(n_hops):</span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> x_emb                                                      <span class="co"># Pass-1 input</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>        <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(core.num_passes):</span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>            h, kv_live <span class="op">=</span> core.step(h, kv_bank, inject_input<span class="op">=</span><span class="va">False</span>)     <span class="co"># parallel in T</span></span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>        kv_bank <span class="op">=</span> kv_live <span class="op">+</span> (kv_settled <span class="op">-</span> kv_live).detach()            <span class="co"># +1 KV grad hop</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling" class="level2">
 <h2 class="anchored" data-anchor-id="prompt-prefill-kv-traffic-shallow-exits-and-sinkloop-long-context-scaling">3. Prompt Prefill KV Traffic: Shallow Exits and SinkLoop Long-Context Scaling</h2>
