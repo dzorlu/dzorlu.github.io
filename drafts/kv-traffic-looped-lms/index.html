@@ -351,7 +351,6 @@ div.csl-indent {
   <li><a href="#two-kv-cache-rules-per-loop-vs.-last-loop-memory" id="toc-two-kv-cache-rules-per-loop-vs.-last-loop-memory" class="nav-link active" data-scroll-target="#two-kv-cache-rules-per-loop-vs.-last-loop-memory">1. Two KV Cache Rules: Per-Loop vs.&nbsp;Last-Loop Memory</a></li>
   <li><a href="#why-a-single-t-d-kv-cache-needs-an-outer-training-loop-reader-vs.-writer" id="toc-why-a-single-t-d-kv-cache-needs-an-outer-training-loop-reader-vs.-writer" class="nav-link" data-scroll-target="#why-a-single-t-d-kv-cache-needs-an-outer-training-loop-reader-vs.-writer">2. Why a Single <code>[T, D]</code> KV Cache Needs an Outer Training Loop: Reader vs.&nbsp;Writer</a>
   <ul class="collapse">
-  <li><a href="#verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" id="toc-verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" class="nav-link" data-scroll-target="#verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot">Verbal CoT vs.&nbsp;Non-CoT vs.&nbsp;Silent Clock-Tick CoT</a></li>
   <li><a href="#the-jacobian-lens-comparing-actual-vs.-spiked-logit-loop-directions" id="toc-the-jacobian-lens-comparing-actual-vs.-spiked-logit-loop-directions" class="nav-link" data-scroll-target="#the-jacobian-lens-comparing-actual-vs.-spiked-logit-loop-directions">The Jacobian Lens: Comparing Actual vs.&nbsp;Spiked-Logit Loop Directions</a></li>
   </ul></li>
   <li><a href="#sinkloop-long-prompt-prefill-without-myopic-token-exits" id="toc-sinkloop-long-prompt-prefill-without-myopic-token-exits" class="nav-link" data-scroll-target="#sinkloop-long-prompt-prefill-without-myopic-token-exits">3. SinkLoop: Long-Prompt Prefill Without Myopic Token Exits</a></li>
@@ -1000,7 +999,8 @@ body.quarto-dark .kvt-w1 {
 <li><strong>2 outer passes (<code>1</code> bounce = Reader + Writer):</strong> Pass 1 makes <strong>all <code>T</code> rows</strong> of <code>K_1</code> live. Pass 2 trains both Reader and Writer across every <code>[T, T]</code> pair (<code>96%</code> of gain) <span class="citation" data-cites="kerner2026dlsp"><a href="#ref-kerner2026dlsp" role="doc-biblioref">[8]</a></span>, with zero outer loop at test time.</li>
 <li><strong>3+ outer passes (<code>2+</code> bounces = relay depth):</strong> Extra outer passes do <strong>not</strong> expand token distance. Instead, they train multi-stage relays where Token B transforms Token A’s sticky note for Token C.</li>
 </ul>
-<p>Click <strong>Train 25 Steps</strong> in the interactive simulator below to watch which Writer weights stay frozen (<code>grad = 0</code>) versus update across <code>1</code>, <code>2</code>, and <code>4</code> outer passes:</p>
+<p>Keep <strong>inner loops</strong> and <strong>outer loops</strong> strictly separate. <strong>Inner loops</strong> (<code>L = 4</code>) are the actual thinking engine, running at both training and test time to multiply compute depth per word inside <code>1x</code> <code>[T, D]</code> KV memory. The <strong>outer loop</strong> is purely a <strong>parallel-training artifact for backprop</strong>: it never runs at test time and never changes forward predictions, existing only to connect Writer gradients across tokens.</p>
+<p>Click <strong>Train 20 Steps</strong> below to watch whether Alice’s blank sticky note (<code>w_alice = 0.00</code>) stays frozen or wakes up across <code>1</code>, <code>2</code>, and <code>4</code> outer passes:</p>
 <style>
 .kvt-wsim {
   --s-bg: #fcfcfb;
@@ -1011,21 +1011,18 @@ body.quarto-dark .kvt-w1 {
   --s-line: #dcdad4;
 
   --c-blue: #0284c7;
-  --c-blue-bg: #e0f2fe;
   --c-teal: #0d9488;
   --c-teal-bg: #ccfbf1;
-  --c-amber: #d97706;
-  --c-amber-bg: #fef3c7;
   --c-red: #dc2626;
   --c-red-bg: #fee2e2;
   --c-green: #059669;
   --c-green-bg: #d1fae5;
 
-  margin: 1.5rem 0 1.9rem;
+  margin: 1.45rem 0 1.85rem;
   border: 1.5px solid var(--s-line);
   border-radius: 13px;
   background: var(--s-bg);
-  padding: 18px 20px 16px;
+  padding: 16px 18px 15px;
   color: var(--s-ink);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -1038,21 +1035,27 @@ body.quarto-dark .kvt-wsim {
   --s-line: #343430;
 
   --c-blue: #38bdf8;
-  --c-blue-bg: #0c2d48;
   --c-teal: #2dd4bf;
   --c-teal-bg: #112e2b;
-  --c-amber: #fbbf24;
-  --c-amber-bg: #36260b;
   --c-red: #f87171;
   --c-red-bg: #3b1616;
   --c-green: #34d399;
   --c-green-bg: #0f2f24;
 }
+.kvt-ws-goal {
+  font-size: 0.90rem;
+  line-height: 1.48;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  background: var(--s-card);
+  border-radius: 8px;
+  border: 1px solid var(--s-line);
+}
 .kvt-ws-top {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 13px;
 }
 .kvt-ws-row {
   display: flex;
@@ -1068,11 +1071,10 @@ body.quarto-dark .kvt-wsim {
   align-items: center;
 }
 .kvt-ws-lbl {
-  font: 700 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 700 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--s-muted);
-  margin-right: 3px;
 }
 .kvt-ws-btn {
   background: var(--s-card);
@@ -1083,9 +1085,7 @@ body.quarto-dark .kvt-wsim {
   font-size: 0.82rem;
   font-weight: 650;
   cursor: pointer;
-  transition: all 0.12s;
 }
-.kvt-ws-btn:hover { border-color: var(--s-muted); }
 .kvt-ws-btn.active {
   background: var(--s-ink);
   color: var(--s-bg);
@@ -1106,201 +1106,107 @@ body.quarto-dark .kvt-wsim {
   color: var(--s-ink);
   border-color: var(--s-line);
 }
-.kvt-ws-stage {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+.kvt-ws-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 10px;
-  margin-bottom: 13px;
+  margin-bottom: 12px;
 }
-.kvt-ws-tcard {
+.kvt-ws-box {
+  flex: 1 1 165px;
   background: var(--s-pill);
-  border: 1.6px solid var(--s-line);
+  border: 1.8px solid var(--s-line);
   border-radius: 10px;
-  padding: 11px 12px;
+  padding: 11px 13px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  gap: 6px;
 }
-.kvt-ws-tcard.live-card {
-  border-color: var(--c-teal);
-}
-.kvt-ws-tcard.frozen-card {
-  border-color: var(--c-red);
-  border-style: dashed;
-}
-.kvt-ws-thead {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-}
-.kvt-ws-ttitle {
-  font-size: 0.88rem;
+.kvt-ws-box.live { border-color: var(--c-teal); }
+.kvt-ws-box.frozen { border-color: var(--c-red); border-style: dashed; }
+.kvt-ws-bname {
+  font-size: 0.90rem;
   font-weight: 800;
-  color: var(--s-ink);
 }
-.kvt-ws-gpill {
-  font: 700 0.71rem ui-monospace, SFMono-Regular, Menlo, monospace;
+.kvt-ws-badge {
+  align-self: flex-start;
+  font: 700 0.72rem ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 2px 7px;
   border-radius: 5px;
-  white-space: nowrap;
 }
-.kvt-ws-gpill.frozen {
+.kvt-ws-badge.frozen {
   background: var(--c-red-bg);
   color: var(--c-red);
   border: 1px solid var(--c-red);
 }
-.kvt-ws-gpill.live {
+.kvt-ws-badge.live {
   background: var(--c-green-bg);
   color: var(--c-green);
   border: 1px solid var(--c-green);
 }
-.kvt-ws-tsub {
-  font-size: 0.77rem;
+.kvt-ws-bigval {
+  font: 800 1.05rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--s-ink);
+}
+.kvt-ws-sub {
+  font: 600 0.78rem ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--s-muted);
-  line-height: 1.35;
 }
-.kvt-ws-wrow {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.kvt-ws-wmeta {
-  display: flex;
-  justify-content: space-between;
-  font: 650 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.kvt-ws-barbg {
+.kvt-ws-bar {
   height: 8px;
   background: var(--s-card);
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--s-line);
 }
-.kvt-ws-barfg {
+.kvt-ws-bar > div {
   height: 100%;
-  border-radius: 3px;
   transition: width 0.14s ease;
 }
-.kvt-ws-note-tag {
-  font: 700 0.74rem ui-monospace, SFMono-Regular, Menlo, monospace;
-  background: var(--s-card);
-  border-radius: 6px;
-  padding: 5px 8px;
-  color: var(--s-ink);
-}
-.kvt-ws-bottom {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 12px;
-  align-items: stretch;
-}
-@media (max-width: 780px) {
-  .kvt-ws-bottom { grid-template-columns: 1fr; }
-}
-.kvt-ws-chartbox, .kvt-ws-predbox {
-  background: var(--s-pill);
-  border: 1px solid var(--s-line);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.kvt-ws-btitle {
-  font: 700 0.76rem ui-monospace, SFMono-Regular, Menlo, monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--s-muted);
-  margin-bottom: 6px;
-  display: flex;
-  justify-content: space-between;
-}
-.kvt-ws-chartbox svg {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-.kvt-ws-pgrid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  font: 600 0.78rem ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-.kvt-ws-pcell {
-  padding: 5px 6px;
-  text-align: right;
-  border-bottom: 1px solid var(--s-line);
-}
-.kvt-ws-pcell.hdr {
-  font-weight: 800;
-  color: var(--s-muted);
-}
-.kvt-ws-pcell.left { text-align: left; }
 .kvt-ws-callout {
-  margin-top: 11px;
   background: var(--s-card);
   border: 1px solid var(--s-line);
   border-left: 4px solid var(--c-teal);
   border-radius: 8px;
   padding: 9px 13px;
   font-size: 0.87rem;
-  line-height: 1.5;
-  color: var(--s-ink);
+  line-height: 1.48;
 }
-.kvt-ws-cap {
-  margin-top: 8px;
-  font-size: 0.84rem;
-  color: var(--s-muted);
-  text-align: center;
-}
-.kvt-ws-cap strong { color: var(--s-ink); }
 </style>
 
 <div class="kvt-wsim" id="kvtWsRoot">
+  <div class="kvt-ws-goal">
+    <b>Toy Setup (One Number: Input <code>x = 3</code> → Target Output <code>y = 6.00</code>):</b>
+    Alice sees <code>x = 3</code> and writes sticky note <code>v0 = w_alice * 3</code>, starting with a <b>blank sticky note</b> (<code>w_alice = 0.00 → v0 = 0.00</code>). Hit <b>Train 20 Steps</b> to see whether gradient descent ever wakes up <code>w_alice</code>!
+  </div>
+
   <div class="kvt-ws-top">
     <div class="kvt-ws-row">
       <div class="kvt-ws-btns" id="kvtWsTasks">
-        <span class="kvt-ws-lbl">Task:</span>
-        <button type="button" class="kvt-ws-btn active" data-task="direct">1. Direct Sticky Note (Alice → Bob)</button>
-        <button type="button" class="kvt-ws-btn" data-task="relay">2. 3-Step Relay (Alice → Bob → Carol → Dave)</button>
+        <span class="kvt-ws-lbl">Chain:</span>
+        <button type="button" class="kvt-ws-btn active" data-task="two">2 Tokens (Alice → Bob)</button>
+        <button type="button" class="kvt-ws-btn" data-task="four">4 Tokens (Alice → Bob → Carol → Dave)</button>
       </div>
     </div>
     <div class="kvt-ws-row">
       <div class="kvt-ws-btns" id="kvtWsOuter">
         <span class="kvt-ws-lbl">Outer Loop:</span>
-        <button type="button" class="kvt-ws-btn active" data-outer="1">1 Outer Pass (KV Replay)</button>
-        <button type="button" class="kvt-ws-btn" data-outer="2">2 Outer Passes (1 Bounce)</button>
-        <button type="button" class="kvt-ws-btn" data-outer="4">4 Outer Passes (3 Bounces)</button>
+        <button type="button" class="kvt-ws-btn active" data-outer="1">1 Outer Pass</button>
+        <button type="button" class="kvt-ws-btn" data-outer="2">2 Outer Passes</button>
+        <button type="button" class="kvt-ws-btn" data-outer="4">4 Outer Passes</button>
       </div>
       <div class="kvt-ws-btns">
+        <span class="kvt-ws-lbl" id="kvtWsStepTxt">Step 0 / 20</span>
         <button type="button" class="kvt-ws-runbtn secondary" id="kvtWsStepBtn">+1 Step</button>
-        <button type="button" class="kvt-ws-runbtn" id="kvtWsPlayBtn">▶ Train 25 Steps</button>
+        <button type="button" class="kvt-ws-runbtn" id="kvtWsPlayBtn">▶ Train 20 Steps</button>
         <button type="button" class="kvt-ws-runbtn secondary" id="kvtWsResetBtn">↺ Reset</button>
       </div>
     </div>
   </div>
 
-  <div class="kvt-ws-stage" id="kvtWsCards"></div>
-
-  <div class="kvt-ws-bottom">
-    <div class="kvt-ws-chartbox">
-      <div class="kvt-ws-btitle">
-        <span>Live Training Loss (1 vs. 2 vs. 4 Outer Passes)</span>
-        <span id="kvtWsStepBadge">Step 0 / 25</span>
-      </div>
-      <svg id="kvtWsSvg" viewbox="0 0 430 164" role="img" aria-label="Live training loss curves comparing 1, 2, and 4 outer passes over 25 gradient descent steps."></svg>
-    </div>
-    <div class="kvt-ws-predbox">
-      <div class="kvt-ws-btitle">
-        <span>Predictions on Secret x (Target = 2x)</span>
-        <span id="kvtWsLossBadge">Loss: 2.820</span>
-      </div>
-      <div class="kvt-ws-pgrid" id="kvtWsPredBody"></div>
-    </div>
-  </div>
-
+  <div class="kvt-ws-flow" id="kvtWsBoxes"></div>
   <div class="kvt-ws-callout" id="kvtWsCallout"></div>
-  <div class="kvt-ws-cap">
-    <strong>Interactive Simulator.</strong> Real scalar autograd running in your browser. Alice starts copying filler (<code>w_filler = 1.00, w_secret = 0.00</code>); watch which Writer weights stay frozen (<code>grad = 0</code>) vs. update under <code>1</code>, <code>2</code>, and <code>4</code> outer passes.
-  </div>
 </div>
 
 <script>
@@ -1308,380 +1214,204 @@ body.quarto-dark .kvt-wsim {
   var root = document.getElementById("kvtWsRoot");
   if (!root) return;
 
-  // Tiny exact scalar autograd engine (Micrograd)
-  function Val(data, children, localGrads) {
-    this.data = data;
-    this.grad = 0.0;
-    this._children = children || [];
-    this._localGrads = localGrads || [];
+  function Val(d, ch, lg) {
+    this.data = d; this.grad = 0.0;
+    this._ch = ch || []; this._lg = lg || [];
   }
-  Val.prototype.add = function (other) {
-    var o = (other instanceof Val) ? other : new Val(other);
-    return new Val(this.data + o.data, [this, o], [1.0, 1.0]);
+  Val.prototype.mul = function (o) {
+    var b = (o instanceof Val) ? o : new Val(o);
+    return new Val(this.data * b.data, [this, b], [b.data, this.data]);
   };
-  Val.prototype.sub = function (other) {
-    var o = (other instanceof Val) ? other : new Val(other);
-    return new Val(this.data - o.data, [this, o], [1.0, -1.0]);
-  };
-  Val.prototype.mul = function (other) {
-    var o = (other instanceof Val) ? other : new Val(other);
-    return new Val(this.data * o.data, [this, o], [o.data, this.data]);
+  Val.prototype.sub = function (o) {
+    var b = (o instanceof Val) ? o : new Val(o);
+    return new Val(this.data - b.data, [this, b], [1.0, -1.0]);
   };
   Val.prototype.backward = function () {
-    var topo = [];
-    var visited = new Set();
-    function build(v) {
-      if (!visited.has(v)) {
-        visited.add(v);
-        for (var i = 0; i < v._children.length; i++) build(v._children[i]);
+    var topo = [], vis = new Set();
+    (function build(v) {
+      if (!vis.has(v)) {
+        vis.add(v);
+        for (var i = 0; i < v._ch.length; i++) build(v._ch[i]);
         topo.push(v);
       }
-    }
-    build(this);
+    })(this);
     this.grad = 1.0;
-    for (var idx = topo.length - 1; idx >= 0; idx--) {
-      var node = topo[idx];
-      for (var c = 0; c < node._children.length; c++) {
-        node._children[c].grad += node._localGrads[c] * node.grad;
-      }
+    for (var i = topo.length - 1; i >= 0; i--) {
+      var n = topo[i];
+      for (var c = 0; c < n._ch.length; c++) n._ch[c].grad += n._lg[c] * n.grad;
     }
   };
 
-  var SECRETS = [-1.5, -0.5, 0.5, 1.5];
-  var MAX_STEPS = 25;
-  var timer = null;
-  var state = { task: "direct", outer: 1, step: 0, runs: {} };
+  var X = 3.0, TARGET = 6.0, MAX_STEPS = 20, timer = null;
+  var state = { task: "two", outer: 1, step: 0, runs: {} };
 
-  function initWeights(task) {
-    if (task === "direct") {
-      return { wf: 1.0, ws: 0.0, wq: 0.8 };
-    }
-    return { wf: 1.0, ws: 0.0, wb: 1.0, wc: 1.0, wq: 1.0 };
-  }
+  function runHistory(task, outer) {
+    var lr = (task === "two") ? 0.035 : 0.045;
+    var w = { w0: 0.0, w1: 1.0, w2: 1.0, wq: 1.0 };
+    var hist = [];
+    for (var st = 0; st <= MAX_STEPS; st++) {
+      var w0 = new Val(w.w0), w1 = new Val(w.w1), w2 = new Val(w.w2), wq = new Val(w.wq);
+      // Step 1: no_grad detached KV sticky notes
+      var v0_det = w.w0 * X;
+      var v0 = new Val(v0_det);
+      var v1 = new Val(w.w1 * v0_det);
+      var v2 = new Val(w.w2 * w.w1 * v0_det);
+      var y = null;
 
-  function computeStep(task, outerPasses, w) {
-    var wf = new Val(w.wf);
-    var ws = new Val(w.ws);
-    var wb = (task === "relay") ? new Val(w.wb) : null;
-    var wc = (task === "relay") ? new Val(w.wc) : null;
-    var wq = new Val(w.wq);
-
-    var totalLoss = new Val(0.0);
-    var preds = [];
-    var v0s = [];
-
-    for (var i = 0; i < SECRETS.length; i++) {
-      var s = SECRETS[i];
-      var target = 2.0 * s;
-
-      // Step 1: no_grad detached KV recording (plain numbers -> Val constants with no children!)
-      var v0_det = w.wf * 1.0 + w.ws * s;
-      var v0_curr = new Val(v0_det);
-      var v1_curr = (task === "relay") ? new Val(w.wb * v0_det) : null;
-      var v2_curr = (task === "relay") ? new Val(w.wc * w.wb * v0_det) : null;
-
-      var y_pred = null;
-      // Step 2: outer_runs parallel calls
-      for (var p = 0; p < outerPasses; p++) {
-        if (task === "direct") {
-          y_pred = wq.mul(v0_curr);
-          var v0_new = wf.mul(1.0).add(ws.mul(s));
-          v0_curr = v0_new;
+      // Step 2: outer_runs calls
+      for (var p = 0; p < outer; p++) {
+        if (task === "two") {
+          y = wq.mul(v0);
+          v0 = w0.mul(X);
         } else {
-          y_pred = wq.mul(v2_curr);
-          var v0_n = wf.mul(1.0).add(ws.mul(s));
-          var v1_n = wb.mul(v0_curr);
-          var v2_n = wc.mul(v1_curr);
-          v0_curr = v0_n;
-          v1_curr = v1_n;
-          v2_curr = v2_n;
+          y = wq.mul(v2);
+          var n0 = w0.mul(X), n1 = w1.mul(v0), n2 = w2.mul(v1);
+          v0 = n0; v1 = n1; v2 = n2;
         }
       }
+      var diff = y.sub(TARGET);
+      var loss = diff.mul(diff).mul(0.5);
+      loss.backward();
 
-      var diff = y_pred.sub(target);
-      var l_i = diff.mul(diff).mul(0.5 / SECRETS.length);
-      totalLoss = totalLoss.add(l_i);
-      preds.push(y_pred.data);
-      v0s.push(v0_det);
+      hist.push({
+        w: Object.assign({}, w),
+        v0: v0_det,
+        v1: w.w1 * v0_det,
+        v2: w.w2 * w.w1 * v0_det,
+        y: y.data,
+        g: { w0: w0.grad, w1: w1.grad, w2: w2.grad, wq: wq.grad }
+      });
+
+      w.w0 -= lr * w0.grad;
+      w.w1 -= lr * w1.grad;
+      w.w2 -= lr * w2.grad;
+      w.wq -= lr * wq.grad;
     }
-
-    totalLoss.backward();
-
-    var grads = {
-      wf: wf.grad,
-      ws: ws.grad,
-      wb: wb ? wb.grad : 0.0,
-      wc: wc ? wc.grad : 0.0,
-      wq: wq.grad
-    };
-
-    return {
-      loss: totalLoss.data,
-      preds: preds,
-      v0s: v0s,
-      grads: grads
-    };
-  }
-
-  function precomputeAllHistories(task) {
-    var lr = (task === "direct") ? 0.18 : 0.13;
-    var out = {};
-    [1, 2, 4].forEach(function (op) {
-      var w = initWeights(task);
-      var hist = [];
-      for (var st = 0; st <= MAX_STEPS; st++) {
-        var info = computeStep(task, op, w);
-        hist.push({
-          w: Object.assign({}, w),
-          loss: info.loss,
-          preds: info.preds,
-          v0s: info.v0s,
-          grads: info.grads
-        });
-        // Gradient descent step
-        w.wf -= lr * info.grads.wf;
-        w.ws -= lr * info.grads.ws;
-        if (task === "relay") {
-          w.wb -= lr * info.grads.wb;
-          w.wc -= lr * info.grads.wc;
-        }
-        w.wq -= lr * info.grads.wq;
-      }
-      out[op] = hist;
-    });
-    return out;
+    return hist;
   }
 
   function resetSim() {
     if (timer) { clearInterval(timer); timer = null; }
-    document.getElementById("kvtWsPlayBtn").innerHTML = "&#9654; Train 25 Steps";
+    document.getElementById("kvtWsPlayBtn").innerHTML = "&#9654; Train 20 Steps";
     state.step = 0;
-    state.runs = precomputeAllHistories(state.task);
+    state.runs = { 1: runHistory(state.task, 1), 2: runHistory(state.task, 2), 4: runHistory(state.task, 4) };
     render();
   }
 
-  function barPct(val, maxAbs) {
-    var p = Math.min(100, Math.round((Math.abs(val) / maxAbs) * 100));
-    return Math.max(3, p);
-  }
+  function pct(v) { return Math.min(100, Math.max(3, Math.round((Math.abs(v) / 2.0) * 100))); }
+  function f2(v) { var s = v.toFixed(2); return s === "-0.00" ? "0.00" : s; }
 
-  function fmt(x) {
-    var s = x.toFixed(2);
-    return (s === "-0.00") ? "0.00" : s;
-  }
-
-  function fmtG(g) {
-    if (Math.abs(g) < 1e-5) return "grad = 0.00 (FROZEN)";
-    var v = (Math.abs(g) < 0.005) ? (g >= 0 ? "+0.00" : "-0.00") : ((g > 0 ? "+" : "") + g.toFixed(2));
-    return "grad = " + v + " (LIVE)";
-  }
-
-  function renderCards(snap) {
-    var cardsEl = document.getElementById("kvtWsCards");
-    var w = snap.w;
-    var g = snap.grads;
-    var converged = snap.loss < 0.015;
-    var html = [];
-
-    // Card 1: Alice (Writer)
-    var aliceLive = Math.abs(g.ws) > 1e-5 || Math.abs(g.wf) > 1e-5 || (state.outer >= 2 && state.task === "direct") || (state.outer >= 4 && state.task === "relay");
-    var aliceSolved = converged && w.ws > 0.5;
-    var aliceCls = (aliceLive || aliceSolved) ? "live-card" : "frozen-card";
-    var aliceBadgeCls = (aliceLive || aliceSolved) ? "live" : "frozen";
-    var aliceBadgeTxt = aliceSolved ? "SOLVED (writes secret x!)" : fmtG(g.ws);
-
-    var secretShare = Math.round((Math.abs(w.ws) / (Math.abs(w.wf) + Math.abs(w.ws) + 1e-6)) * 100);
-    html.push('<div class="kvt-ws-tcard ' + aliceCls + '">');
-    html.push('<div class="kvt-ws-thead"><span class="kvt-ws-ttitle">Alice (Tok 0 Writer)</span><span class="kvt-ws-gpill ' + aliceBadgeCls + '">' + aliceBadgeTxt + '</span></div>');
-    html.push('<div class="kvt-ws-tsub">Sees filler=1 and secret <b>x</b>; writes sticky note <code>v0</code></div>');
-    html.push('<div class="kvt-ws-wrow"><div class="kvt-ws-wmeta"><span>w_filler (noise)</span><span>' + fmt(w.wf) + '</span></div><div class="kvt-ws-barbg"><div class="kvt-ws-barfg" style="width:' + barPct(w.wf, 1.8) + '%;background:var(--c-amber)"></div></div></div>');
-    html.push('<div class="kvt-ws-wrow"><div class="kvt-ws-wmeta"><span>w_secret (useful x)</span><span>' + fmt(w.ws) + '</span></div><div class="kvt-ws-barbg"><div class="kvt-ws-barfg" style="width:' + barPct(w.ws, 1.8) + '%;background:var(--c-teal)"></div></div></div>');
-    html.push('<div class="kvt-ws-note-tag">Note v0: ' + secretShare + '% secret x, ' + (100 - secretShare) + '% filler</div>');
-    html.push('</div>');
-
-    if (state.task === "relay") {
-      var bobReach = state.outer >= 3;
-      html.push('<div class="kvt-ws-tcard ' + (bobReach ? "live-card" : "frozen-card") + '">');
-      html.push('<div class="kvt-ws-thead"><span class="kvt-ws-ttitle">Bob (Tok 1 Relay)</span><span class="kvt-ws-gpill ' + (bobReach ? "live" : "frozen") + '">' + (bobReach && aliceSolved ? "SOLVED (relay active)" : fmtG(g.wb)) + '</span></div>');
-      html.push('<div class="kvt-ws-tsub">Reads Alice <code>v0</code>, writes sticky note <code>v1 = w_bob * v0</code></div>');
-      html.push('<div class="kvt-ws-wrow"><div class="kvt-ws-wmeta"><span>w_bob (Writer)</span><span>' + fmt(w.wb) + '</span></div><div class="kvt-ws-barbg"><div class="kvt-ws-barfg" style="width:' + barPct(w.wb, 1.8) + '%;background:var(--c-teal)"></div></div></div>');
-      html.push('<div class="kvt-ws-note-tag">' + (bobReach ? "2nd bounce reaches Bob" : "Unreached (< 3 passes)") + '</div>');
-      html.push('</div>');
-
-      var carolReach = state.outer >= 2;
-      html.push('<div class="kvt-ws-tcard ' + (carolReach ? "live-card" : "frozen-card") + '">');
-      html.push('<div class="kvt-ws-thead"><span class="kvt-ws-ttitle">Carol (Tok 2 Relay)</span><span class="kvt-ws-gpill ' + (carolReach ? "live" : "frozen") + '">' + (carolReach && aliceSolved ? "SOLVED (relay active)" : fmtG(g.wc)) + '</span></div>');
-      html.push('<div class="kvt-ws-tsub">Reads Bob <code>v1</code>, writes sticky note <code>v2 = w_carol * v1</code></div>');
-      html.push('<div class="kvt-ws-wrow"><div class="kvt-ws-wmeta"><span>w_carol (Writer)</span><span>' + fmt(w.wc) + '</span></div><div class="kvt-ws-barbg"><div class="kvt-ws-barfg" style="width:' + barPct(w.wc, 1.8) + '%;background:var(--c-blue)"></div></div></div>');
-      html.push('<div class="kvt-ws-note-tag">' + (carolReach ? "1st bounce reaches Carol" : "Frozen in 1 outer pass") + '</div>');
-      html.push('</div>');
-    }
-
-    var rName = (state.task === "direct") ? "Bob (Tok 1 Reader)" : "Dave (Tok 3 Reader)";
-    var rRead = (state.task === "direct") ? "v0" : "v2";
-    html.push('<div class="kvt-ws-tcard live-card">');
-    html.push('<div class="kvt-ws-thead"><span class="kvt-ws-ttitle">' + rName + '</span><span class="kvt-ws-gpill live">' + (aliceSolved ? "SOLVED (Loss = 0.000)" : fmtG(g.wq)) + '</span></div>');
-    html.push('<div class="kvt-ws-tsub">Reads sticky note <code>' + rRead + '</code> via query <code>w_read</code> to predict <b>2x</b></div>');
-    html.push('<div class="kvt-ws-wrow"><div class="kvt-ws-wmeta"><span>w_read (Reader Q)</span><span>' + fmt(w.wq) + '</span></div><div class="kvt-ws-barbg"><div class="kvt-ws-barfg" style="width:' + barPct(w.wq, 1.8) + '%;background:var(--c-blue)"></div></div></div>');
-    html.push('<div class="kvt-ws-note-tag">Reader Q ALWAYS gets grad (' + fmt(g.wq) + ')</div>');
-    html.push('</div>');
-
-    cardsEl.innerHTML = html.join("");
-  }
-
-  function renderChart() {
-    var svg = document.getElementById("kvtWsSvg");
-    var padL = 38, padR = 16, padT = 16, padB = 26;
-    var W = 430 - padL - padR;
-    var H = 164 - padT - padB;
-    var maxL = 3.2;
-
-    function xPos(st) { return padL + (st / MAX_STEPS) * W; }
-    function yPos(l) { return padT + (1.0 - Math.min(maxL, Math.max(0, l)) / maxL) * H; }
-
-    var out = [];
-    // Grid lines
-    [0, 1.25, 2.5].forEach(function (gv) {
-      var gy = yPos(gv);
-      out.push('<line x1="' + padL + '" y1="' + gy + '" x2="' + (430 - padR) + '" y2="' + gy + '" stroke="var(--s-line)" stroke-width="1" stroke-dasharray="3,3"/>');
-      out.push('<text x="' + (padL - 6) + '" y="' + (gy + 3.5) + '" text-anchor="end" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--s-muted)">' + gv.toFixed(1) + '</text>');
-    });
-
-    // X axis labels
-    [0, 5, 10, 15, 20, 25].forEach(function (sv) {
-      out.push('<text x="' + xPos(sv) + '" y="' + (164 - 7) + '" text-anchor="middle" font-size="9.5" font-family="ui-monospace, monospace" fill="var(--s-muted)">' + sv + '</text>');
-    });
-
-    var styles = {
-      1: { col: "var(--c-red)", dash: "5,3", lbl: "1 Outer" },
-      2: { col: "var(--c-blue)", dash: "none", lbl: "2 Outer" },
-      4: { col: "var(--c-teal)", dash: "none", lbl: "4 Outer" }
-    };
-
-    [1, 2, 4].forEach(function (op) {
-      var hist = state.runs[op];
-      var pts = [];
-      for (var s = 0; s <= state.step; s++) {
-        pts.push(xPos(s).toFixed(1) + "," + yPos(hist[s].loss).toFixed(1));
-      }
-      var isSel = (op === state.outer);
-      var sw = isSel ? "3.0" : "1.7";
-      var opv = isSel ? "1.0" : "0.45";
-      var dashAttr = styles[op].dash !== "none" ? ' stroke-dasharray="' + styles[op].dash + '"' : '';
-      if (pts.length > 1) {
-        out.push('<polyline fill="none" stroke="' + styles[op].col + '" stroke-width="' + sw + '" opacity="' + opv + '"' + dashAttr + ' points="' + pts.join(" ") + '"/>');
-      }
-      var cur = hist[state.step];
-      out.push('<circle cx="' + xPos(state.step) + '" cy="' + yPos(cur.loss) + '" r="' + (isSel ? 4.8 : 3.0) + '" fill="' + styles[op].col + '" opacity="' + opv + '"/>');
-    });
-
-    // Legend top-right
-    out.push('<g transform="translate(155, 11)" font-size="9.8" font-weight="700">');
-    out.push('<line x1="0" y1="4" x2="16" y2="4" stroke="var(--c-red)" stroke-width="2.2" stroke-dasharray="4,2"/><text x="20" y="7.5" fill="var(--s-ink)">1 Outer</text>');
-    out.push('<line x1="82" y1="4" x2="98" y2="4" stroke="var(--c-blue)" stroke-width="2.2"/><text x="102" y="7.5" fill="var(--s-ink)">2 Outer</text>');
-    out.push('<line x1="164" y1="4" x2="180" y2="4" stroke="var(--c-teal)" stroke-width="2.4"/><text x="184" y="7.5" fill="var(--s-ink)">4 Outer</text>');
-    out.push('</g>');
-
-    svg.innerHTML = out.join("");
+  function cardHtml(title, reachable, solved, wLabel, wVal, gVal, subLine, barCol) {
+    var cls = reachable ? "live" : "frozen";
+    var badgeTxt = !reachable ? "FROZEN (no grad wire)" : (solved ? "UPDATED!" : ("grad = " + f2(gVal)));
+    return (
+      '<div class="kvt-ws-box ' + cls + '">' +
+        '<div class="kvt-ws-bname">' + title + '</div>' +
+        '<span class="kvt-ws-badge ' + cls + '">' + badgeTxt + '</span>' +
+        '<div class="kvt-ws-bigval">' + wLabel + ' = ' + f2(wVal) + '</div>' +
+        '<div class="kvt-ws-bar"><div style="width:' + pct(wVal) + '%;background:' + barCol + '"></div></div>' +
+        '<div class="kvt-ws-sub">' + subLine + '</div>' +
+      '</div>'
+    );
   }
 
   function render() {
-    var snap = state.runs[state.outer][state.step];
-    document.getElementById("kvtWsStepBadge").textContent = "Step " + state.step + " / " + MAX_STEPS;
-    document.getElementById("kvtWsLossBadge").textContent = "Loss: " + snap.loss.toFixed(3);
+    var s = state.runs[state.outer][state.step];
+    var solved = Math.abs(s.y - TARGET) < 0.08;
+    document.getElementById("kvtWsStepTxt").textContent = "Step " + state.step + " / " + MAX_STEPS;
 
-    renderCards(snap);
-    renderChart();
+    var boxes = [];
+    var aliceReach = (state.task === "two") ? (state.outer >= 2) : (state.outer >= 4);
+    boxes.push(cardHtml(
+      "1. Alice (Writer)",
+      aliceReach, solved,
+      "w_alice", s.w.w0, s.g.w0,
+      "Sticky note v0 = " + f2(s.v0),
+      "var(--c-teal)"
+    ));
 
-    var rows = [
-      '<div class="kvt-ws-pcell hdr left">Secret x</div>',
-      '<div class="kvt-ws-pcell hdr">Alice v0</div>',
-      '<div class="kvt-ws-pcell hdr">Pred y</div>',
-      '<div class="kvt-ws-pcell hdr">Target 2x</div>'
-    ];
-    for (var i = 0; i < SECRETS.length; i++) {
-      var x = SECRETS[i];
-      var t = 2.0 * x;
-      var p = snap.preds[i];
-      var ok = Math.abs(p - t) < 0.15;
-      rows.push('<div class="kvt-ws-pcell left">' + (x > 0 ? "+" : "") + x.toFixed(1) + '</div>');
-      rows.push('<div class="kvt-ws-pcell">' + fmt(snap.v0s[i]) + '</div>');
-      rows.push('<div class="kvt-ws-pcell" style="color:' + (ok ? "var(--c-green)" : "var(--c-red)") + ';font-weight:800">' + (p > 0 ? "+" : "") + fmt(p) + '</div>');
-      rows.push('<div class="kvt-ws-pcell">' + (t > 0 ? "+" : "") + t.toFixed(1) + '</div>');
+    if (state.task === "four") {
+      boxes.push(cardHtml(
+        "2. Bob (Relay)",
+        state.outer >= 3, solved,
+        "w_bob", s.w.w1, s.g.w1,
+        "Sticky note v1 = " + f2(s.v1),
+        "var(--c-teal)"
+      ));
+      boxes.push(cardHtml(
+        "3. Carol (Relay)",
+        state.outer >= 2, solved,
+        "w_carol", s.w.w2, s.g.w2,
+        "Sticky note v2 = " + f2(s.v2),
+        "var(--c-blue)"
+      ));
     }
-    document.getElementById("kvtWsPredBody").innerHTML = rows.join("");
 
-    var callout = "";
-    if (state.task === "direct") {
+    var rTitle = (state.task === "two") ? "2. Bob (Reader)" : "4. Dave (Reader)";
+    var okCol = solved ? "var(--c-green)" : "var(--c-red)";
+    boxes.push(
+      '<div class="kvt-ws-box live">' +
+        '<div class="kvt-ws-bname">' + rTitle + '</div>' +
+        '<span class="kvt-ws-badge live">Reader Q connected</span>' +
+        '<div class="kvt-ws-bigval">w_read = ' + f2(s.w.wq) + '</div>' +
+        '<div class="kvt-ws-bar"><div style="width:' + pct(s.w.wq) + '%;background:var(--c-blue)"></div></div>' +
+        '<div class="kvt-ws-sub" style="color:' + okCol + ';font-weight:800">Output y = ' + f2(s.y) + ' (Target 6.00)</div>' +
+      '</div>'
+    );
+
+    document.getElementById("kvtWsBoxes").innerHTML = boxes.join("");
+
+    var msg = "";
+    if (state.task === "two") {
       if (state.outer === 1) {
-        callout = "<b>What 1 Outer Pass shows:</b> Bob's Reader weight <code>w_read</code> updates, while Alice's Writer weight <code>w_secret</code> stays frozen at <code>0.00</code> (<code>grad = 0</code>). Because Alice only writes filler onto <code>v0</code>, Bob shrinks <code>w_read &rarr; 0</code> and loss flatlines at <b>2.500</b>.";
+        msg = "<b>1 Outer Pass:</b> Alice's Writer wire is cut, so <code>w_alice</code> stays at <b>0.00</b>, her sticky note stays blank (<code>v0 = 0.00</code>), and Bob outputs <b>0.00</b> forever.";
       } else {
-        callout = "<b>What " + state.outer + " Outer Passes show:</b> Pass 1 makes Alice's sticky note live, so Pass 2 sends gradient straight into Alice's Writer (<code>w_secret: 0.00 &rarr; " + fmt(snap.w.ws) + "</code>, <code>w_filler: 1.00 &rarr; " + fmt(snap.w.wf) + "</code>). Alice writes <b>x</b> onto <code>v0</code> and loss drops to <b>0.000</b>!";
+        msg = "<b>" + state.outer + " Outer Passes:</b> The backward wire reaches Alice! <code>w_alice</code> climbs from <code>0.00 &rarr; " + f2(s.w.w0) + "</code>, filling in sticky note <code>v0 = " + f2(s.v0) + "</code> so Bob hits <b>y = " + f2(s.y) + "</b> (Target 6.00).";
       }
     } else {
       if (state.outer === 1) {
-        callout = "<b>3-Step Relay with 1 Outer Pass:</b> Only Dave's Reader <code>w_read</code> moves; Carol, Bob, and Alice all stay frozen (<code>grad = 0</code>). Loss flatlines at <b>2.500</b>.";
+        msg = "<b>4-Token Chain with 1 Outer Pass:</b> Carol, Bob, and Alice are all cut off from Dave's error. Output stays at <b>0.00</b>.";
       } else if (state.outer === 2) {
-        callout = "<b>3-Step Relay with 2 Outer Passes (1 bounce):</b> Gradient reaches Carol (1 step back), <b>but stops before Bob and Alice!</b> Because Alice never learns to write <b>x</b> onto <code>v0</code>, Carol only relays filler and loss still flatlines at <b>2.500</b>.";
+        msg = "<b>4-Token Chain with 2 Outer Passes (1 bounce):</b> Dave's gradient reaches Carol, <b>but stops before Bob and Alice!</b> Alice's sticky note stays blank (<code>0.00</code>), so output stays at <b>0.00</b>.";
       } else {
-        callout = "<b>3-Step Relay with 4 Outer Passes (3 bounces):</b> Gradient bounces <code>Dave &rarr; Carol &rarr; Bob &rarr; Alice</code>! All four tokens update together, Alice packs <b>x</b> onto <code>v0</code>, and loss drops straight to <b>0.000</b>.";
+        msg = "<b>4-Token Chain with 4 Outer Passes (3 bounces):</b> Gradient bounces <code>Dave &rarr; Carol &rarr; Bob &rarr; Alice</code>! Alice wakes up (<code>w_alice = " + f2(s.w.w0) + "</code>) and Dave reaches <b>y = " + f2(s.y) + "</b> (Target 6.00).";
       }
     }
-    document.getElementById("kvtWsCallout").innerHTML = callout;
+    document.getElementById("kvtWsCallout").innerHTML = msg;
   }
 
-  // Wire buttons
-  var taskBtns = root.querySelectorAll("#kvtWsTasks button");
-  for (var i = 0; i < taskBtns.length; i++) {
-    taskBtns[i].addEventListener("click", function () {
+  var tBtns = root.querySelectorAll("#kvtWsTasks button");
+  for (var i = 0; i < tBtns.length; i++) {
+    tBtns[i].addEventListener("click", function () {
       state.task = this.getAttribute("data-task");
-      for (var j = 0; j < taskBtns.length; j++) taskBtns[j].classList.remove("active");
+      for (var j = 0; j < tBtns.length; j++) tBtns[j].classList.remove("active");
       this.classList.add("active");
       resetSim();
     });
   }
-
-  var outerBtns = root.querySelectorAll("#kvtWsOuter button");
-  for (var k = 0; k < outerBtns.length; k++) {
-    outerBtns[k].addEventListener("click", function () {
+  var oBtns = root.querySelectorAll("#kvtWsOuter button");
+  for (var k = 0; k < oBtns.length; k++) {
+    oBtns[k].addEventListener("click", function () {
       state.outer = parseInt(this.getAttribute("data-outer"), 10);
-      for (var m = 0; m < outerBtns.length; m++) outerBtns[m].classList.remove("active");
+      for (var m = 0; m < oBtns.length; m++) oBtns[m].classList.remove("active");
       this.classList.add("active");
       render();
     });
   }
-
   document.getElementById("kvtWsStepBtn").addEventListener("click", function () {
-    if (state.step < MAX_STEPS) {
-      state.step += 1;
-      render();
-    }
+    if (state.step < MAX_STEPS) { state.step += 1; render(); }
   });
-
   document.getElementById("kvtWsPlayBtn").addEventListener("click", function () {
     var btn = this;
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-      btn.innerHTML = "&#9654; Train 25 Steps";
-      return;
-    }
+    if (timer) { clearInterval(timer); timer = null; btn.innerHTML = "&#9654; Train 20 Steps"; return; }
     if (state.step >= MAX_STEPS) state.step = 0;
     btn.innerHTML = "&#9208; Pause";
     timer = setInterval(function () {
-      if (state.step < MAX_STEPS) {
-        state.step += 1;
-        render();
-      } else {
-        clearInterval(timer);
-        timer = null;
-        btn.innerHTML = "&#9654; Train 25 Steps";
-      }
-    }, 110);
+      if (state.step < MAX_STEPS) { state.step += 1; render(); }
+      else { clearInterval(timer); timer = null; btn.innerHTML = "&#9654; Train 20 Steps"; }
+    }, 100);
   });
-
   document.getElementById("kvtWsResetBtn").addEventListener("click", resetSim);
-
   resetSim();
 })();
 </script>
@@ -1720,83 +1450,22 @@ body.quarto-dark .kvt-wsim {
 <span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> outer <span class="kw">in</span> <span class="bu">range</span>(outer_runs):                                     <span class="co"># training-only outer loop!</span></span>
 <span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>    h_out, K_curr, V_curr <span class="op">=</span> parallel_4_passes(x, K_curr, V_curr)</span>
 <span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a>sft_loss(h_out).backward()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<section id="verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" class="level3">
-<h3 class="anchored" data-anchor-id="verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot">Verbal CoT vs.&nbsp;Non-CoT vs.&nbsp;Silent Clock-Tick CoT</h3>
-<p>Consider a six-step chain (<code>a=2 -&gt; b=5 -&gt; ... -&gt; f=26</code>) on an eight-loop model whose single-token depth can only execute <strong>one to two arithmetic steps</strong>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Verbal CoT (works even with Per-Loop [T, L, D] — text carries every number):</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt; a=2, b=5, c=10, d=11, e=22, f=26 &lt;/think&gt; 26"   -&gt; RIGHT</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Non-CoT (0 thought tokens — 1 token's 8 loops run out of depth after b=5!):</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt;&lt;/think&gt; ??"                                     -&gt; WRONG (0%)</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Silent CoT with Last-Loop [T, D] (each "the" is a clock tick adding +8 loops):</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt;  the     the     the     the     the     the  &lt;/think&gt; 26" -&gt; RIGHT</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="co">#    KV[t]:  [a=2]   [b=5]   [c=10]  [d=11]  [e=22]  [f=26]</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Early &lt;/think&gt; bug vs. delaying &lt;/think&gt; (masking logit["&lt;/think&gt;"] = -inf):</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#    Early exit: "&lt;think&gt; the(a=2) the(b=5) the(c=10) &lt;/think&gt; ??" -&gt; WRONG (3 steps unfinished!)</span></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co">#    Delayed:    block "&lt;/think&gt;" for 3 more ticks -&gt; finishes d=11, e=22, f=26 (16/91 -&gt; 37/91!)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Why does <code>Per-Loop</code> <code>[T, L, D]</code> work on Verbal CoT yet score zero percent on <code>"the"</code> tokens? In Verbal CoT, Word 1 finishes <code>b = 5</code> on its final loop and prints <code>"5"</code> as text, feeding <code>"5"</code> into Word 2’s Loop 1. When Word 1 prints <code>"the"</code> instead, <code>Per-Loop</code> forces Word 2’s early loops to read Word 1’s unfinished early loops. Word 2 only sees <code>b = 5</code> on its very last loop, leaving zero loops to compute <code>c = 10</code> (Table 1).</p>
-<table class="caption-top table">
-<caption><strong>Table 1.</strong> Unseen <code>10-40</code> step arithmetic accuracy when <code>&lt;think&gt;</code> tokens are forced to follow filler or unrelated English text <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[9]</a></span>.</caption>
-<thead>
-<tr class="header">
-<th>Architecture Setup</th>
-<th>KV Shape</th>
-<th>Loop Input Rule</th>
-<th>Cover Accuracy</th>
-<th>Failure or Success Mechanism</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Non-CoT</td>
-<td><code>none</code></td>
-<td>Loop <code>1</code> only</td>
-<td><code>0%</code></td>
-<td>One token’s <code>8</code> loops only hold <code>1-2</code> steps</td>
-</tr>
-<tr class="even">
-<td>Per-Loop memory</td>
-<td><code>[T, L, D]</code></td>
-<td>Loop <code>1</code> only</td>
-<td><code>0%</code></td>
-<td>Loop <code>1</code> cannot read prior <code>"the"</code> token’s Loop <code>8</code></td>
-</tr>
-<tr class="odd">
-<td>Stock Dory <code>4B</code></td>
-<td><code>[T, D]</code></td>
-<td>Every loop <code>1..8</code></td>
-<td><code>0%</code></td>
-<td>Re-adding <code>"the"</code> freezes state after Loop <code>1</code></td>
-</tr>
-<tr class="even">
-<td>Loop-<code>1</code> Dory + <code>6</code> bounces</td>
-<td><code>[T, D]</code></td>
-<td>Loop <code>1</code> only</td>
-<td><code>45%</code></td>
-<td>Each <code>"the"</code> KV relays <code>1-2</code> steps; <code>&lt;/think&gt;</code> gate <code>2.3x</code></td>
-</tr>
-</tbody>
-</table>
-<p><code>Cases-Thomas</code> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[9]</a></span> forces this silent regime as an AI-safety monitoring test, distilling a verbal teacher’s final-loop KVs onto unrelated cover text and banning <code>&lt;think&gt;</code> digits. For practical reasoning models, hiding every number inside <code>"the"</code> words hurts accuracy because one slipped hidden value breaks the entire remaining chain. Keeping CoT free to print brief verbal milestones while running one, two, or four outer passes lets each word absorb routine sub-steps inside a <code>1x</code> <code>[T, D]</code> cache.</p>
-</section>
 <section id="the-jacobian-lens-comparing-actual-vs.-spiked-logit-loop-directions" class="level3">
 <h3 class="anchored" data-anchor-id="the-jacobian-lens-comparing-actual-vs.-spiked-logit-loop-directions">The Jacobian Lens: Comparing Actual vs.&nbsp;Spiked-Logit Loop Directions</h3>
-<p>How do we inspect what each inner loop (<code>Loop 1..L</code>) is thinking before <code>Coda</code> runs? Multiplying <code>h_loop</code> directly by <code>lm_head</code> fails because <code>Coda</code> rotates the vector coordinates, while running <code>Coda</code> forward masks hidden scratch work whenever <code>Coda</code> prints a surface word like <code>"the"</code>.</p>
+<p>How do we inspect what each inner loop (<code>Loop 1..L</code>) is thinking before <code>Coda</code> runs? Multiplying <code>h_loop</code> directly by <code>lm_head</code> fails because <code>Coda</code> rotates the vector coordinates, while running <code>Coda</code> forward masks hidden scratch work whenever <code>Coda</code> prints a connector word.</p>
 <p>All the <strong>Jacobian lens</strong> does is <strong>spike a target token’s logit</strong>, putting <code>1.0</code> on digit <code>'5'</code> and <code>0.0</code> elsewhere. Running <code>.backward()</code> through <code>Coda</code> yields the <code>"would-have-been"</code> template vector for <code>'5'</code> in <code>h_loop</code> space. A simple dot product then compares the actual loop activation against that template:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fit_jacobian_lens_10_digits(coda_layers, lm_head, h_loop_cal, digit_ids):</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    J_rows <span class="op">=</span> []</span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> tok_id <span class="kw">in</span> digit_ids:                                        <span class="co"># digits '0'..'9'</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>        h_in <span class="op">=</span> h_loop_cal.detach().<span class="bu">float</span>().requires_grad_(<span class="va">True</span>)     <span class="co"># [48, D] calibration states</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>        digit_logit <span class="op">=</span> (coda_layers(h_in) <span class="op">@</span> lm_head.weight[tok_id].<span class="bu">float</span>()).<span class="bu">sum</span>()</span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>        (grad_h,) <span class="op">=</span> torch.autograd.grad(digit_logit, h_in)          <span class="co"># [48, D] backward through Coda!</span></span>
-<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>        J_rows.append(grad_h.mean(dim<span class="op">=</span><span class="dv">0</span>))</span>
-<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(J_rows, dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># J_digits: [10, D]</span></span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Zero-training readout at any loop p = 1..L on unseen test states:</span></span>
-<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>pred_digit <span class="op">=</span> (h_test.<span class="bu">float</span>() <span class="op">@</span> J_digits.T).argmax(dim<span class="op">=-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>On <code>Dory 4B</code>, this zero-training <code>[10, D]</code> matrix recovers ninety-nine percent of hidden numbers, while swapping six <code>"the"</code> KVs flips the final answer seventy-two percent of the time. For our own looped models, the Jacobian lens gives two practical diagnostics: catching dead loops when input re-injection freezes states, and pinpointing which loop settles for early halting.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fit_jacobian_lens_10_digits(coda_layers, lm_head, h_loop_cal, digit_ids):</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    J_rows <span class="op">=</span> []</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> tok_id <span class="kw">in</span> digit_ids:                                        <span class="co"># digits '0'..'9'</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>        h_in <span class="op">=</span> h_loop_cal.detach().<span class="bu">float</span>().requires_grad_(<span class="va">True</span>)     <span class="co"># [48, D] calibration states</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        digit_logit <span class="op">=</span> (coda_layers(h_in) <span class="op">@</span> lm_head.weight[tok_id].<span class="bu">float</span>()).<span class="bu">sum</span>()</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>        (grad_h,) <span class="op">=</span> torch.autograd.grad(digit_logit, h_in)          <span class="co"># [48, D] backward through Coda!</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>        J_rows.append(grad_h.mean(dim<span class="op">=</span><span class="dv">0</span>))</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(J_rows, dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># J_digits: [10, D]</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Zero-training readout at any loop p = 1..L on unseen test states:</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>pred_digit <span class="op">=</span> (h_test.<span class="bu">float</span>() <span class="op">@</span> J_digits.T).argmax(dim<span class="op">=-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>On <code>Dory 4B</code>, this zero-training <code>[10, D]</code> matrix recovers ninety-nine percent of intermediate numbers <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[9]</a></span>. For our own looped models, it gives two practical diagnostics: catching dead inner loops when input re-injection freezes states after Loop 1, and pinpointing which inner loop settles for early halting.</p>
 </section>
 </section>
 <section id="sinkloop-long-prompt-prefill-without-myopic-token-exits" class="level2">
@@ -2224,18 +1893,18 @@ body.quarto-dark .kvt-w2 {
 <li><strong>Pin the first four sink tokens.</strong> Positions <code>0..3</code> hold over half of idle attention mass; running them to full depth keeps attention anchored.</li>
 <li><strong>Deepen only the Question’s top ten percent evidence.</strong> Check which prefix words the <code>Question</code> attends to at the shallow cut, and deepen only <code>[sinks 0..3] + [top 10% evidence] + [Question]</code>:</li>
 </ol>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
-<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
-<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)              <span class="co"># virtual background KV</span></span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], _ <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)              <span class="co"># virtual background KV</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], _ <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="omegaloop-4-loop-quality-at-1-loop-decode-speed" class="level2">
 <h2 class="anchored" data-anchor-id="omegaloop-4-loop-quality-at-1-loop-decode-speed">4. OmegaLoop: 4-Loop Quality at 1-Loop Decode Speed</h2>
@@ -2790,15 +2459,15 @@ body.quarto-dark .kvt-w3 {
 </script>
 
 <p>Normally Loop 2 must wait for <code>Word t</code>’s own Loop-1 output vector. <strong>Shift-Residual Parallel</strong> (<code>SRP</code>) decoding instead adds <strong><code>Word t-1</code>’s finished Loop-1 hidden vector</strong> onto <code>Word t</code>’s fresh input vector at the entrance to Loop 2. Inside Loop 2, Attention still reads the normal Loop-2 KV cache of all earlier words:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># h_in_t: [B, 1, D] (Word t fresh input); prev_states: [B, 3, D] (Word t-1 Loops 1..3)</span></span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Normal sequential Loop 2 must wait for s[t, 1], whereas SRP has all 4 inputs ready now:</span></span>
-<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))     <span class="co"># [B, 3, D] Loops 2..4</span></span>
-<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)            <span class="co"># [B, 4, D] Loops 1..4</span></span>
-<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)     <span class="co"># [B, 4, D] in 1 call!</span></span>
-<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>s_t_all <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># sum updates onto Word t</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># h_in_t: [B, 1, D] (Word t fresh input); prev_states: [B, 3, D] (Word t-1 Loops 1..3)</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Normal sequential Loop 2 must wait for s[t, 1], whereas SRP has all 4 inputs ready now:</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))     <span class="co"># [B, 3, D] Loops 2..4</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)            <span class="co"># [B, 4, D] Loops 1..4</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)     <span class="co"># [B, 4, D] in 1 call!</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>s_t_all <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># sum updates onto Word t</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Because all four loop inputs are ready immediately, all four loops run together in <strong>one <code>2.8 ms</code> GPU call</strong> (<code>2.84x</code> faster). Four-loop refinement unfolds diagonally across consecutive words while keeping <code>4x</code> per-loop KV caches.</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Key-value cache shapes, prefill traffic, cross-token gradients, and decode speed across the five looped designs.</caption>
+<caption><strong>Table 1.</strong> Key-value cache shapes, prefill traffic, cross-token gradients, and decode speed across the five looped designs.</caption>
 <thead>
 <tr class="header">
 <th>Design</th>
