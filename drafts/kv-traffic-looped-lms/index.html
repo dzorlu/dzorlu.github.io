@@ -349,7 +349,10 @@ div.csl-indent {
    
   <ul>
   <li><a href="#two-kv-cache-rules-per-loop-vs.-last-loop-memory" id="toc-two-kv-cache-rules-per-loop-vs.-last-loop-memory" class="nav-link active" data-scroll-target="#two-kv-cache-rules-per-loop-vs.-last-loop-memory">1. Two KV Cache Rules: Per-Loop vs.&nbsp;Last-Loop Memory</a></li>
-  <li><a href="#kv-replay-vs.-cases-thomas-where-cross-token-kv-gradients-break-and-reconnect" id="toc-kv-replay-vs.-cases-thomas-where-cross-token-kv-gradients-break-and-reconnect" class="nav-link" data-scroll-target="#kv-replay-vs.-cases-thomas-where-cross-token-kv-gradients-break-and-reconnect">2. KV Replay vs.&nbsp;Cases-Thomas: Where Cross-Token KV Gradients Break and Reconnect</a></li>
+  <li><a href="#kv-replay-vs.-cases-thomas-attention-bounces-across-t-d" id="toc-kv-replay-vs.-cases-thomas-attention-bounces-across-t-d" class="nav-link" data-scroll-target="#kv-replay-vs.-cases-thomas-attention-bounces-across-t-d">2. KV Replay vs.&nbsp;Cases-Thomas: Attention Bounces Across <code>[T, D]</code></a>
+  <ul class="collapse">
+  <li><a href="#verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" id="toc-verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" class="nav-link" data-scroll-target="#verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot">Verbal CoT vs.&nbsp;Non-CoT vs.&nbsp;Silent Clock-Tick CoT</a></li>
+  </ul></li>
   <li><a href="#sinkloop-long-prompt-prefill-without-myopic-token-exits" id="toc-sinkloop-long-prompt-prefill-without-myopic-token-exits" class="nav-link" data-scroll-target="#sinkloop-long-prompt-prefill-without-myopic-token-exits">3. SinkLoop: Long-Prompt Prefill Without Myopic Token Exits</a></li>
   <li><a href="#omegaloop-4-loop-quality-at-1-loop-decode-speed" id="toc-omegaloop-4-loop-quality-at-1-loop-decode-speed" class="nav-link" data-scroll-target="#omegaloop-4-loop-quality-at-1-loop-decode-speed">4. OmegaLoop: 4-Loop Quality at 1-Loop Decode Speed</a></li>
   </ul>
@@ -411,7 +414,7 @@ div.csl-indent {
 </div>
 <section id="two-kv-cache-rules-per-loop-vs.-last-loop-memory" class="level2">
 <h2 class="anchored" data-anchor-id="two-kv-cache-rules-per-loop-vs.-last-loop-memory">1. Two KV Cache Rules: Per-Loop vs.&nbsp;Last-Loop Memory</h2>
-<p>Across <code>P</code> loop passes, each pass through the shared core projects fresh key and value vectors inside every attention layer. Placing <strong>tokens left to right</strong> and <strong>loop passes bottom to top</strong> shows the two ways to store and read them (Figure 1).</p>
+<p>Across <code>L</code> loop passes, each pass through the shared core projects fresh key and value vectors inside every attention layer. Placing <strong>tokens left to right</strong> and <strong>loop passes bottom to top</strong> shows the two ways to store and read them (Figure 1).</p>
 <style>
 .kvt-w1 {
   --r-bg: #fcfcfb;
@@ -966,27 +969,26 @@ body.quarto-dark .kvt-w1 {
 </script>
 
 <ul>
-<li><strong>Per-Loop KV (<code>P x</code> cache):</strong> <strong>Ouro</strong> <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[1]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span>, and <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> save a separate KV slot on every pass. Pass <code>p</code> only reads Pass <code>p</code> of earlier words, so Pass 1 never sees prior Pass-4 deductions <span class="citation" data-cites="zhu2026doloops"><a href="#ref-zhu2026doloops" role="doc-biblioref">[4]</a></span>.</li>
-<li><strong>Last-Loop KV (<code>1 x</code> cache):</strong> <strong>Dory 4B</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[5]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span>, and <strong>Inkling Baby</strong> <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[7]</a></span> overwrite one KV slot per word so only Pass 4 remains. Prompt words climb Passes 1 through 4 together in parallel, whereas each decoded word starts Pass 1 reading earlier words’ Pass-4 KVs.</li>
+<li><strong>Per-Loop KV (<code>K, V: [T, L, D]</code>):</strong> <strong>Ouro</strong> <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[1]</a></span>, <strong>Inkling 2 Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[2]</a></span>, and <strong>Huginn</strong> <span class="citation" data-cites="geiping2025huginn"><a href="#ref-geiping2025huginn" role="doc-biblioref">[3]</a></span> save a separate KV row on every loop. Loop <code>p</code> only reads Loop <code>p</code> of earlier words, so Loop 1 never sees prior final-loop deductions <span class="citation" data-cites="zhu2026doloops"><a href="#ref-zhu2026doloops" role="doc-biblioref">[4]</a></span>.</li>
+<li><strong>Last-Loop KV (<code>K, V: [T, D]</code>):</strong> <strong>Dory 4B</strong> <span class="citation" data-cites="fishman2026dory"><a href="#ref-fishman2026dory" role="doc-biblioref">[5]</a></span>, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span>, and <strong>Inkling Baby</strong> <span class="citation" data-cites="zorlu2026inklingbaby"><a href="#ref-zorlu2026inklingbaby" role="doc-biblioref">[7]</a></span> overwrite one <code>[T, D]</code> slot per word so only Loop <code>L</code> remains. Prompt words climb all loops together, whereas each decoded word starts Loop 1 reading earlier words’ final-loop KVs.</li>
 </ul>
 </section>
-<section id="kv-replay-vs.-cases-thomas-where-cross-token-kv-gradients-break-and-reconnect" class="level2">
-<h2 class="anchored" data-anchor-id="kv-replay-vs.-cases-thomas-where-cross-token-kv-gradients-break-and-reconnect">2. KV Replay vs.&nbsp;Cases-Thomas: Where Cross-Token KV Gradients Break and Reconnect</h2>
-<p><strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span> is a <strong>training-only</strong> trick that keeps parallel GPU training consistent with one-word-at-a-time test decoding. At test time, <code>Tok 0</code> finishes all four loops and saves its Loop-4 key and value before <code>Tok 1</code> starts Loop 1. During parallel training, all <code>T</code> tokens enter Loop 1 at the same instant, so Loop-4 keys do not exist yet.</p>
-<p>Step 1 runs tokens one by one under <code>torch.no_grad()</code> and stacks their Loop-4 keys and values into <code>K_pass4</code> and <code>V_pass4</code> of shape <code>[T, D]</code>. Next, <code>parallel_4_passes(x, K_past, V_past)</code> runs all <code>T</code> tokens together as <code>[T, D]</code> matrices across four loops. On every loop, each token attends to <code>K_past</code> at strictly earlier positions and its own live <code>K_self</code> on the diagonal. After Loop 4, the function returns final hidden states <code>h</code> alongside newly computed Loop-4 <code>K_new</code> and <code>V_new</code>.</p>
+<section id="kv-replay-vs.-cases-thomas-attention-bounces-across-t-d" class="level2">
+<h2 class="anchored" data-anchor-id="kv-replay-vs.-cases-thomas-attention-bounces-across-t-d">2. KV Replay vs.&nbsp;Cases-Thomas: Attention Bounces Across <code>[T, D]</code></h2>
+<p>In <code>Per-Loop</code> models (<code>[T, L, D]</code>), Loop 1 reads Loop 1 of earlier words, which already exists in the same forward pass. One parallel pass therefore connects every token’s gradient automatically. In <code>Last-Loop</code> models (<code>[T, D]</code>), Loop 1 must read the <strong>final loop</strong> of earlier words, which does not exist yet when all <code>T</code> tokens enter Loop 1 together. Step 1 therefore runs tokens sequentially under <code>torch.no_grad()</code> to record detached <code>K_pass4</code> and <code>V_pass4</code> of shape <code>[T, D]</code>.</p>
 <div class="quarto-figure quarto-figure-center">
 <figure class="figure">
-<p><img src="fig2_tensor_flow_v6.jpg" class="img-fluid figure-img" style="width:100.0%"></p>
-<figcaption><strong>Figure 2.</strong> Tensor flow (<code>[T, D]</code> shown on <code>T = 3</code> tokens). One call leaves live <code>K_1, V_1</code> unused while <code>Loss_2</code> stops at detached <code>K_pass4</code>, whereas feeding live <code>(K_new, V_new)</code> into subsequent calls lets <code>loss.backward()</code> cross earlier tokens.</figcaption>
+<p><img src="fig2_bounces_v7.jpg" class="img-fluid figure-img" style="width:100.0%"></p>
+<figcaption><strong>Figure 2.</strong> Tensor flow for Last-Loop <code>[T, D]</code> memory (<code>L = 4</code>). Running <code>parallel_4_passes</code> once (<code>KV Replay</code>) gives zero cross-token attention bounces, whereas running it again on live <code>K_1</code> connects all direct <code>[T, T]</code> token pairs in one bounce and further runs add multi-bounce relays.</figcaption>
 </figure>
 </div>
-<p>Now compare what happens during <code>loss.backward()</code> across the two methods (Figure 2):</p>
+<p>Once <code>K_pass4, V_pass4: [T, D]</code> are recorded, <strong>KV Replay</strong> <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span> and <strong>Cases-Thomas</strong> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span> differ only in how many times they call <code>parallel_4_passes</code> before <code>.backward()</code> (Figure 2):</p>
 <ul>
-<li><strong>KV Replay (<code>1</code> call, <code>0</code> KV hops):</strong> Every token still updates locally from its own next-word SFT loss. However, <code>Loss_2</code> stops at detached <code>K_pass4</code> while live <code>K_1</code> sits unused (Figure 2A).</li>
-<li><strong>Cases-Thomas (<code>H</code> live KV handoffs):</strong> Instead of discarding live <code>K_1, V_1</code>, <strong>Cases-Thomas</strong> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span> feeds <code>(K_curr, V_curr)</code> into the next <code>parallel_4_passes</code> call before running <code>loss.backward()</code> (Figure 2B).</li>
+<li><strong>1 run (<code>KV Replay</code> = <code>0</code> bounces):</strong> Reads detached <code>K_pass4</code> and leaves live <code>K_1</code> unused, capturing only a quarter of the stateful gain <span class="citation" data-cites="kerner2026dlsp"><a href="#ref-kerner2026dlsp" role="doc-biblioref">[9]</a></span>.</li>
+<li><strong>2 runs (<code>1</code> bounce = <code>96%</code> of gain):</strong> Run 1 already makes <strong>all <code>T</code> rows</strong> of <code>K_1</code> live. Run 2 therefore connects every direct token pair across <code>[T, T]</code> causal attention <span class="citation" data-cites="kerner2026dlsp"><a href="#ref-kerner2026dlsp" role="doc-biblioref">[9]</a></span>.</li>
+<li><strong>3 to 7 runs (<code>2</code> to <code>6</code> bounces):</strong> Extra runs do <strong>not</strong> expand token distance. Instead, they add multi-stage KV relays when one token transforms an earlier token’s KV.</li>
 </ul>
-<p>When <code>Tok 0</code> and <code>Tok 1</code> only print filler words, their local losses <code>Loss_0</code> and <code>Loss_1</code> only supervise filler words. Only <code>Loss_2</code> at the final answer knows whether the hidden math succeeded, so reconnecting <code>K_curr</code> is what trains <code>Tok 0</code> and <code>Tok 1</code>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 1 (gradients OFF): run tokens 0..T-1 sequentially to get frozen Loop-4 K, V</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 1 (gradients OFF): run tokens 0..T-1 sequentially to get detached Loop-4 K, V</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    K_list, V_list <span class="op">=</span> [], []</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> t <span class="kw">in</span> <span class="bu">range</span>(T):</span>
@@ -996,49 +998,106 @@ body.quarto-dark .kvt-w1 {
 <span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>            K_vis <span class="op">=</span> torch.cat(K_list <span class="op">+</span> [k_t], dim<span class="op">=</span><span class="dv">0</span>)                <span class="co"># [t+1, D]</span></span>
 <span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>            V_vis <span class="op">=</span> torch.cat(V_list <span class="op">+</span> [v_t], dim<span class="op">=</span><span class="dv">0</span>)                <span class="co"># [t+1, D]</span></span>
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            h_t <span class="op">=</span> h_t <span class="op">+</span> torch.softmax((q_t <span class="op">@</span> K_vis.T) <span class="op">/</span> D<span class="op">**</span><span class="fl">0.5</span>, dim<span class="op">=-</span><span class="dv">1</span>) <span class="op">@</span> V_vis</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        K_list.append(k_t)<span class="op">;</span> V_list.append(v_t)                      <span class="co"># save Loop-4 K, V</span></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    K_pass4 <span class="op">=</span> torch.cat(K_list, dim<span class="op">=</span><span class="dv">0</span>)                              <span class="co"># [T, D]</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>    V_pass4 <span class="op">=</span> torch.cat(V_list, dim<span class="op">=</span><span class="dv">0</span>)                              <span class="co"># [T, D]</span></span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 2: parallel 4-loop block over all T tokens at once (x enters ONLY at Loop 1)</span></span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> parallel_4_passes(x, K_past, V_past):                           <span class="co"># all inputs: [T, D]</span></span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x                                                           <span class="co"># [T, D]</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    past_mask <span class="op">=</span> torch.tril(torch.ones(T, T, dtype<span class="op">=</span>torch.<span class="bu">bool</span>), diagonal<span class="op">=-</span><span class="dv">1</span>)  <span class="co"># s &lt; t</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    self_mask <span class="op">=</span> torch.eye(T, dtype<span class="op">=</span>torch.<span class="bu">bool</span>)                               <span class="co"># s == t</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">4</span>):</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        Q, K_self, V_self <span class="op">=</span> W_q(h), W_k(h), W_v(h)                  <span class="co"># [T, D] each</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>        s_past <span class="op">=</span> (Q <span class="op">@</span> K_past.T) <span class="op">/</span> (D <span class="op">**</span> <span class="fl">0.5</span>)                        <span class="co"># [T, T]</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        s_self <span class="op">=</span> (Q <span class="op">*</span> K_self).<span class="bu">sum</span>(<span class="op">-</span><span class="dv">1</span>, keepdim<span class="op">=</span><span class="va">True</span>) <span class="op">/</span> (D <span class="op">**</span> <span class="fl">0.5</span>)    <span class="co"># [T, 1]</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        scores <span class="op">=</span> torch.where(past_mask, s_past, <span class="bu">float</span>(<span class="st">"-inf"</span>))</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        scores <span class="op">=</span> torch.where(self_mask, s_self.expand_as(scores), scores)</span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>        attn <span class="op">=</span> torch.softmax(scores, dim<span class="op">=-</span><span class="dv">1</span>)                        <span class="co"># [T, T] causal attn</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> h <span class="op">+</span> (attn <span class="op">*</span> past_mask) <span class="op">@</span> V_past <span class="op">+</span> (attn <span class="op">*</span> self_mask) <span class="op">@</span> V_self    <span class="co"># [T, D]</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>    K_new, V_new <span class="op">=</span> K_self, V_self                                   <span class="co"># [T, D] live Loop-4 K, V</span></span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h, K_new, V_new                                          <span class="co"># ([T, D], [T, D], [T, D])</span></span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co"># Option A — KV Replay (1 call = 0 cross-token KV hops; live K_1, V_1 unused):</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a>h_out, K_1, V_1 <span class="op">=</span> parallel_4_passes(x, K_pass4, V_pass4)</span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a>sft_loss(h_out).backward()</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="co"># Option B — Cases-Thomas (feed live K_curr, V_curr forward H = 6 times -&gt; 6 KV hops):</span></span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>K_curr, V_curr <span class="op">=</span> K_pass4, V_pass4                                   <span class="co"># [T, D]</span></span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> call <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">6</span> <span class="op">+</span> <span class="dv">1</span>):                                           <span class="co"># Call 0 builds live K_1; Calls 1..6 add 6 hops</span></span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a>    h_out, K_curr, V_curr <span class="op">=</span> parallel_4_passes(x, K_curr, V_curr)</span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a>sft_loss(h_out).backward()                                          <span class="co"># plain .backward() crosses 6 KV steps</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Numerically, <code>K_curr</code> equals <code>K_pass4</code> on every call because <code>K_pass4</code> is already the settled Loop-4 cache, so forward predictions never drift. In the backward pass, each live <code>(K_curr, V_curr)</code> handoff adds one cross-token KV hop across the full <code>[T, T]</code> causal attention matrix. One hop can jump across fifty tokens at once, and six hops train a six-step silent calculation chain.</p>
-<p>How do we verify hidden numbers inside <code>Dory 4B</code> when it prints filler words like <code>"the the the"</code>? Remaining layers before <code>lm_head</code> rotate the vector axes, so multiplying directly by <code>lm_head</code> fails. Instead, <code>Cases-Thomas</code> fits the <strong>Jacobian lens</strong> via ten backward passes (one per digit <code>'0'..'9'</code>) on forty-eight training examples:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fit_jacobian_lens_10_digits(remaining_layers, lm_head, h_loop_train, digit_ids):</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    J_rows <span class="op">=</span> []</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> tok_id <span class="kw">in</span> digit_ids:                                        <span class="co"># digits '0'..'9'</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        h_in <span class="op">=</span> h_loop_train.detach().<span class="bu">float</span>().requires_grad_(<span class="va">True</span>)   <span class="co"># [48, D]</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>        digit_logit <span class="op">=</span> (remaining_layers(h_in) <span class="op">@</span> lm_head.weight[tok_id].<span class="bu">float</span>()).<span class="bu">sum</span>()</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>        (grad_h,) <span class="op">=</span> torch.autograd.grad(digit_logit, h_in)          <span class="co"># backward pass! [48, D]</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        J_rows.append(grad_h.mean(dim<span class="op">=</span><span class="dv">0</span>))</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(J_rows, dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># J_digits: [10, D]</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Linearized digit readout on unseen test loop vector h_test -&gt; recovers 99-100% of numbers!</span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>pred_digit <span class="op">=</span> (h_test.<span class="bu">float</span>() <span class="op">@</span> J_digits.T).argmax(dim<span class="op">=-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>        K_list.append(k_t)<span class="op">;</span> V_list.append(v_t)</span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    K_pass4, V_pass4 <span class="op">=</span> torch.cat(K_list, dim<span class="op">=</span><span class="dv">0</span>), torch.cat(V_list, dim<span class="op">=</span><span class="dv">0</span>)  <span class="co"># [T, D]</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co"># Step 2: parallel 4-loop block over all T tokens at once (x enters ONLY at Loop 1)</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> parallel_4_passes(x, K_past, V_past):                           <span class="co"># all inputs: [T, D]</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    h <span class="op">=</span> x                                                           <span class="co"># [T, D]</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    past_mask <span class="op">=</span> torch.tril(torch.ones(T, T, dtype<span class="op">=</span>torch.<span class="bu">bool</span>), diagonal<span class="op">=-</span><span class="dv">1</span>)  <span class="co"># s &lt; t</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    self_mask <span class="op">=</span> torch.eye(T, dtype<span class="op">=</span>torch.<span class="bu">bool</span>)                               <span class="co"># s == t</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">4</span>):</span>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>        Q, K_self, V_self <span class="op">=</span> W_q(h), W_k(h), W_v(h)                  <span class="co"># [T, D] each</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        s_past <span class="op">=</span> (Q <span class="op">@</span> K_past.T) <span class="op">/</span> (D <span class="op">**</span> <span class="fl">0.5</span>)                        <span class="co"># [T, T]</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a>        s_self <span class="op">=</span> (Q <span class="op">*</span> K_self).<span class="bu">sum</span>(<span class="op">-</span><span class="dv">1</span>, keepdim<span class="op">=</span><span class="va">True</span>) <span class="op">/</span> (D <span class="op">**</span> <span class="fl">0.5</span>)    <span class="co"># [T, 1]</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>        scores <span class="op">=</span> torch.where(past_mask, s_past, <span class="bu">float</span>(<span class="st">"-inf"</span>))</span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>        scores <span class="op">=</span> torch.where(self_mask, s_self.expand_as(scores), scores)</span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>        attn <span class="op">=</span> torch.softmax(scores, dim<span class="op">=-</span><span class="dv">1</span>)                        <span class="co"># [T, T] causal attn</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>        h <span class="op">=</span> h <span class="op">+</span> (attn <span class="op">*</span> past_mask) <span class="op">@</span> V_past <span class="op">+</span> (attn <span class="op">*</span> self_mask) <span class="op">@</span> V_self    <span class="co"># [T, D]</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h, K_self, V_self                                        <span class="co"># ([T, D], [T, D], [T, D])</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co"># Option A — KV Replay (1 run = 0 attention bounces across K, V):</span></span>
+<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a>h_out, K_1, V_1 <span class="op">=</span> parallel_4_passes(x, K_pass4, V_pass4)</span>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>sft_loss(h_out).backward()</span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="co"># Option B — Cases-Thomas (1 + B runs without detach = B attention bounces across [T, D]):</span></span>
+<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>K_curr, V_curr <span class="op">=</span> K_pass4, V_pass4                                   <span class="co"># [T, D]</span></span>
+<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> run <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">6</span> <span class="op">+</span> <span class="dv">1</span>):                                            <span class="co"># Run 0 builds live K_1; Runs 1..6 add 6 bounces</span></span>
+<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>    h_out, K_curr, V_curr <span class="op">=</span> parallel_4_passes(x, K_curr, V_curr)</span>
+<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a>sft_loss(h_out).backward()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot" class="level3">
+<h3 class="anchored" data-anchor-id="verbal-cot-vs.-non-cot-vs.-silent-clock-tick-cot">Verbal CoT vs.&nbsp;Non-CoT vs.&nbsp;Silent Clock-Tick CoT</h3>
+<p>Consider a six-step chain (<code>a=2 -&gt; b=5 -&gt; ... -&gt; f=26</code>) on an eight-loop model whose single-token depth can only execute <strong>one to two arithmetic steps</strong>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Verbal CoT (works even with Per-Loop [T, L, D] — text carries every number):</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt; a=2, b=5, c=10, d=11, e=22, f=26 &lt;/think&gt; 26"   -&gt; RIGHT</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Non-CoT (0 thought tokens — 1 token's 8 loops run out of depth after b=5!):</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt;&lt;/think&gt; ??"                                     -&gt; WRONG (0%)</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Silent CoT with Last-Loop [T, D] (each "the" is a clock tick adding +8 loops):</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">#    "&lt;think&gt;  the     the     the     the     the     the  &lt;/think&gt; 26" -&gt; RIGHT</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="co">#    KV[t]:  [a=2]   [b=5]   [c=10]  [d=11]  [e=22]  [f=26]</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Early &lt;/think&gt; bug vs. delaying &lt;/think&gt; (masking logit["&lt;/think&gt;"] = -inf):</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="co">#    Early exit: "&lt;think&gt; the(a=2) the(b=5) the(c=10) &lt;/think&gt; ??" -&gt; WRONG (3 steps unfinished!)</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="co">#    Delayed:    block "&lt;/think&gt;" for 3 more ticks -&gt; finishes d=11, e=22, f=26 (16/91 -&gt; 37/91!)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>Cases-Thomas</code> <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span> tests this exact regime on <code>8</code>-loop <code>Dory 4B</code> across unseen ten-step to forty-step arithmetic programs, forbidding any digits or math words inside <code>&lt;think&gt;...&lt;/think&gt;</code> (Table 1).</p>
+<table class="caption-top table">
+<caption><strong>Table 1.</strong> Unseen <code>10-40</code> step arithmetic accuracy when <code>&lt;think&gt;</code> tokens are forced to follow filler or unrelated English text <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span>.</caption>
+<thead>
+<tr class="header">
+<th>Architecture Setup</th>
+<th>KV Shape</th>
+<th>Loop Input Rule</th>
+<th>Cover Accuracy</th>
+<th>Failure or Success Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Non-CoT</td>
+<td><code>none</code></td>
+<td>Loop <code>1</code> only</td>
+<td><code>0%</code></td>
+<td>One token’s <code>8</code> loops only hold <code>1-2</code> steps</td>
+</tr>
+<tr class="even">
+<td>Per-Loop memory</td>
+<td><code>[T, L, D]</code></td>
+<td>Loop <code>1</code> only</td>
+<td><code>0%</code></td>
+<td>Loop <code>1</code> cannot read prior <code>"the"</code> token’s Loop <code>8</code></td>
+</tr>
+<tr class="odd">
+<td>Stock Dory <code>4B</code></td>
+<td><code>[T, D]</code></td>
+<td>Every loop <code>1..8</code></td>
+<td><code>0%</code></td>
+<td>Re-adding <code>"the"</code> freezes state after Loop <code>1</code></td>
+</tr>
+<tr class="even">
+<td>Loop-<code>1</code> Dory + <code>6</code> bounces</td>
+<td><code>[T, D]</code></td>
+<td>Loop <code>1</code> only</td>
+<td><code>45%</code></td>
+<td>Each <code>"the"</code> KV relays <code>1-2</code> steps; <code>&lt;/think&gt;</code> gate <code>2.3x</code></td>
+</tr>
+</tbody>
+</table>
+<p>Two interventions prove that those <code>"the"</code> KV slots genuinely carry the arithmetic rather than acting as passive delay tokens. First, overwriting just six <code>"the"</code> KV entries with the KVs from a twin problem causes the model to output the twin problem’s final answer seventy-two percent of the time. Second, fitting a ten-digit <strong>Jacobian lens</strong> via ten backward passes on forty-eight examples decodes ninety-nine to one hundred percent of the hidden intermediate numbers directly from the <code>"the"</code> loop states:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> fit_jacobian_lens_10_digits(remaining_layers, lm_head, h_loop_train, digit_ids):</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    J_rows <span class="op">=</span> []</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> tok_id <span class="kw">in</span> digit_ids:                                        <span class="co"># digits '0'..'9'</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>        h_in <span class="op">=</span> h_loop_train.detach().<span class="bu">float</span>().requires_grad_(<span class="va">True</span>)   <span class="co"># [48, D]</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        digit_logit <span class="op">=</span> (remaining_layers(h_in) <span class="op">@</span> lm_head.weight[tok_id].<span class="bu">float</span>()).<span class="bu">sum</span>()</span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>        (grad_h,) <span class="op">=</span> torch.autograd.grad(digit_logit, h_in)          <span class="co"># backward pass! [48, D]</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>        J_rows.append(grad_h.mean(dim<span class="op">=</span><span class="dv">0</span>))</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> torch.stack(J_rows, dim<span class="op">=</span><span class="dv">0</span>)                               <span class="co"># J_digits: [10, D]</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Linearized digit readout on unseen test loop vector h_test -&gt; recovers 99-100% of numbers!</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>pred_digit <span class="op">=</span> (h_test.<span class="bu">float</span>() <span class="op">@</span> J_digits.T).argmax(dim<span class="op">=-</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p><code>Cases-Thomas</code> studied hidden calculation as an AI safety warning. For building a small, fast reasoning model, the practical payoff is <strong>shorter chains of thought</strong>. Instead of printing twenty algebra steps across two hundred words, the model only prints four milestone lines. The routine arithmetic steps between milestones happen silently inside its loops and <code>1x</code> KV cache.</p>
+</section>
 </section>
 <section id="sinkloop-long-prompt-prefill-without-myopic-token-exits" class="level2">
 <h2 class="anchored" data-anchor-id="sinkloop-long-prompt-prefill-without-myopic-token-exits">3. SinkLoop: Long-Prompt Prefill Without Myopic Token Exits</h2>
@@ -1459,28 +1518,28 @@ body.quarto-dark .kvt-w2 {
 })();
 </script>
 
-<p>On short prompts, <strong>Query-Sync</strong> fixes this by stepping all prompt words together until the <code>Question</code> stops. On <code>8K</code> to <code>64K</code> prompts where ninety percent of the text is background noise, <strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[9]</a></span> saves two-thirds of prefill work and prefix KV memory:</p>
+<p>On short prompts, <strong>Query-Sync</strong> fixes this by stepping all prompt words together until the <code>Question</code> stops. On <code>8K</code> to <code>64K</code> prompts where ninety percent of the text is background noise, <strong>SinkLoop</strong> <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[10]</a></span> saves two-thirds of prefill work and prefix KV memory:</p>
 <ol type="1">
 <li><strong>Shallow cut with virtual alignment.</strong> Run all words two <code>Ouro</code> or four <code>Huginn</code> loops, mapping background KVs to deeper loops via per-head scale-and-shift.</li>
 <li><strong>Pin the first four sink tokens.</strong> Positions <code>0..3</code> hold over half of idle attention mass; running them to full depth keeps attention anchored.</li>
 <li><strong>Deepen only the Question’s top ten percent evidence.</strong> Check which prefix words the <code>Question</code> attends to at the shallow cut, and deepen only <code>[sinks 0..3] + [top 10% evidence] + [Question]</code>:</li>
 </ol>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices</span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)              <span class="co"># virtual background KV</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], _ <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> sinkloop_prefill(core, h_prompt, q_mask, cut<span class="op">=</span><span class="dv">2</span>, full<span class="op">=</span><span class="dv">4</span>, top_frac<span class="op">=</span><span class="fl">0.10</span>):</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut):</span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>        h_prompt, kv_cut, attn_q <span class="op">=</span> core.prefill_pass(h_prompt, p, q_mask)</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>    k_keep <span class="op">=</span> <span class="bu">max</span>(<span class="dv">1</span>, <span class="bu">int</span>(top_frac <span class="op">*</span> h_prompt.size(<span class="dv">0</span>)))</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>    ev_idx <span class="op">=</span> attn_q.mean(dim<span class="op">=</span><span class="dv">0</span>).topk(k_keep, dim<span class="op">=-</span><span class="dv">1</span>).indices</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>    active <span class="op">=</span> union_1d(sinks<span class="op">=</span>[<span class="dv">0</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>], evidence<span class="op">=</span>ev_idx, query<span class="op">=</span>q_mask)</span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(cut, full):</span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a>        kv_view <span class="op">=</span> core.pre_rope_scale_shift(kv_cut, p)              <span class="co"># virtual background KV</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a>        h_prompt[active], _ <span class="op">=</span> core.deepen_subset(h_prompt[active], kv_view, active, p)</span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> h_prompt</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="omegaloop-4-loop-quality-at-1-loop-decode-speed" class="level2">
 <h2 class="anchored" data-anchor-id="omegaloop-4-loop-quality-at-1-loop-decode-speed">4. OmegaLoop: 4-Loop Quality at 1-Loop Decode Speed</h2>
-<p>During decoding, words are generated one by one, so running four loops serially makes generation four times slower. <strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[10]</a></span> uses a simple fact of one-by-one decoding: when <code>Word t</code> starts, <strong>all four loops of <code>Word t-1</code> are already finished</strong> (Figure 4).</p>
+<p>During decoding, words are generated one by one, so running four loops serially makes generation four times slower. <strong>OmegaLoop</strong> <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[11]</a></span> uses a simple fact of one-by-one decoding: when <code>Word t</code> starts, <strong>all four loops of <code>Word t-1</code> are already finished</strong> (Figure 4).</p>
 <style>
 .kvt-w3 {
   --r-bg: #fcfcfb;
@@ -2031,19 +2090,19 @@ body.quarto-dark .kvt-w3 {
 </script>
 
 <p>Normally Loop 2 must wait for <code>Word t</code>’s own Loop-1 output vector. <strong>Shift-Residual Parallel</strong> (<code>SRP</code>) decoding instead adds <strong><code>Word t-1</code>’s finished Loop-1 hidden vector</strong> onto <code>Word t</code>’s fresh input vector at the entrance to Loop 2. Inside Loop 2, Attention still reads the normal Loop-2 KV cache of all earlier words:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># h_in_t: [B, 1, D] (Word t fresh input); prev_states: [B, 3, D] (Word t-1 Loops 1..3)</span></span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Normal sequential Loop 2 must wait for s[t, 1], whereas SRP has all 4 inputs ready now:</span></span>
-<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))     <span class="co"># [B, 3, D] Loops 2..4</span></span>
-<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)            <span class="co"># [B, 4, D] Loops 1..4</span></span>
-<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)     <span class="co"># [B, 4, D] in 1 call!</span></span>
-<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>s_t_all <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># sum updates onto Word t</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># h_in_t: [B, 1, D] (Word t fresh input); prev_states: [B, 3, D] (Word t-1 Loops 1..3)</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Normal sequential Loop 2 must wait for s[t, 1], whereas SRP has all 4 inputs ready now:</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>shifted <span class="op">=</span> shared_norm(rms_norm(h_in_t) <span class="op">+</span> rms_norm(prev_states))     <span class="co"># [B, 3, D] Loops 2..4</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>batch_in <span class="op">=</span> torch.cat([rms_norm(h_in_t), shifted], dim<span class="op">=</span><span class="dv">1</span>)            <span class="co"># [B, 4, D] Loops 1..4</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>deltas, kv_per_loop <span class="op">=</span> core.batched_loops(batch_in, kv_per_loop)     <span class="co"># [B, 4, D] in 1 call!</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>s_t_all <span class="op">=</span> h_in_t <span class="op">+</span> torch.cumsum(deltas, dim<span class="op">=</span><span class="dv">1</span>)                      <span class="co"># sum updates onto Word t</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Because all four loop inputs are ready immediately, all four loops run together in <strong>one <code>2.8 ms</code> GPU call</strong> (<code>2.84x</code> faster). Four-loop refinement unfolds diagonally across consecutive words while keeping <code>4x</code> per-loop KV caches.</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Key-value cache memory, prefill traffic, cross-token gradients, and decode speed across the five looped designs.</caption>
+<caption><strong>Table 2.</strong> Key-value cache shapes, prefill traffic, cross-token gradients, and decode speed across the five looped designs.</caption>
 <thead>
 <tr class="header">
 <th>Design</th>
-<th>KV Memory</th>
+<th>KV Shape</th>
 <th>Prefill Rule</th>
 <th>Decode KV Read</th>
 <th>Cross-Token Grad</th>
@@ -2053,30 +2112,30 @@ body.quarto-dark .kvt-w3 {
 <tbody>
 <tr class="odd">
 <td>Per-Loop KV <span class="citation" data-cites="zhu2025ouro"><a href="#ref-zhu2025ouro" role="doc-biblioref">[1]</a></span></td>
-<td><code>P x</code> cache</td>
-<td>Full <code>P</code> passes</td>
-<td>Same pass <code>p</code></td>
-<td>Same pass only</td>
-<td><code>P x</code> serial</td>
+<td><code>[T, L, D]</code></td>
+<td>Full <code>L</code> loops</td>
+<td>Same loop <code>p</code></td>
+<td>Same loop only</td>
+<td><code>L x</code> serial</td>
 </tr>
 <tr class="even">
 <td>Detached KV Replay <span class="citation" data-cites="licakova2026kvreplay"><a href="#ref-licakova2026kvreplay" role="doc-biblioref">[6]</a></span></td>
-<td><code>1 x</code> cache</td>
-<td>Full <code>P</code> overwrite</td>
-<td>Final pass <code>P</code></td>
-<td>Cut at <code>detach</code></td>
-<td><code>P x</code> serial</td>
+<td><code>[T, D]</code></td>
+<td>Full <code>L</code> overwrite</td>
+<td>Final loop <code>L</code></td>
+<td><code>0</code> bounces</td>
+<td><code>L x</code> serial</td>
 </tr>
 <tr class="odd">
-<td>Bridged Last-Loop <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span></td>
-<td><code>1 x</code> cache</td>
-<td>Full <code>P</code> overwrite</td>
-<td>Final pass <code>P</code></td>
-<td><code>6</code> live KV hops</td>
-<td><code>P x</code> serial</td>
+<td>Multi-Bounce Last-Loop <span class="citation" data-cites="casesthomas2026cover"><a href="#ref-casesthomas2026cover" role="doc-biblioref">[8]</a></span></td>
+<td><code>[T, D]</code></td>
+<td>Full <code>L</code> overwrite</td>
+<td>Final loop <code>L</code></td>
+<td><code>1..6</code> bounces</td>
+<td><code>L x</code> serial</td>
 </tr>
 <tr class="even">
-<td>SinkLoop Prefill <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[9]</a></span></td>
+<td>SinkLoop Prefill <span class="citation" data-cites="zhang2026sinkloop"><a href="#ref-zhang2026sinkloop" role="doc-biblioref">[10]</a></span></td>
 <td><code>1.3 x</code> prefix</td>
 <td>Shallow + top <code>10%</code></td>
 <td>Sinks + evidence</td>
@@ -2084,10 +2143,10 @@ body.quarto-dark .kvt-w3 {
 <td>Backbone rate</td>
 </tr>
 <tr class="odd">
-<td>OmegaLoop SRP <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[10]</a></span></td>
-<td><code>P x</code> cache</td>
-<td>Full <code>P</code> passes</td>
-<td>Same pass <code>p</code></td>
+<td>OmegaLoop SRP <span class="citation" data-cites="zhou2026omegaloop"><a href="#ref-zhou2026omegaloop" role="doc-biblioref">[11]</a></span></td>
+<td><code>[T, L, D]</code></td>
+<td>Full <code>L</code> loops</td>
+<td>Same loop <code>p</code></td>
 <td>Diagonal hidden</td>
 <td><code>1 x</code> batched</td>
 </tr>
@@ -2123,11 +2182,14 @@ body.quarto-dark .kvt-w3 {
 <div id="ref-casesthomas2026cover" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[8] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
 </div>
+<div id="ref-kerner2026dlsp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">T. Kerner, <span>“Deep latent state propagation for autoregressive transformers,”</span> <em>arXiv preprint arXiv:2612.23076</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.23076">https://arxiv.org/abs/2612.23076</a></div>
+</div>
 <div id="ref-zhang2026sinkloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">Z. Zhang <em>et al.</em>, <span>“<span>SinkLoop</span>: Aligned shallow-prefill <span>KV</span> reuse for long-context recurrent-depth language models,”</span> <em>arXiv preprint arXiv:2612.26528</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.26528">https://arxiv.org/abs/2612.26528</a></div>
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">Z. Zhang <em>et al.</em>, <span>“<span>SinkLoop</span>: Aligned shallow-prefill <span>KV</span> reuse for long-context recurrent-depth language models,”</span> <em>arXiv preprint arXiv:2612.26528</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.26528">https://arxiv.org/abs/2612.26528</a></div>
 </div>
 <div id="ref-zhou2026omegaloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">J. Zhou <em>et al.</em>, <span>“<span>OmegaLoop</span>: Towards scalable deep looping in language models,”</span> <em>arXiv preprint arXiv:2612.35519</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35519">https://arxiv.org/abs/2612.35519</a></div>
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">J. Zhou <em>et al.</em>, <span>“<span>OmegaLoop</span>: Towards scalable deep looping in language models,”</span> <em>arXiv preprint arXiv:2612.35519</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35519">https://arxiv.org/abs/2612.35519</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
