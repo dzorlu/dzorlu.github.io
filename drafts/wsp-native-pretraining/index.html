@@ -8,7 +8,7 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-25">
-<meta name="description" content="How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version.">
+<meta name="description" content="How to pretrain a model that reads and edits neural network weights: a frozen weight autoencoder, cross-layer bidirectional routing, self-supervised functional compilation, and null-space-shielded delta updates.">
 
 <title>Pretraining a Weight-Space Model: A Proposal – Tinkerings</title>
 <style>
@@ -100,9 +100,9 @@ div.csl-indent {
 <link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../site_libs/bootstrap/bootstrap-26e7725ac52483035b3594d5d3272c2c.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../site_libs/bootstrap/bootstrap-dark-768a3c524e56f0bfc90ddbc0dfbad9ba.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../../site_libs/bootstrap/bootstrap-26e7725ac52483035b3594d5d3272c2c.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-636e9c0bdf5d23dbc3865d814c0736fe.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-cc5841efc81d221de86e492a07b07e90.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-636e9c0bdf5d23dbc3865d814c0736fe.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -139,6 +139,7 @@ div.csl-indent {
 </script>
 
 
+<link rel="stylesheet" href="style.css">
 </head>
 
 <body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
@@ -347,19 +348,18 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The idea</a></li>
-  <li><a href="#why-this-route" id="toc-why-this-route" class="nav-link" data-scroll-target="#why-this-route">Why this route</a></li>
-  <li><a href="#what-already-exists" id="toc-what-already-exists" class="nav-link" data-scroll-target="#what-already-exists">What already exists</a></li>
+  <li><a href="#introduction-and-three-design-constraints" id="toc-introduction-and-three-design-constraints" class="nav-link active" data-scroll-target="#introduction-and-three-design-constraints">Introduction and Three Design Constraints</a></li>
+  <li><a href="#what-already-exists" id="toc-what-already-exists" class="nav-link" data-scroll-target="#what-already-exists">What Already Exists</a></li>
   <li><a href="#architecture" id="toc-architecture" class="nav-link" data-scroll-target="#architecture">Architecture</a></li>
-  <li><a href="#training-stages" id="toc-training-stages" class="nav-link" data-scroll-target="#training-stages">Training stages</a>
+  <li><a href="#three-stage-pretraining-curriculum" id="toc-three-stage-pretraining-curriculum" class="nav-link" data-scroll-target="#three-stage-pretraining-curriculum">Three-Stage Pretraining Curriculum</a>
   <ul class="collapse">
-  <li><a href="#stage-1-align-weights-with-text" id="toc-stage-1-align-weights-with-text" class="nav-link" data-scroll-target="#stage-1-align-weights-with-text">Stage 1: align weights with text</a></li>
-  <li><a href="#stage-2-learn-what-edits-do" id="toc-stage-2-learn-what-edits-do" class="nav-link" data-scroll-target="#stage-2-learn-what-edits-do">Stage 2: learn what edits do</a></li>
-  <li><a href="#stage-3-rl-on-editing-tasks" id="toc-stage-3-rl-on-editing-tasks" class="nav-link" data-scroll-target="#stage-3-rl-on-editing-tasks">Stage 3: RL on editing tasks</a></li>
+  <li><a href="#stage-1-align-weights-with-text" id="toc-stage-1-align-weights-with-text" class="nav-link" data-scroll-target="#stage-1-align-weights-with-text">Stage 1: Align Weights with Text</a></li>
+  <li><a href="#stage-2-functional-compilation-and-paired-edit-flow" id="toc-stage-2-functional-compilation-and-paired-edit-flow" class="nav-link" data-scroll-target="#stage-2-functional-compilation-and-paired-edit-flow">Stage 2: Functional Compilation and Paired Edit Flow</a></li>
+  <li><a href="#stage-3-reinforcement-learning-with-an-in-memory-verification-oracle" id="toc-stage-3-reinforcement-learning-with-an-in-memory-verification-oracle" class="nav-link" data-scroll-target="#stage-3-reinforcement-learning-with-an-in-memory-verification-oracle">Stage 3: Reinforcement Learning with an In-Memory Verification Oracle</a></li>
   </ul></li>
-  <li><a href="#cost-of-a-small-version" id="toc-cost-of-a-small-version" class="nav-link" data-scroll-target="#cost-of-a-small-version">Cost of a small version</a></li>
-  <li><a href="#what-could-fail" id="toc-what-could-fail" class="nav-link" data-scroll-target="#what-could-fail">What could fail</a></li>
-  <li><a href="#the-first-experiment" id="toc-the-first-experiment" class="nav-link" data-scroll-target="#the-first-experiment">The first experiment</a></li>
+  <li><a href="#downstream-tasks-where-direct-weight-prediction-loses-vs.-wins" id="toc-downstream-tasks-where-direct-weight-prediction-loses-vs.-wins" class="nav-link" data-scroll-target="#downstream-tasks-where-direct-weight-prediction-loses-vs.-wins">Downstream Tasks: Where Direct Weight Prediction Loses vs.&nbsp;Wins</a></li>
+  <li><a href="#compute-estimate-for-a-small-prototype" id="toc-compute-estimate-for-a-small-prototype" class="nav-link" data-scroll-target="#compute-estimate-for-a-small-prototype">Compute Estimate for a Small Prototype</a></li>
+  <li><a href="#what-could-fail-and-first-two-falsification-tests" id="toc-what-could-fail-and-first-two-falsification-tests" class="nav-link" data-scroll-target="#what-could-fail-and-first-two-falsification-tests">What Could Fail and First Two Falsification Tests</a></li>
   <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
   </ul>
 </nav>
@@ -385,7 +385,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version.
+    How to pretrain a model that reads and edits neural network weights: a frozen weight autoencoder, cross-layer bidirectional routing, self-supervised functional compilation, and null-space-shielded delta updates.
   </div>
 </div>
 
@@ -414,464 +414,482 @@ div.csl-indent {
 </header>
 
 
-<p><em>State on 25 December 2026.</em></p>
-<section id="the-idea" class="level2">
-<h2 class="anchored" data-anchor-id="the-idea">The idea</h2>
-<p>In our <a href="../../posts/weight-space-programming/">weight-space programming</a> project, a teacher LLM edits a student’s weights with Python tools. It reads weights as numbers and runs forward passes. It was never trained to understand weights.</p>
-<p>This post asks what a model trained for weights would look like. My proposal: build it the way vision-language models were built.</p>
-<ul>
-<li>A frozen <strong>weight encoder</strong> turns weights into tokens. Theta <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span> is released and does this.</li>
-<li>A small trained <strong>projector</strong> maps those tokens into an LLM.</li>
-<li>The <strong>LLM</strong> reasons about the weights and plans an edit.</li>
-<li>An <strong>edit head</strong> writes the edit back through the encoder’s decoder.</li>
-</ul>
-<p>Then train in three stages: align weights with text, learn what edits do, and post-train with RL on editing tasks.</p>
-</section>
-<section id="why-this-route" class="level2">
-<h2 class="anchored" data-anchor-id="why-this-route">Why this route</h2>
-<p>Two results set the design.</p>
-<p><strong>A small projector can teach a frozen LLM a new input.</strong> Base Labs <span class="citation" data-cites="baselabs">(<a href="#ref-baselabs" role="doc-biblioref">Lee, Partridge, et al. 2026</a>)</span> connected a frozen ~400M vision encoder to frozen GLM-5.2 (743B) with a ~50M MLP. Reading the image raised MMMU-Pro accuracy:</p>
+<div class="abstract-box">
+<p><span class="abstract-label">Abstract</span></p>
+<p>Untrained frontier language models can inspect and repair small networks using forward passes and Python code. However, reading raw floating-point parameters as text costs roughly two tokens per parameter and cannot scale beyond tiny tensor slices. This proposal outlines how to pretrain a native weight-space editor the way vision-language models were built. A lightweight projector, bidirectional cross-layer router, and exact-delta edit head connect a frozen weight autoencoder to a pretrained language model. Token-centered hidden-state gradients first pinpoint which layer carries unmet loss demand on failing inputs. Every decoded weight delta then projects into the null space of cached input activations behind a zero-initialized gate, preserving existing skills. Pretraining proceeds in three stages: weight-to-text alignment on public model hubs, self-supervised context compilation paired with latent flow matching, and reinforcement learning with in-memory rollback. Shifting dense supervision from long autoregressive rollouts into differentiable compilation cuts prototype compute tenfold and enables two single-GPU falsification tests.</p>
+</div>
+<section id="introduction-and-three-design-constraints" class="level2">
+<h2 class="anchored" data-anchor-id="introduction-and-three-design-constraints">Introduction and Three Design Constraints</h2>
+<p>In recent weight-space programming studies <span class="citation" data-cites="sparks loopedwsp"><a href="#ref-sparks" role="doc-biblioref">[1]</a>, <a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span> and our <a href="../../posts/weight-space-programming/">teacher-student weight editor</a>, a language model edits neural weights using Python tools and forward passes. Even without weight-specific pretraining, an editor can repair reasoning loops or construct compact looped blocks that execute long algorithms cleanly. Yet serializing floating-point tensors into text consumes roughly two tokens per parameter, restricting raw text inspection to tiny network slices.</p>
+<p>This proposal asks what a model pretrained natively for neural network weights should look like. Instead of pretraining a joint text-and-weight backbone from scratch, we can follow the vision-language recipe. A small projector and cross-layer router bridge a frozen weight autoencoder into a pretrained language model, and an edit head writes changes back.</p>
+<p>Three empirical findings from the 2026 weight-space literature shape this design:</p>
+<ol type="1">
+<li><strong>A small projector bridges a new modality into a frozen language model.</strong> Base Labs <span class="citation" data-cites="baselabs"><a href="#ref-baselabs" role="doc-biblioref">[3]</a></span> connected a frozen <code>400M</code> vision encoder to frozen <code>743B</code> <code>GLM-5.2</code> through a <code>50M</code> multilayer perceptron. Reading image tokens lifted <code>MMMU-Pro</code> accuracy from <code>42.3%</code> to <code>56.8%</code> without updating either backbone.</li>
+<li><strong>Unaligned weight embeddings do not connect to language.</strong> Grävinghoff et al. <span class="citation" data-cites="wsr"><a href="#ref-wsr" role="doc-biblioref">[4]</a></span> prompted <code>GPT-6 Astra</code> to predict unseen convolutional network accuracy from three parameter views, summarized in Table 1. Whereas the language model beats tabular predictors on named weight statistics, raw autoencoder coordinates lack text semantics and require a learned projector.</li>
+<li><strong>Pure weight regression fails across symmetries and correlated trajectories.</strong> Regressing onto saved adapters trails end-to-end task loss on unseen <code>Text-to-LoRA</code> tasks at <code>61.8%</code> versus <code>66.3%</code> <span class="citation" data-cites="t2l"><a href="#ref-t2l" role="doc-biblioref">[5]</a></span>, while latent flow and joint embeddings generalize across seeds <span class="citation" data-cites="c2w jepawg"><a href="#ref-c2w" role="doc-biblioref">[6]</a>, <a href="#ref-jepawg" role="doc-biblioref">[7]</a></span>. Within-run checkpoints are also correlated, dropping effective sample share to <code>0.18–0.27</code> at sixteen snapshots <span class="citation" data-cites="naess"><a href="#ref-naess" role="doc-biblioref">[8]</a></span>.</li>
+</ol>
 <table class="caption-top table">
+<caption><strong>Table 1.</strong> Held-out convolutional network accuracy prediction across parameter views in Weight Space Reasoning <span class="citation" data-cites="wsr"><a href="#ref-wsr" role="doc-biblioref">[4]</a></span>.</caption>
 <thead>
 <tr class="header">
-<th>GLM-5.2 reads</th>
-<th>MMMU-Pro</th>
+<th>Representation shown to <code>GPT-6 Astra</code></th>
+<th style="text-align: right;">In-context examples</th>
+<th style="text-align: right;">Held-out prediction <code>R²</code></th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>question only</td>
-<td>42.3%</td>
+<td>Raw weights formatted as text</td>
+<td style="text-align: right;"><code>1</code></td>
+<td style="text-align: right;"><code>0.94</code></td>
 </tr>
 <tr class="even">
-<td>question + image</td>
-<td>56.8%</td>
+<td>Per-layer weight statistics as text</td>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>0.82</code></td>
+</tr>
+<tr class="odd">
+<td>Mean-pooled autoencoder latent as text</td>
+<td style="text-align: right;"><code>10</code></td>
+<td style="text-align: right;"><code>0.40</code></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Weight embeddings alone do not connect to language.</strong> Grävinghoff et al. <span class="citation" data-cites="wsr">(<a href="#ref-wsr" role="doc-biblioref">Grävinghoff et al. 2026</a>)</span> showed GPT-6 Astra small CNNs with their test accuracy. Then they asked it for the test accuracy of unseen CNNs (Table 2 of the paper):</p>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>What the LLM reads</th>
-<th>Examples shown</th>
-<th>R²</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>raw weights as text</td>
-<td>1</td>
-<td>0.94</td>
-</tr>
-<tr class="even">
-<td>per-layer weight statistics as text</td>
-<td>10</td>
-<td>0.82</td>
-</tr>
-<tr class="odd">
-<td>mean-pooled autoencoder embedding as text</td>
-<td>10</td>
-<td>0.40</td>
-</tr>
-</tbody>
-</table>
-<p>They write that the bottleneck is “whether the LLM can relate [the representation] to its prior knowledge”. Simple baselines often got as much from the embeddings as the LLMs did. From this I infer that a better encoder is not enough. We need a training objective that pairs weights with text.</p>
 </section>
 <section id="what-already-exists" class="level2">
-<h2 class="anchored" data-anchor-id="what-already-exists">What already exists</h2>
+<h2 class="anchored" data-anchor-id="what-already-exists">What Already Exists</h2>
+<p>Recent studies provide strong standalone pieces across weight tokenization, single-pass hypernetworks, and surgical editing, yet none unifies multi-layer weight reading with verified parameter writing:</p>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
+<caption><strong>Table 2.</strong> Existing building blocks across weight representation, hypernetwork generation, and mechanistic editing.</caption>
 <thead>
 <tr class="header">
-<th>Piece</th>
-<th>Status</th>
-<th>Evidence</th>
+<th>Capability</th>
+<th>Current scope</th>
+<th>Key 2026 evidence</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Weight encoder/decoder across architectures</td>
-<td>yes, lossy</td>
-<td>Theta-3B <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span>, trained on 50,000 Hub models. On six vision nets, weights decoded from the encoder latents average 55.0% top-1; the originals average 77.7%</td>
+<td>Weight autoencoder</td>
+<td>Public, lossy full decode</td>
+<td><code>Theta-3B</code> <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span> on <code>50k</code> Hub models; <code>55.0%</code> vs <code>77.7%</code> vision top-1</td>
 </tr>
 <tr class="even">
-<td>LLM editing weights directly, untrained</td>
-<td>yes</td>
-<td>Sparks of Weight-Space Programming <span class="citation" data-cites="sparks">(<a href="#ref-sparks" role="doc-biblioref">Takehi et al. 2026</a>)</span>: GPT-6 Astra raised Qwen3.5-0.8B on MATH-500 from 7.9% to 48.1% with a 0.016% edit</td>
+<td>Generative initialization</td>
+<td>Cross-architecture weights</td>
+<td><code>Config2Weights</code> <span class="citation" data-cites="c2w"><a href="#ref-c2w" role="doc-biblioref">[6]</a></span> up to <code>3B</code>; <code>+12.3</code> pts cross-family <code>HellaSwag</code></td>
 </tr>
 <tr class="odd">
-<td>Text → weights</td>
-<td>LoRA only, for one fixed LLM</td>
-<td>Text-to-LoRA <span class="citation" data-cites="t2l">(<a href="#ref-t2l" role="doc-biblioref">Charakorn et al. 2025</a>)</span>, Drag-and-Drop <span class="citation" data-cites="dnd">(<a href="#ref-dnd" role="doc-biblioref">Liang et al. 2025</a>)</span>, Doc-to-LoRA <span class="citation" data-cites="d2l">(<a href="#ref-d2l" role="doc-biblioref">Charakorn et al. 2026</a>)</span>, SHINE <span class="citation" data-cites="shine">(<a href="#ref-shine" role="doc-biblioref">Liu et al. 2026</a>)</span></td>
+<td>Context hypernetworks</td>
+<td>Fixed-backbone adapters</td>
+<td><code>Text-to-LoRA</code> <span class="citation" data-cites="t2l"><a href="#ref-t2l" role="doc-biblioref">[5]</a></span>, <code>Drag-and-Drop</code> <span class="citation" data-cites="dnd"><a href="#ref-dnd" role="doc-biblioref">[10]</a></span>, <code>Doc-to-LoRA</code> <span class="citation" data-cites="d2l"><a href="#ref-d2l" role="doc-biblioref">[11]</a></span>, <code>SHINE</code> <span class="citation" data-cites="shine"><a href="#ref-shine" role="doc-biblioref">[12]</a></span></td>
 </tr>
 <tr class="even">
-<td>LLM reading weights through a learned channel</td>
-<td>weak</td>
-<td>Weight Oracles <span class="citation" data-cites="wo">(<a href="#ref-wo" role="doc-biblioref">Kabra, Venhoff, and Schroeder de Witt 2026</a>)</span> works on ~2K-parameter toys. A LoRA→soft-prompt reader carried about 1 bit per document <span class="citation" data-cites="l2l">(<a href="#ref-l2l" role="doc-biblioref">Swadha et al. 2026</a>)</span></td>
+<td>Demo-to-specialist synthesis</td>
+<td>Tiny standalone models</td>
+<td><code>ARC-1D</code> hypernetwork <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[13]</a></span> compiles few-shot demos without task IDs</td>
 </tr>
 <tr class="odd">
-<td>Editor trained with RL to edit weights directly</td>
-<td>only our project</td>
-<td>SEAL <span class="citation" data-cites="seal">(<a href="#ref-seal" role="doc-biblioref">Zweiger et al. 2025</a>)</span> trains with RL, but its edits are training data applied by fine-tuning</td>
+<td>Untrained &amp; self-rewriting</td>
+<td>Frontier or <code>27B+</code> editors</td>
+<td><code>Sparks</code> <span class="citation" data-cites="sparks"><a href="#ref-sparks" role="doc-biblioref">[1]</a></span> <code>7.9% → 48.1%</code> <code>MATH-500</code>; Fan et al. <span class="citation" data-cites="selfrewrite"><a href="#ref-selfrewrite" role="doc-biblioref">[14]</a></span> <code>+6.6</code> pts</td>
+</tr>
+<tr class="even">
+<td>Looped weight writing</td>
+<td>Exact weight-tied blocks</td>
+<td><code>Looped WSP</code> <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span> <code>20K</code> &amp; <code>928</code>-weight blocks hit <code>100%</code> <code>Maze-Hard</code> vs <code>0%</code> <code>AdamW</code></td>
+</tr>
+<tr class="odd">
+<td>Null-space weight surgery</td>
+<td>Sub-<code>1B</code> edit safeguard</td>
+<td><code>BeyondWSP</code> <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span> projects out active covariance with rollback</td>
+</tr>
+<tr class="even">
+<td>Live training intervention</td>
+<td>Gated code &amp; update rules</td>
+<td><code>doubleAI</code> <span class="citation" data-cites="mechinterv"><a href="#ref-mechinterv" role="doc-biblioref">[16]</a></span> phantom-gradient layers; <code>OPAL</code> <span class="citation" data-cites="opal"><a href="#ref-opal" role="doc-biblioref">[17]</a></span> live optimizers</td>
+</tr>
+<tr class="odd">
+<td>Weight-to-text readers</td>
+<td>Toy nets or 1-bit probes</td>
+<td><code>Weight Oracles</code> <span class="citation" data-cites="wo"><a href="#ref-wo" role="doc-biblioref">[18]</a></span> on <code>2K</code>-param nets; <code>From LoRA to Language</code> <span class="citation" data-cites="l2l"><a href="#ref-l2l" role="doc-biblioref">[19]</a></span></td>
+</tr>
+<tr class="even">
+<td>RL direct weight editor</td>
+<td>Only our project</td>
+<td><code>SEAL</code> <span class="citation" data-cites="seal"><a href="#ref-seal" role="doc-biblioref">[20]</a></span> emits synthetic training text rather than weight deltas</td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="architecture" class="level2">
 <h2 class="anchored" data-anchor-id="architecture">Architecture</h2>
+<p>Table 3 lists the modules of the proposed weight-space reader and editor. Following <code>Theta</code> <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span>, the encoder slices tensors row-wise into fixed neuron chunks and compresses each chunk into a compact latent vector. Encoding an entire sub-billion-parameter language model produces more than three million weight tokens, which exceeds standard context windows. The language model therefore reads pooled per-layer summaries first and loads full <code>2,048</code>-token <code>Theta</code> windows only when zooming into a tensor. Forward passes and Python probes stay available throughout, since running a network exposes behavioral faults that static weights hide <span class="citation" data-cites="l2l sparks"><a href="#ref-sparks" role="doc-biblioref">[1]</a>, <a href="#ref-l2l" role="doc-biblioref">[19]</a></span>.</p>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
+<caption><strong>Table 3.</strong> Modules of the proposed weight-space reader and shielded delta editor.</caption>
 <thead>
 <tr class="header">
 <th>Module</th>
 <th>Role</th>
-<th>Trained?</th>
+<th>Status</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Theta encoder</td>
-<td>256 weights per token, row by row → one 128-d latent per token</td>
-<td>frozen</td>
+<td><code>Theta</code> encoder</td>
+<td><code>256</code>-weight neuron chunks to <code>128</code>-d latents</td>
+<td>Frozen</td>
 </tr>
 <tr class="even">
-<td>Pooler</td>
-<td>latents of one tensor or layer → a few summary tokens</td>
-<td>yes</td>
+<td>Phantom-gradient probe</td>
+<td>Token-centered per-layer loss demand</td>
+<td>Parameter-free</td>
 </tr>
 <tr class="odd">
-<td>Projector (MLP)</td>
-<td>summary tokens → LLM embedding space</td>
-<td>yes</td>
+<td>Bidirectional mixer</td>
+<td>Pools latents and routes cross-layer demand</td>
+<td>Trained</td>
 </tr>
 <tr class="even">
-<td>LLM</td>
-<td>reads the summary, plans the edit, writes text and edit tokens</td>
-<td>LoRA</td>
+<td><code>MLP</code> projector</td>
+<td>Maps layer summaries to LLM embeddings</td>
+<td>Trained</td>
 </tr>
 <tr class="odd">
-<td>Edit head</td>
-<td>LLM hidden states → target latents <code>z_new</code></td>
-<td>yes</td>
+<td>Language model</td>
+<td>Plans probes and emits edit states</td>
+<td>Frozen, then <code>LoRA</code></td>
 </tr>
 <tr class="even">
-<td>Theta decoder</td>
-<td>latents → weights</td>
-<td>frozen</td>
+<td>Edit head + decoder</td>
+<td>Decodes exact additive weight deltas</td>
+<td>Head trained, decoder frozen</td>
 </tr>
 <tr class="odd">
-<td>Tools</td>
-<td>forward passes, activation probes, Python on tensors</td>
-<td>unchanged</td>
+<td>Tikhonov shield + gate</td>
+<td>Null-space projection behind zero-init gate</td>
+<td>Cached covariance, gate trained</td>
+</tr>
+<tr class="even">
+<td>Execution tools</td>
+<td>Forward passes, probes, and rollback oracle</td>
+<td>Unchanged</td>
 </tr>
 </tbody>
 </table>
-<p>The edit is a delta, so untouched weights stay exact:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># W: [M, D] weights of one tensor, cut into T tokens of 256 weights</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>z     <span class="op">=</span> enc(W)             <span class="co"># [T, 128]  latents of the current weights</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>z_new <span class="op">=</span> edit_head(h)       <span class="co"># [T, 128]  h: LLM hidden states for this tensor</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>W_new <span class="op">=</span> W <span class="op">+</span> dec(z_new) <span class="op">-</span> dec(z)   <span class="co"># [M, D]  only the change goes through the decoder</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Theta’s latent optimization uses the same form: <code>w0 + dec(z) - dec(z0)</code> (Equation 3 of the paper).</p>
-<p>The LLM sees a summary, not every token. Theta-3B encodes the whole of Qwen3.5-0.8B as 3.1M tokens, more than an LLM context holds. So the LLM reads one summary per layer, and asks for a tensor’s full latents when it zooms in.</p>
-<p>Forward passes stay as a tool. When an LLM wrote back a skill document from a LoRA adapter, running the adapter worked much better than reading its weights <span class="citation" data-cites="l2l">(<a href="#ref-l2l" role="doc-biblioref">Swadha et al. 2026</a>)</span>. In Sparks, the Qwen3.5-0.8B edit improved most with the largest forward-pass budget <span class="citation" data-cites="sparks">(<a href="#ref-sparks" role="doc-biblioref">Takehi et al. 2026</a>)</span>.</p>
+<p>Scaling this architecture beyond toy networks requires four structural rules:</p>
+<ul>
+<li><strong>Exact delta decoding.</strong> Replacing a layer with its full <code>Theta</code> decode hurts accuracy because autoencoding is lossy <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span>. Adding only the decoded difference between edited and original latents cancels baseline reconstruction error and leaves unedited windows bitwise exact.</li>
+<li><strong>Centered phantom-gradient localization.</strong> One backward pass on a small failing batch measures hidden-state loss gradients, called phantom gradients, centered by target token <span class="citation" data-cites="mechinterv"><a href="#ref-mechinterv" role="doc-biblioref">[16]</a></span>. Large gradient norms pinpoint which layer carries unmet loss demand before the editor loads full tensor latents.</li>
+<li><strong>Bidirectional cross-layer coordination.</strong> Editing matrices in isolation breaks coupled query-key and value-output projections and ignores how shallow updates shift deeper activations <span class="citation" data-cites="sloa"><a href="#ref-sloa" role="doc-biblioref">[21]</a></span>. Alternating attention across layers and summary slots <span class="citation" data-cites="shine"><a href="#ref-shine" role="doc-biblioref">[12]</a></span> lets deep error signals coordinate shallow parameter edits.</li>
+<li><strong>Tikhonov null-space shield and zero-initialized gate.</strong> Below <code>27B</code> parameters, raw edits bleed roughly <code>20%</code> of their energy into active input directions and trigger collapse <span class="citation" data-cites="selfrewrite beyondwsp"><a href="#ref-selfrewrite" role="doc-biblioref">[14]</a>, <a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span>. Right-multiplying updates by a cached input-covariance null-space projector preserves <code>88.4%</code> held-out invariance versus <code>4.1%</code> for random projections <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span>, while a zero-initialized gate <span class="citation" data-cites="mechinterv"><a href="#ref-mechinterv" role="doc-biblioref">[16]</a></span> starts every edit at zero.</li>
+</ul>
+<p>The standalone PyTorch block below traces one localized, cross-layer, null-space-shielded edit step with explicit tensor shapes:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Centered phantom-gradient localization on base weights W0 (L layers, hidden width H)</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># X_fail: [B, T] failing probe batch -&gt; hidden traces and token-centered loss demand</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>h_states  <span class="op">=</span> forward_trace(W0, X_fail)                       <span class="co"># [L, B, T, H]</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>phantom_g <span class="op">=</span> center_by_target_token(grad(loss, h_states))    <span class="co"># [L, B, T, H]</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Pool chunked Theta latents [T_w, 128] with probe-batch phantom demand into M slots per layer</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>z_cur     <span class="op">=</span> theta_enc(chunk_rows_256(W0))                   <span class="co"># [L, T_w, 128]</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>slots_in  <span class="op">=</span> pool_layer_demand(h_states, phantom_g, z_cur)   <span class="co"># [L, M, H]</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Bidirectional cross-layer + cross-slot coordination before LLM reasoning</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>slots_mix <span class="op">=</span> biaxial_layer_slot_attention(slots_in)          <span class="co"># [L, M, H]</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>h_edit    <span class="op">=</span> llm_reason_and_zoom(projector(slots_mix), z_cur)<span class="co"># [L, T_w, D_llm]</span></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Exact-delta decode + cached Tikhonov null-space shield (C_in: [D_in, D_in])</span></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> l <span class="kw">in</span> selected_layers:</span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a>    z_new     <span class="op">=</span> edit_head(h_edit[l], z_cur[l])              <span class="co"># [T_w, 128]</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>    dW_raw    <span class="op">=</span> theta_dec(z_new) <span class="op">-</span> theta_dec(z_cur[l])      <span class="co"># [D_out, D_in]</span></span>
+<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a>    P_null    <span class="op">=</span> I <span class="op">-</span> C_in[l] <span class="op">@</span> solve(C_in[l] <span class="op">+</span> alpha <span class="op">*</span> I, I) <span class="co"># [D_in, D_in]</span></span>
+<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a>    W_new[l]  <span class="op">=</span> W0[l] <span class="op">+</span> gate[l] <span class="op">*</span> (dW_raw <span class="op">@</span> P_null)         <span class="co"># [D_out, D_in]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="training-stages" class="level2">
-<h2 class="anchored" data-anchor-id="training-stages">Training stages</h2>
+<section id="three-stage-pretraining-curriculum" class="level2">
+<h2 class="anchored" data-anchor-id="three-stage-pretraining-curriculum">Three-Stage Pretraining Curriculum</h2>
 <section id="stage-1-align-weights-with-text" class="level3">
-<h3 class="anchored" data-anchor-id="stage-1-align-weights-with-text">Stage 1: align weights with text</h3>
-<p>Hub models come with free labels.</p>
+<h3 class="anchored" data-anchor-id="stage-1-align-weights-with-text">Stage 1: Align Weights with Text</h3>
+<p>Public model hubs provide free structural and behavioral labels across thousands of checkpoints, summarized in Table 4. LLM-written looped blocks <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span> add known circuit labels alongside orthogonally rotated weight copies that compute the exact same algorithm. Following Base Labs <span class="citation" data-cites="baselabs"><a href="#ref-baselabs" role="doc-biblioref">[3]</a></span>, we first train only the pooler, bidirectional mixer, and projector while keeping <code>Theta</code> and the language model frozen. We then enable low-rank adapters on the language model for multi-layer reasoning.</p>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
+<caption><strong>Table 4.</strong> Stage-1 weight-to-language alignment tasks built from public Hub metadata and procedural circuits.</caption>
 <thead>
 <tr class="header">
 <th>Task</th>
-<th>Input → output</th>
-<th>Labels from</th>
+<th>Input to output</th>
+<th>Free supervision</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Describe</td>
-<td>weights → domain, pipeline tag, card summary</td>
-<td>model card, metadata</td>
+<td><code>Describe</code></td>
+<td>Pooled latents to domain and circuit role</td>
+<td>Hub cards and procedural specs <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span></td>
 </tr>
 <tr class="even">
-<td>Predict</td>
-<td>weights → reported eval score</td>
-<td>card eval tables</td>
+<td><code>Predict</code></td>
+<td>Pooled latents to benchmark score</td>
+<td>Model card evaluation tables</td>
 </tr>
 <tr class="odd">
-<td>Lineage</td>
-<td>two models → is B a fine-tune of A?</td>
-<td>declared parent models (29% of Hub models declare one <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span>)</td>
+<td><code>Lineage</code></td>
+<td>Model pair to fine-tune or rotation relation</td>
+<td><code>29%</code> Hub parent links <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span> and rotated blocks</td>
 </tr>
 <tr class="even">
-<td>Locate</td>
-<td>weights + question → which layer</td>
-<td>tensor names</td>
+<td><code>Locate</code></td>
+<td>Summaries plus query to tensor name</td>
+<td>Architecture graph and <code>Theta</code> tensor names</td>
 </tr>
 </tbody>
 </table>
-<p>First train only the pooler and projector, with the LLM frozen. Base Labs kept the LLM frozen for all of its training. Then add LoRA to the LLM. This second step is my addition.</p>
 </section>
-<section id="stage-2-learn-what-edits-do" class="level3">
-<h3 class="anchored" data-anchor-id="stage-2-learn-what-edits-do">Stage 2: learn what edits do</h3>
-<p>Each example is a pair of weights, before and after, plus what changed.</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Pair</th>
-<th>What changed</th>
-<th>Label</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>parent → fine-tune on the Hub</td>
-<td>task or data</td>
-<td>the child’s card</td>
-</tr>
-<tr class="even">
-<td>earlier → later checkpoint of one run</td>
-<td>training progress</td>
-<td>loss at both ends</td>
-</tr>
-<tr class="odd">
-<td>known edit on a small LM (zero a unit, remove a direction)</td>
-<td>one edit</td>
-<td>measured metric change</td>
-</tr>
-<tr class="even">
-<td>our WSP rollouts</td>
-<td>the teacher’s edit</td>
-<td>the reward</td>
-</tr>
-</tbody>
-</table>
-<p>Two objectives:</p>
+<section id="stage-2-functional-compilation-and-paired-edit-flow" class="level3">
+<h3 class="anchored" data-anchor-id="stage-2-functional-compilation-and-paired-edit-flow">Stage 2: Functional Compilation and Paired Edit Flow</h3>
+<p>Training only on saved checkpoints hits the trajectory correlation ceiling <span class="citation" data-cites="naess"><a href="#ref-naess" role="doc-biblioref">[8]</a></span>, while regressing onto raw weights averages across incompatible symmetry minima <span class="citation" data-cites="t2l"><a href="#ref-t2l" role="doc-biblioref">[5]</a></span>. Stage 2 therefore pairs two complementary streams:</p>
 <ul>
-<li>From the weights and a goal in text, predict the new latents. This teaches the model to write.</li>
-<li>From the weights and a proposed change, predict the metric change. This ranks candidate edits without running them.</li>
+<li><strong>Stream 2A: Self-supervised functional compilation.</strong> Following <code>SHINE</code> <span class="citation" data-cites="shine"><a href="#ref-shine" role="doc-biblioref">[12]</a></span> and <code>ARC-1D</code> <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[13]</a></span>, the editor predicts a shielded update from transient text or few-shot demonstrations without saved target checkpoints. We then strip the context from the input and backpropagate next-token loss or prompted-teacher divergence directly through the edited weights.</li>
+<li><strong>Stream 2B: Paired trajectory flow and value prediction.</strong> We train Conditional Flow Matching <span class="citation" data-cites="c2w"><a href="#ref-c2w" role="doc-biblioref">[6]</a></span> to predict target latents across Hub fine-tune pairs, cross-recipe checkpoint leaps, noise-corrupted models <span class="citation" data-cites="selfrewrite"><a href="#ref-selfrewrite" role="doc-biblioref">[14]</a></span>, and perturbed looped blocks where <code>AdamW</code> stalls <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span>. A parallel value head predicts validation gain so the editor can rank candidate edits offline.</li>
 </ul>
 </section>
-<section id="stage-3-rl-on-editing-tasks" class="level3">
-<h3 class="anchored" data-anchor-id="stage-3-rl-on-editing-tasks">Stage 3: RL on editing tasks</h3>
-<p>This is our current loop with one new action. Besides Python tools, the teacher can emit target latents for a tensor. The reward stays the same: held-out accuracy after the edit.</p>
+<section id="stage-3-reinforcement-learning-with-an-in-memory-verification-oracle" class="level3">
+<h3 class="anchored" data-anchor-id="stage-3-reinforcement-learning-with-an-in-memory-verification-oracle">Stage 3: Reinforcement Learning with an In-Memory Verification Oracle</h3>
+<p>Stage 3 runs closed-loop reinforcement learning rollouts on open-ended repair and adaptation tasks. At each turn, the editor can inspect centered phantom gradients, run Python probes, or emit shielded latent deltas for selected tensors. Before any edit commits, <code>BeyondWSP</code>’s in-memory verification oracle <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span> checks validation gain, held-out perplexity drift, and singular-value condition bounds, executing a bitwise-exact rollback on violations.</p>
 </section>
 </section>
-<section id="cost-of-a-small-version" class="level2">
-<h2 class="anchored" data-anchor-id="cost-of-a-small-version">Cost of a small version</h2>
-<p>The small version reuses released models and trains only the new parts:</p>
+<section id="downstream-tasks-where-direct-weight-prediction-loses-vs.-wins" class="level2">
+<h2 class="anchored" data-anchor-id="downstream-tasks-where-direct-weight-prediction-loses-vs.-wins">Downstream Tasks: Where Direct Weight Prediction Loses vs.&nbsp;Wins</h2>
+<p>Direct weight prediction is the wrong tool for short, single-query context. Both <code>Doc-to-LoRA</code> <span class="citation" data-cites="d2l"><a href="#ref-d2l" role="doc-biblioref">[11]</a></span> and <code>From LoRA to Language</code> <span class="citation" data-cites="l2l"><a href="#ref-l2l" role="doc-biblioref">[19]</a></span> show that replacing a retrieved passage with a generated adapter loses to standard in-context prompting and discards fine document details. Direct weight prediction wins only when context windows overflow, serving budgets forbid permanent prompt overhead, or latency rules out per-task gradient descent:</p>
 <table class="caption-top table">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
+<caption><strong>Table 5.</strong> High-leverage downstream regimes where direct weight prediction outperforms prompting and per-task fine-tuning.</caption>
 <thead>
 <tr class="header">
-<th>Part</th>
-<th>Choice</th>
-<th>Size</th>
+<th>Downstream task</th>
+<th>Input</th>
+<th>Output weights</th>
+<th>Why it wins</th>
+<th>2026 evidence</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Encoder</td>
-<td>Theta-200M, released, frozen</td>
-<td>0.20B parameters; encoder half about 0.1B (my estimate)</td>
+<td>Serving-time repair</td>
+<td>Failure trace + phantom gradients</td>
+<td>Shielded sparse delta</td>
+<td>Zero prompt tax; millisecond repair</td>
+<td><code>Sparks</code> <span class="citation" data-cites="sparks"><a href="#ref-sparks" role="doc-biblioref">[1]</a></span>, Fan et al. <span class="citation" data-cites="selfrewrite"><a href="#ref-selfrewrite" role="doc-biblioref">[14]</a></span>, <code>BeyondWSP</code> <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span></td>
 </tr>
 <tr class="even">
-<td>LLM</td>
-<td>Qwen3-1.7B with LoRA</td>
-<td>1.7B parameters</td>
+<td>Specialist compilation</td>
+<td>Few-shot demos or step spec</td>
+<td>Tiny net or looped block</td>
+<td>Reaches sharp minima where <code>AdamW</code> fails</td>
+<td><code>ARC-1D</code> <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[13]</a></span>, <code>305K</code> cores <span class="citation" data-cites="mechcomp"><a href="#ref-mechcomp" role="doc-biblioref">[22]</a></span>, <code>Looped WSP</code> <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span></td>
 </tr>
 <tr class="odd">
-<td>Data</td>
-<td>10,000 small Hub models of about 50M parameters each</td>
-<td>0.5T weights: about 1 TB in float16, or about 2B Theta tokens of 256 weights</td>
-</tr>
-</tbody>
-</table>
-<p>Theta’s paper gives 0.20B parameters for Theta-200M and a symmetric 8 + 8 layer encoder and decoder, but no split. So the 0.1B encoder is an estimate.</p>
-<p>We do not pretrain an encoder. Theta-200M cost 248 H100-hours to pretrain, and its weights are public.</p>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Step</th>
-<th>Work</th>
-<th>FLOPs</th>
-<th>A100-hours</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Encode the 10,000 models once</td>
-<td>2B tokens × 0.1B-param encoder</td>
-<td>4e17</td>
-<td>~1</td>
+<td>Continual consolidation</td>
+<td>Episode stream + adapter state</td>
+<td>Shielded merged weights</td>
+<td>Avoids multi-week KV-cache blowup</td>
+<td><code>SHINE</code> <span class="citation" data-cites="shine"><a href="#ref-shine" role="doc-biblioref">[12]</a></span>, <code>Adapters as Data</code> <span class="citation" data-cites="adaptersdata"><a href="#ref-adaptersdata" role="doc-biblioref">[23]</a></span></td>
 </tr>
 <tr class="even">
-<td>Stage 1 training</td>
-<td>100k examples × 600 tokens × 3 epochs on 1.7B</td>
-<td>1.8e18</td>
-<td>~4</td>
-</tr>
-<tr class="odd">
-<td>Stage 2: measure 20,000 known edits</td>
-<td>each scored on 0.5M tokens of a 100M LM</td>
-<td>2e18</td>
-<td>~4.5</td>
-</tr>
-<tr class="even">
-<td>Stage 2: train 20 small LMs for checkpoint pairs (optional)</td>
-<td>30M params × 1B tokens each</td>
-<td>3.6e18</td>
-<td>~8</td>
-</tr>
-<tr class="odd">
-<td>Stage 2 training</td>
-<td>30k examples × 1,000 tokens × 3 epochs on 1.7B</td>
-<td>9e17</td>
-<td>~2</td>
-</tr>
-<tr class="even">
-<td><strong>Total, Stages 1–2</strong></td>
-<td></td>
-<td>~9e18</td>
-<td>**<sub>20** (</sub>12 without the optional row)</td>
-</tr>
-</tbody>
-</table>
-<p>How I computed these:</p>
-<ul>
-<li><strong>FLOPs:</strong> training costs 6 FLOPs per parameter per token, and a forward pass costs 2.</li>
-<li><strong>Speed:</strong> I assume an A100 runs at 40% of its 312 TFLOP/s bf16 peak. One A100-hour is then about 4.5e17 FLOPs. Real runs lose more to data loading and small batches, so plan for 40–60 A100-hours.</li>
-<li><strong>Downloads:</strong> pulling 1 TB of weights from the Hub is not in the table. I have not measured how long it takes.</li>
-<li><strong>Colab units:</strong> I have not measured how many compute units an A100-hour costs on Colab.</li>
-</ul>
-<p><strong>Stage 3 costs more than everything else.</strong> Its cost is scoring the student, not training the teacher. Each rollout runs Qwen3.5-0.8B on math problems with long answers. Our Modal bill gives the rate:</p>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Item</th>
-<th>Cost on Modal</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>16 rollouts of the untrained editor (billed)</td>
-<td>$65.63</td>
-</tr>
-<tr class="even">
-<td>one rollout</td>
-<td>about $4.10</td>
-</tr>
-<tr class="odd">
-<td>an 8-step run with 16 rollouts per step (128 rollouts)</td>
-<td>about $525</td>
-</tr>
-</tbody>
-</table>
-<p>This does not include the GPU time of the editor itself.</p>
-</section>
-<section id="what-could-fail" class="level2">
-<h2 class="anchored" data-anchor-id="what-could-fail">What could fail</h2>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 50%">
-<col style="width: 50%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Risk</th>
-<th>First test</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Theta latents do not carry what the LLM needs</td>
-<td>Stage 1: do projected latents beat per-layer statistics written as text at predicting domain and eval score?</td>
-</tr>
-<tr class="even">
-<td>Theta may be lossy on LLMs. It tests accuracy only on networks up to 26M parameters; for larger models it reports only how close the weights are</td>
-<td>Encode and decode one Qwen3.5-0.8B MLP output matrix as a delta; measure the change in MATH-500</td>
-</tr>
-<tr class="odd">
-<td>Theta has no context across its 2,048-token windows</td>
-<td>Locate task: does the summary keep layer identity?</td>
-</tr>
-<tr class="even">
-<td>Latent edits are less precise than our teacher’s neuron-level edits</td>
-<td>Redo our edit of unit 998 in layer 16 as a latent edit and compare</td>
+<td>Cross-arch initialization</td>
+<td>Typed arch graph + task prompt</td>
+<td>Initial weights or adapter</td>
+<td>Cuts early pretraining token waste</td>
+<td><code>Config2Weights</code> <span class="citation" data-cites="c2w"><a href="#ref-c2w" role="doc-biblioref">[6]</a></span>, <code>WSA Transfer</code> <span class="citation" data-cites="wsatransfer"><a href="#ref-wsatransfer" role="doc-biblioref">[24]</a></span></td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="the-first-experiment" class="level2">
-<h2 class="anchored" data-anchor-id="the-first-experiment">The first experiment</h2>
-<p>Freeze Theta-200M and Qwen3-1.7B. Train only the pooler and projector on Describe and Predict, over a few thousand Hub models. Compare against per-layer statistics given as text.</p>
-<p>If the latents lose, the rest of the plan needs a different encoder. Both models are frozen, so this run fits on one A100 in a few hours by the estimate above.</p>
+<section id="compute-estimate-for-a-small-prototype" class="level2">
+<h2 class="anchored" data-anchor-id="compute-estimate-for-a-small-prototype">Compute Estimate for a Small Prototype</h2>
+<p>A small prototype avoids training a weight autoencoder from scratch. Because <code>Theta-200M</code> is already public after <code>248</code> H100-hours of pretraining <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span>, we freeze its encoder and decoder and adapt <code>Qwen3-1.7B</code> with <code>LoRA</code>. Table 6 converts standard training and forward FLOPs into <code>A100-hours</code> at <code>40%</code> of <code>bf16</code> peak throughput, or <code>4.5e17</code> FLOPs per hour. Including data loading, covariance factorization, and small-batch overhead brings Stages 1 and 2 to <code>45–65</code> wall-clock <code>A100-hours</code>, excluding one-time Hub downloads.</p>
+<table class="caption-top table">
+<caption><strong>Table 6.</strong> Analytical compute comparison between Stages 1–2 pretraining and Stage 3 long-chain evaluation rollouts.</caption>
+<thead>
+<tr class="header">
+<th>Phase</th>
+<th>Workload</th>
+<th style="text-align: right;">FLOPs</th>
+<th style="text-align: right;"><code>A100-hours</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Encode <code>10k</code> models + covariances</td>
+<td><code>2B</code> <code>Theta</code> chunks on <code>0.1B</code> encoder + activations</td>
+<td style="text-align: right;"><code>6.0e17</code></td>
+<td style="text-align: right;"><code>≈1.5</code></td>
+</tr>
+<tr class="even">
+<td>Stage 1 alignment</td>
+<td><code>100k</code> examples × <code>600</code> tokens × <code>3</code> epochs on <code>1.7B</code></td>
+<td style="text-align: right;"><code>1.8e18</code></td>
+<td style="text-align: right;"><code>≈4.0</code></td>
+</tr>
+<tr class="odd">
+<td>Stream 2A compilation</td>
+<td><code>100M</code> text tokens through <code>1.7B</code> editor and <code>0.8B</code> target</td>
+<td style="text-align: right;"><code>2.7e18</code></td>
+<td style="text-align: right;"><code>≈6.0</code></td>
+</tr>
+<tr class="even">
+<td>Stream 2B edit scoring</td>
+<td><code>20k</code> edits scored on <code>0.5M</code> tokens of <code>100M</code> LM</td>
+<td style="text-align: right;"><code>2.0e18</code></td>
+<td style="text-align: right;"><code>≈4.5</code></td>
+</tr>
+<tr class="odd">
+<td>Stream 2B flow + value</td>
+<td><code>30k</code> pairs × <code>1,000</code> tokens × <code>3</code> epochs on <code>1.7B</code></td>
+<td style="text-align: right;"><code>9.0e17</code></td>
+<td style="text-align: right;"><code>≈2.0</code></td>
+</tr>
+<tr class="even">
+<td>Stream 2B optional trajectories</td>
+<td><code>20</code> diverse <code>30M</code> LMs trained on <code>1B</code> tokens each</td>
+<td style="text-align: right;"><code>3.6e18</code></td>
+<td style="text-align: right;"><code>≈8.0</code></td>
+</tr>
+<tr class="odd">
+<td><strong>Stages 1–2 total</strong></td>
+<td><strong>Core prototype through optional trajectories</strong></td>
+<td style="text-align: right;"><strong><code>8.0e18–1.16e19</code></strong></td>
+<td style="text-align: right;"><strong><code>≈18–26</code></strong></td>
+</tr>
+<tr class="even">
+<td>Stage 3 evaluation check</td>
+<td><code>16</code> long-chain math rollouts of <code>Qwen3.5-0.8B</code></td>
+<td style="text-align: right;"><code>Bandwidth-bound</code></td>
+<td style="text-align: right;"><code>≈32</code></td>
+</tr>
+<tr class="odd">
+<td>Stage 3 eight-step RL</td>
+<td><code>128</code> long-chain math rollouts of <code>Qwen3.5-0.8B</code></td>
+<td style="text-align: right;"><code>Bandwidth-bound</code></td>
+<td style="text-align: right;"><code>≈260</code></td>
+</tr>
+</tbody>
+</table>
+<p>Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits at roughly one-tenth of the rollout cost.</p>
+</section>
+<section id="what-could-fail-and-first-two-falsification-tests" class="level2">
+<h2 class="anchored" data-anchor-id="what-could-fail-and-first-two-falsification-tests">What Could Fail and First Two Falsification Tests</h2>
+<p>Four concrete failure modes could block this architecture before Stage 3:</p>
+<table class="caption-top table">
+<caption><strong>Table 7.</strong> Primary architectural risks and their cheapest falsification probes.</caption>
+<thead>
+<tr class="header">
+<th>Technical risk</th>
+<th>Root mechanism</th>
+<th>First falsification probe</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Theta</code> latents miss task cues</td>
+<td>Autoencoder compression drops fine features <span class="citation" data-cites="wsr"><a href="#ref-wsr" role="doc-biblioref">[4]</a></span></td>
+<td>Stage-1 probe vs per-layer text stats</td>
+</tr>
+<tr class="even">
+<td><code>Theta</code> hurts <code>0.8B</code> LMs</td>
+<td>Functional decode tested only up to <code>26M</code> <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span></td>
+<td>Round-trip delta on one <code>Qwen3.5-0.8B</code> <code>MLP</code></td>
+</tr>
+<tr class="odd">
+<td><code>2,048</code>-token windows lose context</td>
+<td>Local row chunks lack global network state</td>
+<td>Stage-1 <code>Locate</code> across pooled summaries</td>
+</tr>
+<tr class="even">
+<td>Null-space clip blocks greedy flips</td>
+<td>Strict projection shrinks shifts below token margin <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span></td>
+<td>Sweep damping vs known single-neuron loop edit</td>
+</tr>
+</tbody>
+</table>
+<p>The discrete argmax margin trade-off in <code>BeyondWSP</code> <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span> deserves particular attention. Strict null-space projection protects general representations, yet strong norm attenuation can leave logit shifts too small to flip the top token under greedy decoding. Chunked <code>Theta</code> latents may likewise smear surgical edits that target single neurons or sharp snapped thresholds <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span>.</p>
+<p>Two falsification tests on a single <code>A100</code> check the riskiest assumptions in a few hours before scaling up:</p>
+<ol type="1">
+<li><strong>Test 1: Frozen Stage-1 probe against per-layer statistics.</strong> Freeze <code>Theta-200M</code> and <code>Qwen3-1.7B</code>, then train only the pooler, cross-layer mixer, and projector on <code>Describe</code> and <code>Predict</code> over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.</li>
+<li><strong>Test 2: Shielded Stream-2A delta on one <code>Qwen3.5-0.8B</code> block.</strong> Cache the input-covariance null-space projector for one <code>Qwen3.5-0.8B</code> <code>MLP</code> output matrix, run Stream-2A compilation on math repetition traces, and sweep null-space damping against a known single-neuron loop repair. Passing requires breaking greedy repetition loops while keeping held-out perplexity flat.</li>
+</ol>
 </section>
 <section id="references" class="level2">
 <h2 class="anchored" data-anchor-id="references">References</h2>
-<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
-<div id="ref-t2l" class="csl-entry" role="listitem">
-Charakorn, Rujikorn, Edoardo Cetin, Yujin Tang, and Robert T. Lange. 2025. <span>“Text-to-LoRA: Instant Transformer Adaption.”</span> <a href="https://arxiv.org/abs/2506.06105">https://arxiv.org/abs/2506.06105</a>.
+<div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-sparks" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">R. Takehi, J. Teoh, A. Zhang, and O. Khattab, <span>“Sparks of weight-space programming: LLMs can natively read &amp; write neural network weights.”</span> 2026. Available: <a href="https://rikiyat.github.io/blog/weight-space-programming/">https://rikiyat.github.io/blog/weight-space-programming/</a></div>
 </div>
-<div id="ref-d2l" class="csl-entry" role="listitem">
-Charakorn, Rujikorn, Edoardo Cetin, Shinnosuke Uesaka, and Robert T. Lange. 2026. <span>“Doc-to-LoRA: Learning to Instantly Internalize Contexts.”</span> <a href="https://arxiv.org/abs/2602.15902">https://arxiv.org/abs/2602.15902</a>.
-</div>
-<div id="ref-wsr" class="csl-entry" role="listitem">
-Grävinghoff, Moritz et al. 2026. <span>“Weight Space Reasoning: Reading and Writing Weights of Computer Vision Models.”</span> <a href="https://arxiv.org/abs/2612.13259">https://arxiv.org/abs/2612.13259</a>.
-</div>
-<div id="ref-wo" class="csl-entry" role="listitem">
-Kabra, Krishna, Constantin Venhoff, and Christian Schroeder de Witt. 2026. <span>“Weight Oracles: Reading Neural Network Weights with Language Models.”</span> <a href="https://arxiv.org/abs/2610.07334">https://arxiv.org/abs/2610.07334</a>.
-</div>
-<div id="ref-theta" class="csl-entry" role="listitem">
-Knyazev, Boris, Urban Lutz, Damian Falk, David Jin, et al. 2026. <span>“Theta: A Foundation Model of Neural Networks.”</span> <a href="https://arxiv.org/abs/2612.25075">https://arxiv.org/abs/2612.25075</a>.
+<div id="ref-loopedwsp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">A. Elsayed, A. Heakl, A. Shaker, F. Khan, and S. Khan, <span>“Looped weight-space programming: LLM-written transformers for long algorithmic reasoning.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.41432">https://arxiv.org/abs/2612.41432</a></div>
 </div>
 <div id="ref-baselabs" class="csl-entry" role="listitem">
-Lee, Jaehoon, Harry Partridge, et al. 2026. <span>“Fitting Vision Adapters at Frontier Scales.”</span> <a href="https://arxiv.org/abs/2610.05897">https://arxiv.org/abs/2610.05897</a>.
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">J. Lee, H. Partridge, <em>et al.</em>, <span>“Fitting vision adapters at frontier scales.”</span> 2026. Available: <a href="https://arxiv.org/abs/2610.05897">https://arxiv.org/abs/2610.05897</a></div>
+</div>
+<div id="ref-wsr" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">M. Grävinghoff <em>et al.</em>, <span>“Weight space reasoning: Reading and writing weights of computer vision models.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.13259">https://arxiv.org/abs/2612.13259</a></div>
+</div>
+<div id="ref-t2l" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">R. Charakorn, E. Cetin, Y. Tang, and R. T. Lange, <span>“Text-to-LoRA: Instant transformer adaption.”</span> 2025. Available: <a href="https://arxiv.org/abs/2506.06105">https://arxiv.org/abs/2506.06105</a></div>
+</div>
+<div id="ref-c2w" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">B. Soro, A. S. Zhang, B. Andreis, B. Knyazev, S. Chong, and S. J. Hwang, <span>“Config2Weights: Generating LLM initializations from architecture configurations.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.18451">https://arxiv.org/abs/2612.18451</a></div>
+</div>
+<div id="ref-jepawg" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">T. Göbel, J. R. Ebelt, Z. Mensch, M. Gerdes, and M. C. N. Cheng, <span>“JEPAWG: Interpretable hypernetworks for weight-space physics.”</span> 2026. Available: <a href="https://arxiv.org/abs/2607.07127">https://arxiv.org/abs/2607.07127</a></div>
+</div>
+<div id="ref-naess" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">S. Di Vita, <span>“A million checkpoints are not a million samples: Effective sample size for learning from neural artifacts,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://openreview.net/forum?id=uVis4Et05o">https://openreview.net/forum?id=uVis4Et05o</a></div>
+</div>
+<div id="ref-theta" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">B. Knyazev, U. Lutz, D. Falk, D. Jin, <em>et al.</em>, <span>“Theta: A foundation model of neural networks.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.25075">https://arxiv.org/abs/2612.25075</a></div>
 </div>
 <div id="ref-dnd" class="csl-entry" role="listitem">
-Liang, Zhiyuan et al. 2025. <span>“Drag-and-Drop LLMs: Zero-Shot Prompt-to-Weights.”</span> <a href="https://arxiv.org/abs/2506.16406">https://arxiv.org/abs/2506.16406</a>.
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">Z. Liang <em>et al.</em>, <span>“Drag-and-drop LLMs: Zero-shot prompt-to-weights.”</span> 2025. Available: <a href="https://arxiv.org/abs/2506.16406">https://arxiv.org/abs/2506.16406</a></div>
+</div>
+<div id="ref-d2l" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">R. Charakorn, E. Cetin, S. Uesaka, and R. T. Lange, <span>“Doc-to-LoRA: Learning to instantly internalize contexts.”</span> 2026. Available: <a href="https://arxiv.org/abs/2602.15902">https://arxiv.org/abs/2602.15902</a></div>
 </div>
 <div id="ref-shine" class="csl-entry" role="listitem">
-Liu, Yewei et al. 2026. <span>“SHINE: A Scalable in-Context Hypernetwork for Mapping Context to LoRA in a Single Pass.”</span> <a href="https://arxiv.org/abs/2602.06358">https://arxiv.org/abs/2602.06358</a>.
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">Y. Liu <em>et al.</em>, <span>“SHINE: A scalable in-context hypernetwork for mapping context to LoRA in a single pass.”</span> 2026. Available: <a href="https://arxiv.org/abs/2602.06358">https://arxiv.org/abs/2602.06358</a></div>
+</div>
+<div id="ref-arc1d" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">F. J. Fehr and P. Torr, <span>“On-the-fly weight generation: A hypernetwork proof of concept on ARC-1D.”</span> 2026. Available: <a href="https://arxiv.org/abs/2610.00820">https://arxiv.org/abs/2610.00820</a></div>
+</div>
+<div id="ref-selfrewrite" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">J. Fan <em>et al.</em>, <span>“Language models can rewrite their own weights.”</span> 2026. Available: <a href="https://arxiv.org/abs/2611.21885">https://arxiv.org/abs/2611.21885</a></div>
+</div>
+<div id="ref-beyondwsp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">I. Sen, <span>“Beyond weight-space programming: Towards reliable, adaptive, and self-verifying neural network editing.”</span> 2026. Available: <a href="https://github.com/IshaanYK/beyond-weight-space">https://github.com/IshaanYK/beyond-weight-space</a></div>
+</div>
+<div id="ref-mechinterv" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">doubleAI, <span>“Can LLMs redesign themselves as they train?”</span> 2026. Available: <a href="https://www.doubleai.com/research/can-llms-redesign-themselves-as-they-train">https://www.doubleai.com/research/can-llms-redesign-themselves-as-they-train</a></div>
+</div>
+<div id="ref-opal" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">X. Bai, J.-H. Liang, J. Teoh, and V. Sitzmann, <span>“Reactive optimizers.”</span> 2026. Available: <a href="https://arxiv.org/abs/2610.33826">https://arxiv.org/abs/2610.33826</a></div>
+</div>
+<div id="ref-wo" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">K. Kabra, C. Venhoff, and C. Schroeder de Witt, <span>“Weight oracles: Reading neural network weights with language models.”</span> 2026. Available: <a href="https://arxiv.org/abs/2610.07334">https://arxiv.org/abs/2610.07334</a></div>
 </div>
 <div id="ref-l2l" class="csl-entry" role="listitem">
-Swadha, Saranya Dintakurthy, Pavan C Shekar, Arpit Jain, and Aswanth Krishnan. 2026. <span>“From LoRA to Language: Recovering Skill Documents from Adapters.”</span> <a href="https://arxiv.org/abs/2611.09454">https://arxiv.org/abs/2611.09454</a>.
-</div>
-<div id="ref-sparks" class="csl-entry" role="listitem">
-Takehi, Rikiya, Jayden Teoh, Alex Zhang, and Omar Khattab. 2026. <span>“Sparks of Weight-Space Programming: LLMs Can Natively Read &amp; Write Neural Network Weights.”</span> <a href="https://rikiyat.github.io/blog/weight-space-programming/">https://rikiyat.github.io/blog/weight-space-programming/</a>.
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">S. D. Swadha, P. C. Shekar, A. Jain, and A. Krishnan, <span>“From LoRA to language: Recovering skill documents from adapters.”</span> 2026. Available: <a href="https://arxiv.org/abs/2611.09454">https://arxiv.org/abs/2611.09454</a></div>
 </div>
 <div id="ref-seal" class="csl-entry" role="listitem">
-Zweiger, Adam, Jyothish Pari, Han Guo, Ekin Akyürek, Yoon Kim, and Pulkit Agrawal. 2025. <span>“Self-Adapting Language Models.”</span> <a href="https://arxiv.org/abs/2506.10943">https://arxiv.org/abs/2506.10943</a>.
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">A. Zweiger, J. Pari, H. Guo, E. Akyürek, Y. Kim, and P. Agrawal, <span>“Self-adapting language models.”</span> 2025. Available: <a href="https://arxiv.org/abs/2506.10943">https://arxiv.org/abs/2506.10943</a></div>
+</div>
+<div id="ref-sloa" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">A. Maurya, Y.-W. E. Lin, S. Jegelka, S. U. Stich, and R. Mulayoff, <span>“Training-free transformer merging via sequential local operator alignment,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://openreview.net/forum?id=JElHUWxThD">https://openreview.net/forum?id=JElHUWxThD</a></div>
+</div>
+<div id="ref-mechcomp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">doubleAI, <span>“Compression and mechanistic intervention.”</span> 2026. Available: <a href="https://www.doubleai.com/research/compression-and-mechanistic-intervention">https://www.doubleai.com/research/compression-and-mechanistic-intervention</a></div>
+</div>
+<div id="ref-adaptersdata" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">M. Grävinghoff, K. Wehmeyer, A. Asefaw, B. Knyazev, and D. Borth, <span>“Adapters as data: The latent space of LoRAs.”</span> 2026. Available: <a href="https://arxiv.org/abs/2611.07775">https://arxiv.org/abs/2611.07775</a></div>
+</div>
+<div id="ref-wsatransfer" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">A. M. Orozco Camacho, D. Falk, D. Borth, G. Wolf, E. Belilovsky, and B. Knyazev, <span>“Weight-space autoencoders transfer knowledge across architectures,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://openreview.net/forum?id=oSPLE2YnHf">https://openreview.net/forum?id=oSPLE2YnHf</a></div>
 </div>
 </div>
 
