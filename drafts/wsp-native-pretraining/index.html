@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Deniz Zorlu">
+<meta name="dcterms.date" content="2026-12-25">
+<meta name="description" content="How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version.">
+
+<title>Pretraining a Weight-Space Model: A Proposal – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-26e7725ac52483035b3594d5d3272c2c.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-768a3c524e56f0bfc90ddbc0dfbad9ba.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-26e7725ac52483035b3594d5d3272c2c.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#the-idea" id="toc-the-idea" class="nav-link active" data-scroll-target="#the-idea">The idea</a></li>
+  <li><a href="#why-this-route" id="toc-why-this-route" class="nav-link" data-scroll-target="#why-this-route">Why this route</a></li>
+  <li><a href="#what-already-exists" id="toc-what-already-exists" class="nav-link" data-scroll-target="#what-already-exists">What already exists</a></li>
+  <li><a href="#architecture" id="toc-architecture" class="nav-link" data-scroll-target="#architecture">Architecture</a></li>
+  <li><a href="#training-stages" id="toc-training-stages" class="nav-link" data-scroll-target="#training-stages">Training stages</a>
+  <ul class="collapse">
+  <li><a href="#stage-1-align-weights-with-text" id="toc-stage-1-align-weights-with-text" class="nav-link" data-scroll-target="#stage-1-align-weights-with-text">Stage 1: align weights with text</a></li>
+  <li><a href="#stage-2-learn-what-edits-do" id="toc-stage-2-learn-what-edits-do" class="nav-link" data-scroll-target="#stage-2-learn-what-edits-do">Stage 2: learn what edits do</a></li>
+  <li><a href="#stage-3-rl-on-editing-tasks" id="toc-stage-3-rl-on-editing-tasks" class="nav-link" data-scroll-target="#stage-3-rl-on-editing-tasks">Stage 3: RL on editing tasks</a></li>
+  </ul></li>
+  <li><a href="#cost-of-a-small-version" id="toc-cost-of-a-small-version" class="nav-link" data-scroll-target="#cost-of-a-small-version">Cost of a small version</a></li>
+  <li><a href="#what-could-fail" id="toc-what-could-fail" class="nav-link" data-scroll-target="#what-could-fail">What could fail</a></li>
+  <li><a href="#the-first-experiment" id="toc-the-first-experiment" class="nav-link" data-scroll-target="#the-first-experiment">The first experiment</a></li>
+  <li><a href="#references" id="toc-references" class="nav-link" data-scroll-target="#references">References</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Pretraining a Weight-Space Model: A Proposal</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">weight-space</div>
+    <div class="quarto-category">interpretability</div>
+    <div class="quarto-category">rl</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Deniz Zorlu </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 25, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p><em>State on 25 December 2026.</em></p>
+<section id="the-idea" class="level2">
+<h2 class="anchored" data-anchor-id="the-idea">The idea</h2>
+<p>In our <a href="../../posts/weight-space-programming/">weight-space programming</a> project, a teacher LLM edits a student’s weights with Python tools. It reads weights as numbers and runs forward passes. It was never trained to understand weights.</p>
+<p>This post asks what a model trained for weights would look like. My proposal: build it the way vision-language models were built.</p>
+<ul>
+<li>A frozen <strong>weight encoder</strong> turns weights into tokens. Theta <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span> is released and does this.</li>
+<li>A small trained <strong>projector</strong> maps those tokens into an LLM.</li>
+<li>The <strong>LLM</strong> reasons about the weights and plans an edit.</li>
+<li>An <strong>edit head</strong> writes the edit back through the encoder’s decoder.</li>
+</ul>
+<p>Then train in three stages: align weights with text, learn what edits do, and post-train with RL on editing tasks.</p>
+</section>
+<section id="why-this-route" class="level2">
+<h2 class="anchored" data-anchor-id="why-this-route">Why this route</h2>
+<p>Two results set the design.</p>
+<p><strong>A small projector can teach a frozen LLM a new input.</strong> Base Labs <span class="citation" data-cites="baselabs">(<a href="#ref-baselabs" role="doc-biblioref">Lee, Partridge, et al. 2026</a>)</span> connected a frozen ~400M vision encoder to frozen GLM-5.2 (743B) with a ~50M MLP. Reading the image raised MMMU-Pro accuracy:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>GLM-5.2 reads</th>
+<th>MMMU-Pro</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>question only</td>
+<td>42.3%</td>
+</tr>
+<tr class="even">
+<td>question + image</td>
+<td>56.8%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Weight embeddings alone do not connect to language.</strong> Grävinghoff et al. <span class="citation" data-cites="wsr">(<a href="#ref-wsr" role="doc-biblioref">Grävinghoff et al. 2026</a>)</span> showed GPT-6 Astra small CNNs with their test accuracy. Then they asked it for the test accuracy of unseen CNNs (Table 2 of the paper):</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>What the LLM reads</th>
+<th>Examples shown</th>
+<th>R²</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>raw weights as text</td>
+<td>1</td>
+<td>0.94</td>
+</tr>
+<tr class="even">
+<td>per-layer weight statistics as text</td>
+<td>10</td>
+<td>0.82</td>
+</tr>
+<tr class="odd">
+<td>mean-pooled autoencoder embedding as text</td>
+<td>10</td>
+<td>0.40</td>
+</tr>
+</tbody>
+</table>
+<p>They write that the bottleneck is “whether the LLM can relate [the representation] to its prior knowledge”. Simple baselines often got as much from the embeddings as the LLMs did. From this I infer that a better encoder is not enough. We need a training objective that pairs weights with text.</p>
+</section>
+<section id="what-already-exists" class="level2">
+<h2 class="anchored" data-anchor-id="what-already-exists">What already exists</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Piece</th>
+<th>Status</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Weight encoder/decoder across architectures</td>
+<td>yes, lossy</td>
+<td>Theta-3B <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span>, trained on 50,000 Hub models. On six vision nets, weights decoded from the encoder latents average 55.0% top-1; the originals average 77.7%</td>
+</tr>
+<tr class="even">
+<td>LLM editing weights directly, untrained</td>
+<td>yes</td>
+<td>Sparks of Weight-Space Programming <span class="citation" data-cites="sparks">(<a href="#ref-sparks" role="doc-biblioref">Takehi et al. 2026</a>)</span>: GPT-6 Astra raised Qwen3.5-0.8B on MATH-500 from 7.9% to 48.1% with a 0.016% edit</td>
+</tr>
+<tr class="odd">
+<td>Text → weights</td>
+<td>LoRA only, for one fixed LLM</td>
+<td>Text-to-LoRA <span class="citation" data-cites="t2l">(<a href="#ref-t2l" role="doc-biblioref">Charakorn et al. 2025</a>)</span>, Drag-and-Drop <span class="citation" data-cites="dnd">(<a href="#ref-dnd" role="doc-biblioref">Liang et al. 2025</a>)</span>, Doc-to-LoRA <span class="citation" data-cites="d2l">(<a href="#ref-d2l" role="doc-biblioref">Charakorn et al. 2026</a>)</span>, SHINE <span class="citation" data-cites="shine">(<a href="#ref-shine" role="doc-biblioref">Liu et al. 2026</a>)</span></td>
+</tr>
+<tr class="even">
+<td>LLM reading weights through a learned channel</td>
+<td>weak</td>
+<td>Weight Oracles <span class="citation" data-cites="wo">(<a href="#ref-wo" role="doc-biblioref">Kabra, Venhoff, and Schroeder de Witt 2026</a>)</span> works on ~2K-parameter toys. A LoRA→soft-prompt reader carried about 1 bit per document <span class="citation" data-cites="l2l">(<a href="#ref-l2l" role="doc-biblioref">Swadha et al. 2026</a>)</span></td>
+</tr>
+<tr class="odd">
+<td>Editor trained with RL to edit weights directly</td>
+<td>only our project</td>
+<td>SEAL <span class="citation" data-cites="seal">(<a href="#ref-seal" role="doc-biblioref">Zweiger et al. 2025</a>)</span> trains with RL, but its edits are training data applied by fine-tuning</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="architecture" class="level2">
+<h2 class="anchored" data-anchor-id="architecture">Architecture</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Module</th>
+<th>Role</th>
+<th>Trained?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Theta encoder</td>
+<td>256 weights per token, row by row → one 128-d latent per token</td>
+<td>frozen</td>
+</tr>
+<tr class="even">
+<td>Pooler</td>
+<td>latents of one tensor or layer → a few summary tokens</td>
+<td>yes</td>
+</tr>
+<tr class="odd">
+<td>Projector (MLP)</td>
+<td>summary tokens → LLM embedding space</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>LLM</td>
+<td>reads the summary, plans the edit, writes text and edit tokens</td>
+<td>LoRA</td>
+</tr>
+<tr class="odd">
+<td>Edit head</td>
+<td>LLM hidden states → target latents <code>z_new</code></td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td>Theta decoder</td>
+<td>latents → weights</td>
+<td>frozen</td>
+</tr>
+<tr class="odd">
+<td>Tools</td>
+<td>forward passes, activation probes, Python on tensors</td>
+<td>unchanged</td>
+</tr>
+</tbody>
+</table>
+<p>The edit is a delta, so untouched weights stay exact:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># W: [M, D] weights of one tensor, cut into T tokens of 256 weights</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>z     <span class="op">=</span> enc(W)             <span class="co"># [T, 128]  latents of the current weights</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>z_new <span class="op">=</span> edit_head(h)       <span class="co"># [T, 128]  h: LLM hidden states for this tensor</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>W_new <span class="op">=</span> W <span class="op">+</span> dec(z_new) <span class="op">-</span> dec(z)   <span class="co"># [M, D]  only the change goes through the decoder</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Theta’s latent optimization uses the same form: <code>w0 + dec(z) - dec(z0)</code> (Equation 3 of the paper).</p>
+<p>The LLM sees a summary, not every token. Theta-3B encodes the whole of Qwen3.5-0.8B as 3.1M tokens, more than an LLM context holds. So the LLM reads one summary per layer, and asks for a tensor’s full latents when it zooms in.</p>
+<p>Forward passes stay as a tool. When an LLM wrote back a skill document from a LoRA adapter, running the adapter worked much better than reading its weights <span class="citation" data-cites="l2l">(<a href="#ref-l2l" role="doc-biblioref">Swadha et al. 2026</a>)</span>. In Sparks, the Qwen3.5-0.8B edit improved most with the largest forward-pass budget <span class="citation" data-cites="sparks">(<a href="#ref-sparks" role="doc-biblioref">Takehi et al. 2026</a>)</span>.</p>
+</section>
+<section id="training-stages" class="level2">
+<h2 class="anchored" data-anchor-id="training-stages">Training stages</h2>
+<section id="stage-1-align-weights-with-text" class="level3">
+<h3 class="anchored" data-anchor-id="stage-1-align-weights-with-text">Stage 1: align weights with text</h3>
+<p>Hub models come with free labels.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>Input → output</th>
+<th>Labels from</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Describe</td>
+<td>weights → domain, pipeline tag, card summary</td>
+<td>model card, metadata</td>
+</tr>
+<tr class="even">
+<td>Predict</td>
+<td>weights → reported eval score</td>
+<td>card eval tables</td>
+</tr>
+<tr class="odd">
+<td>Lineage</td>
+<td>two models → is B a fine-tune of A?</td>
+<td>declared parent models (29% of Hub models declare one <span class="citation" data-cites="theta">(<a href="#ref-theta" role="doc-biblioref">Knyazev et al. 2026</a>)</span>)</td>
+</tr>
+<tr class="even">
+<td>Locate</td>
+<td>weights + question → which layer</td>
+<td>tensor names</td>
+</tr>
+</tbody>
+</table>
+<p>First train only the pooler and projector, with the LLM frozen. Base Labs kept the LLM frozen for all of its training. Then add LoRA to the LLM. This second step is my addition.</p>
+</section>
+<section id="stage-2-learn-what-edits-do" class="level3">
+<h3 class="anchored" data-anchor-id="stage-2-learn-what-edits-do">Stage 2: learn what edits do</h3>
+<p>Each example is a pair of weights, before and after, plus what changed.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Pair</th>
+<th>What changed</th>
+<th>Label</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>parent → fine-tune on the Hub</td>
+<td>task or data</td>
+<td>the child’s card</td>
+</tr>
+<tr class="even">
+<td>earlier → later checkpoint of one run</td>
+<td>training progress</td>
+<td>loss at both ends</td>
+</tr>
+<tr class="odd">
+<td>known edit on a small LM (zero a unit, remove a direction)</td>
+<td>one edit</td>
+<td>measured metric change</td>
+</tr>
+<tr class="even">
+<td>our WSP rollouts</td>
+<td>the teacher’s edit</td>
+<td>the reward</td>
+</tr>
+</tbody>
+</table>
+<p>Two objectives:</p>
+<ul>
+<li>From the weights and a goal in text, predict the new latents. This teaches the model to write.</li>
+<li>From the weights and a proposed change, predict the metric change. This ranks candidate edits without running them.</li>
+</ul>
+</section>
+<section id="stage-3-rl-on-editing-tasks" class="level3">
+<h3 class="anchored" data-anchor-id="stage-3-rl-on-editing-tasks">Stage 3: RL on editing tasks</h3>
+<p>This is our current loop with one new action. Besides Python tools, the teacher can emit target latents for a tensor. The reward stays the same: held-out accuracy after the edit.</p>
+</section>
+</section>
+<section id="cost-of-a-small-version" class="level2">
+<h2 class="anchored" data-anchor-id="cost-of-a-small-version">Cost of a small version</h2>
+<p>The small version reuses released models and trains only the new parts:</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Part</th>
+<th>Choice</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Encoder</td>
+<td>Theta-200M, released, frozen</td>
+<td>0.20B parameters; encoder half about 0.1B (my estimate)</td>
+</tr>
+<tr class="even">
+<td>LLM</td>
+<td>Qwen3-1.7B with LoRA</td>
+<td>1.7B parameters</td>
+</tr>
+<tr class="odd">
+<td>Data</td>
+<td>10,000 small Hub models of about 50M parameters each</td>
+<td>0.5T weights: about 1 TB in float16, or about 2B Theta tokens of 256 weights</td>
+</tr>
+</tbody>
+</table>
+<p>Theta’s paper gives 0.20B parameters for Theta-200M and a symmetric 8 + 8 layer encoder and decoder, but no split. So the 0.1B encoder is an estimate.</p>
+<p>We do not pretrain an encoder. Theta-200M cost 248 H100-hours to pretrain, and its weights are public.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+<col style="width: 25%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Work</th>
+<th>FLOPs</th>
+<th>A100-hours</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Encode the 10,000 models once</td>
+<td>2B tokens × 0.1B-param encoder</td>
+<td>4e17</td>
+<td>~1</td>
+</tr>
+<tr class="even">
+<td>Stage 1 training</td>
+<td>100k examples × 600 tokens × 3 epochs on 1.7B</td>
+<td>1.8e18</td>
+<td>~4</td>
+</tr>
+<tr class="odd">
+<td>Stage 2: measure 20,000 known edits</td>
+<td>each scored on 0.5M tokens of a 100M LM</td>
+<td>2e18</td>
+<td>~4.5</td>
+</tr>
+<tr class="even">
+<td>Stage 2: train 20 small LMs for checkpoint pairs (optional)</td>
+<td>30M params × 1B tokens each</td>
+<td>3.6e18</td>
+<td>~8</td>
+</tr>
+<tr class="odd">
+<td>Stage 2 training</td>
+<td>30k examples × 1,000 tokens × 3 epochs on 1.7B</td>
+<td>9e17</td>
+<td>~2</td>
+</tr>
+<tr class="even">
+<td><strong>Total, Stages 1–2</strong></td>
+<td></td>
+<td>~9e18</td>
+<td>**<sub>20** (</sub>12 without the optional row)</td>
+</tr>
+</tbody>
+</table>
+<p>How I computed these:</p>
+<ul>
+<li><strong>FLOPs:</strong> training costs 6 FLOPs per parameter per token, and a forward pass costs 2.</li>
+<li><strong>Speed:</strong> I assume an A100 runs at 40% of its 312 TFLOP/s bf16 peak. One A100-hour is then about 4.5e17 FLOPs. Real runs lose more to data loading and small batches, so plan for 40–60 A100-hours.</li>
+<li><strong>Downloads:</strong> pulling 1 TB of weights from the Hub is not in the table. I have not measured how long it takes.</li>
+<li><strong>Colab units:</strong> I have not measured how many compute units an A100-hour costs on Colab.</li>
+</ul>
+<p><strong>Stage 3 costs more than everything else.</strong> Its cost is scoring the student, not training the teacher. Each rollout runs Qwen3.5-0.8B on math problems with long answers. Our Modal bill gives the rate:</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Item</th>
+<th>Cost on Modal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>16 rollouts of the untrained editor (billed)</td>
+<td>$65.63</td>
+</tr>
+<tr class="even">
+<td>one rollout</td>
+<td>about $4.10</td>
+</tr>
+<tr class="odd">
+<td>an 8-step run with 16 rollouts per step (128 rollouts)</td>
+<td>about $525</td>
+</tr>
+</tbody>
+</table>
+<p>This does not include the GPU time of the editor itself.</p>
+</section>
+<section id="what-could-fail" class="level2">
+<h2 class="anchored" data-anchor-id="what-could-fail">What could fail</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Risk</th>
+<th>First test</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Theta latents do not carry what the LLM needs</td>
+<td>Stage 1: do projected latents beat per-layer statistics written as text at predicting domain and eval score?</td>
+</tr>
+<tr class="even">
+<td>Theta may be lossy on LLMs. It tests accuracy only on networks up to 26M parameters; for larger models it reports only how close the weights are</td>
+<td>Encode and decode one Qwen3.5-0.8B MLP output matrix as a delta; measure the change in MATH-500</td>
+</tr>
+<tr class="odd">
+<td>Theta has no context across its 2,048-token windows</td>
+<td>Locate task: does the summary keep layer identity?</td>
+</tr>
+<tr class="even">
+<td>Latent edits are less precise than our teacher’s neuron-level edits</td>
+<td>Redo our edit of unit 998 in layer 16 as a latent edit and compare</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="the-first-experiment" class="level2">
+<h2 class="anchored" data-anchor-id="the-first-experiment">The first experiment</h2>
+<p>Freeze Theta-200M and Qwen3-1.7B. Train only the pooler and projector on Describe and Predict, over a few thousand Hub models. Compare against per-layer statistics given as text.</p>
+<p>If the latents lose, the rest of the plan needs a different encoder. Both models are frozen, so this run fits on one A100 in a few hours by the estimate above.</p>
+</section>
+<section id="references" class="level2">
+<h2 class="anchored" data-anchor-id="references">References</h2>
+<div id="refs" class="references csl-bib-body hanging-indent" data-entry-spacing="0" role="list">
+<div id="ref-t2l" class="csl-entry" role="listitem">
+Charakorn, Rujikorn, Edoardo Cetin, Yujin Tang, and Robert T. Lange. 2025. <span>“Text-to-LoRA: Instant Transformer Adaption.”</span> <a href="https://arxiv.org/abs/2506.06105">https://arxiv.org/abs/2506.06105</a>.
+</div>
+<div id="ref-d2l" class="csl-entry" role="listitem">
+Charakorn, Rujikorn, Edoardo Cetin, Shinnosuke Uesaka, and Robert T. Lange. 2026. <span>“Doc-to-LoRA: Learning to Instantly Internalize Contexts.”</span> <a href="https://arxiv.org/abs/2602.15902">https://arxiv.org/abs/2602.15902</a>.
+</div>
+<div id="ref-wsr" class="csl-entry" role="listitem">
+Grävinghoff, Moritz et al. 2026. <span>“Weight Space Reasoning: Reading and Writing Weights of Computer Vision Models.”</span> <a href="https://arxiv.org/abs/2612.13259">https://arxiv.org/abs/2612.13259</a>.
+</div>
+<div id="ref-wo" class="csl-entry" role="listitem">
+Kabra, Krishna, Constantin Venhoff, and Christian Schroeder de Witt. 2026. <span>“Weight Oracles: Reading Neural Network Weights with Language Models.”</span> <a href="https://arxiv.org/abs/2610.07334">https://arxiv.org/abs/2610.07334</a>.
+</div>
+<div id="ref-theta" class="csl-entry" role="listitem">
+Knyazev, Boris, Urban Lutz, Damian Falk, David Jin, et al. 2026. <span>“Theta: A Foundation Model of Neural Networks.”</span> <a href="https://arxiv.org/abs/2612.25075">https://arxiv.org/abs/2612.25075</a>.
+</div>
+<div id="ref-baselabs" class="csl-entry" role="listitem">
+Lee, Jaehoon, Harry Partridge, et al. 2026. <span>“Fitting Vision Adapters at Frontier Scales.”</span> <a href="https://arxiv.org/abs/2610.05897">https://arxiv.org/abs/2610.05897</a>.
+</div>
+<div id="ref-dnd" class="csl-entry" role="listitem">
+Liang, Zhiyuan et al. 2025. <span>“Drag-and-Drop LLMs: Zero-Shot Prompt-to-Weights.”</span> <a href="https://arxiv.org/abs/2506.16406">https://arxiv.org/abs/2506.16406</a>.
+</div>
+<div id="ref-shine" class="csl-entry" role="listitem">
+Liu, Yewei et al. 2026. <span>“SHINE: A Scalable in-Context Hypernetwork for Mapping Context to LoRA in a Single Pass.”</span> <a href="https://arxiv.org/abs/2602.06358">https://arxiv.org/abs/2602.06358</a>.
+</div>
+<div id="ref-l2l" class="csl-entry" role="listitem">
+Swadha, Saranya Dintakurthy, Pavan C Shekar, Arpit Jain, and Aswanth Krishnan. 2026. <span>“From LoRA to Language: Recovering Skill Documents from Adapters.”</span> <a href="https://arxiv.org/abs/2611.09454">https://arxiv.org/abs/2611.09454</a>.
+</div>
+<div id="ref-sparks" class="csl-entry" role="listitem">
+Takehi, Rikiya, Jayden Teoh, Alex Zhang, and Omar Khattab. 2026. <span>“Sparks of Weight-Space Programming: LLMs Can Natively Read &amp; Write Neural Network Weights.”</span> <a href="https://rikiyat.github.io/blog/weight-space-programming/">https://rikiyat.github.io/blog/weight-space-programming/</a>.
+</div>
+<div id="ref-seal" class="csl-entry" role="listitem">
+Zweiger, Adam, Jyothish Pari, Han Guo, Ekin Akyürek, Yoon Kim, and Pulkit Agrawal. 2025. <span>“Self-Adapting Language Models.”</span> <a href="https://arxiv.org/abs/2506.10943">https://arxiv.org/abs/2506.10943</a>.
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
