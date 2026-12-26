@@ -156,23 +156,25 @@ Direct weight prediction is the wrong tool for short, single-query context. Both
 
 ## Compute Estimate for a Small Prototype
 
-A small prototype avoids training a weight autoencoder from scratch. Because `Theta-200M` is already public after `248` H100-hours of pretraining [@theta], we freeze its encoder and decoder and adapt `Qwen3-1.7B` with `LoRA`. Table 6 converts standard training and forward FLOPs into `A100-hours` at `40%` of `bf16` peak throughput, or `4.5e17` FLOPs per hour. Including data loading, covariance factorization, and small-batch overhead brings Stages 1 and 2 to `45–65` wall-clock `A100-hours`, excluding one-time Hub downloads.
+Choosing the editor backbone must respect the capability threshold of weight reasoning. Fan et al. [@selfrewrite] found that `2B` through `9B` dense models fail to diagnose faults or write working edits, whereas `27B+` models succeed. `Qwen4-35B-A3B` [@qwen4] crosses that `27B` capacity threshold while activating only `3.8B` parameters per token, keeping single-pass FLOPs near a small dense model.
+
+Because `Theta-200M` is already public after `248` H100-hours of pretraining [@theta], we freeze both `Theta-200M` halves and adapt `Qwen4-35B-A3B` with `LoRA` against a `Qwen3.5-2B` student target. Table 6 converts standard training and forward FLOPs into `A100-hours` at `40%` of `bf16` peak throughput, or `4.5e17` FLOPs per hour. Including data loading, sparse routing, and covariance factorization brings Stages 1 and 2 to `65–90` wall-clock `A100-hours`, excluding one-time Hub downloads.
 
 | Phase | Workload | FLOPs | `A100-hours` |
 |---|---|---:|---:|
 | Encode `10k` models + covariances | `2B` `Theta` chunks on `0.1B` encoder + activations | `6.0e17` | `≈1.5` |
-| Stage 1 alignment | `100k` examples × `600` tokens × `3` epochs on `1.7B` | `1.8e18` | `≈4.0` |
-| Stream 2A compilation | `100M` text tokens through `1.7B` editor and `0.8B` target | `2.7e18` | `≈6.0` |
+| Stage 1 alignment | `100k` examples × `600` tokens × `3` epochs on `3.8B` active | `4.1e18` | `≈9.0` |
+| Stream 2A compilation | `100M` text tokens through `3.8B` active editor and `2B` target | `3.5e18` | `≈8.0` |
 | Stream 2B edit scoring | `20k` edits scored on `0.5M` tokens of `100M` LM | `2.0e18` | `≈4.5` |
-| Stream 2B flow + value | `30k` pairs × `1,000` tokens × `3` epochs on `1.7B` | `9.0e17` | `≈2.0` |
+| Stream 2B flow + value | `30k` pairs × `1,000` tokens × `3` epochs on `3.8B` active | `2.1e18` | `≈4.5` |
 | Stream 2B optional trajectories | `20` diverse `30M` LMs trained on `1B` tokens each | `3.6e18` | `≈8.0` |
-| **Stages 1–2 total** | **Core prototype through optional trajectories** | **`8.0e18–1.16e19`** | **`≈18–26`** |
-| Stage 3 evaluation check | `16` long-chain math rollouts of `Qwen3.5-0.8B` | `Bandwidth-bound` | `≈32` |
-| Stage 3 eight-step RL | `128` long-chain math rollouts of `Qwen3.5-0.8B` | `Bandwidth-bound` | `≈260` |
+| **Stages 1–2 total** | **Core prototype through optional trajectories** | **`1.23e19–1.59e19`** | **`≈27.5–35.5`** |
+| Stage 3 evaluation check | `16` multi-turn edit episodes scoring `Qwen3.5-2B` on math | `Bandwidth-bound` | `≈45` |
+| Stage 3 eight-step RL | `128` multi-turn edit episodes scoring `Qwen3.5-2B` on math | `Bandwidth-bound` | `≈360` |
 
-: **Table 6.** Analytical compute comparison between Stages 1–2 pretraining and Stage 3 long-chain evaluation rollouts.
+: **Table 6.** Analytical compute comparison for a `Qwen4-35B-A3B` editor adapting a `Qwen3.5-2B` target.
 
-Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits at roughly one-tenth of the rollout cost.
+Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits, keeping Stages 1 and 2 near one-tenth of the eight-step RL cost.
 
 ## What Could Fail and First Two Falsification Tests
 
@@ -181,7 +183,7 @@ Four concrete failure modes could block this architecture before Stage 3:
 | Technical risk | Root mechanism | First falsification probe |
 |---|---|---|
 | `Theta` latents miss task cues | Autoencoder compression drops fine features [@wsr] | Stage-1 probe vs per-layer text stats |
-| `Theta` hurts `0.8B` LMs | Functional decode tested only up to `26M` [@theta] | Round-trip delta on one `Qwen3.5-0.8B` `MLP` |
+| `Theta` hurts `0.8B–2B` LMs | Functional decode tested only up to `26M` [@theta] | Round-trip delta on one `Qwen3.5-2B` `MLP` |
 | `2,048`-token windows lose context | Local row chunks lack global network state | Stage-1 `Locate` across pooled summaries |
 | Null-space clip blocks greedy flips | Strict projection shrinks shifts below token margin [@beyondwsp] | Sweep damping vs known single-neuron loop edit |
 
@@ -191,8 +193,8 @@ The discrete argmax margin trade-off in `BeyondWSP` [@beyondwsp] deserves partic
 
 Two falsification tests on a single `A100` check the riskiest assumptions in a few hours before scaling up:
 
-1. **Test 1: Frozen Stage-1 probe against per-layer statistics.** Freeze `Theta-200M` and `Qwen3-1.7B`, then train only the pooler, cross-layer mixer, and projector on `Describe` and `Predict` over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.
-2. **Test 2: Shielded Stream-2A delta on one `Qwen3.5-0.8B` block.** Cache the input-covariance null-space projector for one `Qwen3.5-0.8B` `MLP` output matrix, run Stream-2A compilation on math repetition traces, and sweep null-space damping against a known single-neuron loop repair. Passing requires breaking greedy repetition loops while keeping held-out perplexity flat.
+1. **Test 1: Frozen Stage-1 probe against per-layer statistics.** Freeze `Theta-200M` and `Qwen4-35B-A3B`, then train only the pooler, cross-layer mixer, and projector on `Describe` and `Predict` over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.
+2. **Test 2: Shielded Stream-2A delta on one `MLP` block.** Cache the input-covariance null-space projector for one `MLP` output matrix in `Qwen3.5-0.8B` and one in `Qwen3.5-2B`, then compile math traces while sweeping damping against a known single-neuron loop repair. Passing requires improving held-out math completion while keeping general perplexity flat.
 
 ## References
 
