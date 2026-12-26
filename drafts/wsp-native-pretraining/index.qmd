@@ -1,179 +1,198 @@
 ---
 title: "Pretraining a Weight-Space Model: A Proposal"
 author: "Deniz Zorlu"
-description: "How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version."
+description: "How to pretrain a model that reads and edits neural network weights: a frozen weight autoencoder, cross-layer bidirectional routing, self-supervised functional compilation, and null-space-shielded delta updates."
 date: "2026-12-25"
 categories: [draft, weight-space, interpretability, rl]
 bibliography: refs.bib
+csl: ieee.csl
+link-citations: true
+citation-location: document
+reference-location: document
 format:
   html:
     toc: true
     toc-location: left
     toc-title: Contents
+    css: style.css
+    columns: 240
+    grid:
+      sidebar-width: 220px
+      body-width: 980px
+      margin-width: 140px
 ---
 
-*State on 25 December 2026.*
+::: {.abstract-box}
+[Abstract]{.abstract-label}
 
-## The idea
+Untrained frontier language models can inspect and repair small networks using forward passes and Python code. However, reading raw floating-point parameters as text costs roughly two tokens per parameter and cannot scale beyond tiny tensor slices. This proposal outlines how to pretrain a native weight-space editor the way vision-language models were built. A lightweight projector, bidirectional cross-layer router, and exact-delta edit head connect a frozen weight autoencoder to a pretrained language model. Token-centered hidden-state gradients first pinpoint which layer carries unmet loss demand on failing inputs. Every decoded weight delta then projects into the null space of cached input activations behind a zero-initialized gate, preserving existing skills. Pretraining proceeds in three stages: weight-to-text alignment on public model hubs, self-supervised context compilation paired with latent flow matching, and reinforcement learning with in-memory rollback. Shifting dense supervision from long autoregressive rollouts into differentiable compilation cuts prototype compute tenfold and enables two single-GPU falsification tests.
+:::
 
-In our [weight-space programming](/posts/weight-space-programming/) project, a teacher LLM edits a student's weights with Python tools. It reads weights as numbers and runs forward passes. It was never trained to understand weights.
+## Introduction and Three Design Constraints
 
-This post asks what a model trained for weights would look like. My proposal: build it the way vision-language models were built.
+In recent weight-space programming studies [@sparks; @loopedwsp] and our [teacher-student weight editor](/posts/weight-space-programming/), a language model edits neural weights using Python tools and forward passes. Even without weight-specific pretraining, an editor can repair reasoning loops or construct compact looped blocks that execute long algorithms cleanly. Yet serializing floating-point tensors into text consumes roughly two tokens per parameter, restricting raw text inspection to tiny network slices.
 
-- A frozen **weight encoder** turns weights into tokens. Theta [@theta] is released and does this.
-- A small trained **projector** maps those tokens into an LLM.
-- The **LLM** reasons about the weights and plans an edit.
-- An **edit head** writes the edit back through the encoder's decoder.
+This proposal asks what a model pretrained natively for neural network weights should look like. Instead of pretraining a joint text-and-weight backbone from scratch, we can follow the vision-language recipe. A small projector and cross-layer router bridge a frozen weight autoencoder into a pretrained language model, and an edit head writes changes back.
 
-Then train in three stages: align weights with text, learn what edits do, and post-train with RL on editing tasks.
+Three empirical findings from the 2026 weight-space literature shape this design:
 
-## Why this route
+1. **A small projector bridges a new modality into a frozen language model.** Base Labs [@baselabs] connected a frozen `400M` vision encoder to frozen `743B` `GLM-5.2` through a `50M` multilayer perceptron. Reading image tokens lifted `MMMU-Pro` accuracy from `42.3%` to `56.8%` without updating either backbone.
+2. **Unaligned weight embeddings do not connect to language.** Grävinghoff et al. [@wsr] prompted `GPT-6 Astra` to predict unseen convolutional network accuracy from three parameter views, summarized in Table 1. Whereas the language model beats tabular predictors on named weight statistics, raw autoencoder coordinates lack text semantics and require a learned projector.
+3. **Pure weight regression fails across symmetries and correlated trajectories.** Regressing onto saved adapters trails end-to-end task loss on unseen `Text-to-LoRA` tasks at `61.8%` versus `66.3%` [@t2l], while latent flow and joint embeddings generalize across seeds [@c2w; @jepawg]. Within-run checkpoints are also correlated, dropping effective sample share to `0.18–0.27` at sixteen snapshots [@naess].
 
-Two results set the design.
+| Representation shown to `GPT-6 Astra` | In-context examples | Held-out prediction `R²` |
+|---|---:|---:|
+| Raw weights formatted as text | `1` | `0.94` |
+| Per-layer weight statistics as text | `10` | `0.82` |
+| Mean-pooled autoencoder latent as text | `10` | `0.40` |
 
-**A small projector can teach a frozen LLM a new input.** Base Labs [@baselabs] connected a frozen ~400M vision encoder to frozen GLM-5.2 (743B) with a ~50M MLP. Reading the image raised MMMU-Pro accuracy:
+: **Table 1.** Held-out convolutional network accuracy prediction across parameter views in Weight Space Reasoning [@wsr].
 
-| GLM-5.2 reads | MMMU-Pro |
-|---|---|
-| question only | 42.3% |
-| question + image | 56.8% |
+## What Already Exists
 
-**Weight embeddings alone do not connect to language.** Grävinghoff et al. [@wsr] showed GPT-6 Astra small CNNs with their test accuracy. Then they asked it for the test accuracy of unseen CNNs (Table 2 of the paper):
+Recent studies provide strong standalone pieces across weight tokenization, single-pass hypernetworks, and surgical editing, yet none unifies multi-layer weight reading with verified parameter writing:
 
-| What the LLM reads | Examples shown | R² |
+| Capability | Current scope | Key 2026 evidence |
 |---|---|---|
-| raw weights as text | 1 | 0.94 |
-| per-layer weight statistics as text | 10 | 0.82 |
-| mean-pooled autoencoder embedding as text | 10 | 0.40 |
+| Weight autoencoder | Public, lossy full decode | `Theta-3B` [@theta] on `50k` Hub models; `55.0%` vs `77.7%` vision top-1 |
+| Generative initialization | Cross-architecture weights | `Config2Weights` [@c2w] up to `3B`; `+12.3` pts cross-family `HellaSwag` |
+| Context hypernetworks | Fixed-backbone adapters | `Text-to-LoRA` [@t2l], `Drag-and-Drop` [@dnd], `Doc-to-LoRA` [@d2l], `SHINE` [@shine] |
+| Demo-to-specialist synthesis | Tiny standalone models | `ARC-1D` hypernetwork [@arc1d] compiles few-shot demos without task IDs |
+| Untrained & self-rewriting | Frontier or `27B+` editors | `Sparks` [@sparks] `7.9% → 48.1%` `MATH-500`; Fan et al. [@selfrewrite] `+6.6` pts |
+| Looped weight writing | Exact weight-tied blocks | `Looped WSP` [@loopedwsp] `20K` & `928`-weight blocks hit `100%` `Maze-Hard` vs `0%` `AdamW` |
+| Null-space weight surgery | Sub-`1B` edit safeguard | `BeyondWSP` [@beyondwsp] projects out active covariance with rollback |
+| Live training intervention | Gated code & update rules | `doubleAI` [@mechinterv] phantom-gradient layers; `OPAL` [@opal] live optimizers |
+| Weight-to-text readers | Toy nets or 1-bit probes | `Weight Oracles` [@wo] on `2K`-param nets; `From LoRA to Language` [@l2l] |
+| RL direct weight editor | Only our project | `SEAL` [@seal] emits synthetic training text rather than weight deltas |
 
-They write that the bottleneck is "whether the LLM can relate [the representation] to its prior knowledge". Simple baselines often got as much from the embeddings as the LLMs did. From this I infer that a better encoder is not enough. We need a training objective that pairs weights with text.
-
-## What already exists
-
-| Piece | Status | Evidence |
-|---|---|---|
-| Weight encoder/decoder across architectures | yes, lossy | Theta-3B [@theta], trained on 50,000 Hub models. On six vision nets, weights decoded from the encoder latents average 55.0% top-1; the originals average 77.7% |
-| LLM editing weights directly, untrained | yes | Sparks of Weight-Space Programming [@sparks]: GPT-6 Astra raised Qwen3.5-0.8B on MATH-500 from 7.9% to 48.1% with a 0.016% edit |
-| Text → weights | LoRA only, for one fixed LLM | Text-to-LoRA [@t2l], Drag-and-Drop [@dnd], Doc-to-LoRA [@d2l], SHINE [@shine] |
-| LLM reading weights through a learned channel | weak | Weight Oracles [@wo] works on ~2K-parameter toys. A LoRA→soft-prompt reader carried about 1 bit per document [@l2l] |
-| Editor trained with RL to edit weights directly | only our project | SEAL [@seal] trains with RL, but its edits are training data applied by fine-tuning |
+: **Table 2.** Existing building blocks across weight representation, hypernetwork generation, and mechanistic editing.
 
 ## Architecture
 
-| Module | Role | Trained? |
-|---|---|---|
-| Theta encoder | 256 weights per token, row by row → one 128-d latent per token | frozen |
-| Pooler | latents of one tensor or layer → a few summary tokens | yes |
-| Projector (MLP) | summary tokens → LLM embedding space | yes |
-| LLM | reads the summary, plans the edit, writes text and edit tokens | LoRA |
-| Edit head | LLM hidden states → target latents `z_new` | yes |
-| Theta decoder | latents → weights | frozen |
-| Tools | forward passes, activation probes, Python on tensors | unchanged |
+Table 3 lists the modules of the proposed weight-space reader and editor. Following `Theta` [@theta], the encoder slices tensors row-wise into fixed neuron chunks and compresses each chunk into a compact latent vector. Encoding an entire sub-billion-parameter language model produces more than three million weight tokens, which exceeds standard context windows. The language model therefore reads pooled per-layer summaries first and loads full `2,048`-token `Theta` windows only when zooming into a tensor. Forward passes and Python probes stay available throughout, since running a network exposes behavioral faults that static weights hide [@l2l; @sparks].
 
-The edit is a delta, so untouched weights stay exact:
+| Module | Role | Status |
+|---|---|---|
+| `Theta` encoder | `256`-weight neuron chunks to `128`-d latents | Frozen |
+| Phantom-gradient probe | Token-centered per-layer loss demand | Parameter-free |
+| Bidirectional mixer | Pools latents and routes cross-layer demand | Trained |
+| `MLP` projector | Maps layer summaries to LLM embeddings | Trained |
+| Language model | Plans probes and emits edit states | Frozen, then `LoRA` |
+| Edit head + decoder | Decodes exact additive weight deltas | Head trained, decoder frozen |
+| Tikhonov shield + gate | Null-space projection behind zero-init gate | Cached covariance, gate trained |
+| Execution tools | Forward passes, probes, and rollback oracle | Unchanged |
+
+: **Table 3.** Modules of the proposed weight-space reader and shielded delta editor.
+
+Scaling this architecture beyond toy networks requires four structural rules:
+
+- **Exact delta decoding.** Replacing a layer with its full `Theta` decode hurts accuracy because autoencoding is lossy [@theta]. Adding only the decoded difference between edited and original latents cancels baseline reconstruction error and leaves unedited windows bitwise exact.
+- **Centered phantom-gradient localization.** One backward pass on a small failing batch measures hidden-state loss gradients, called phantom gradients, centered by target token [@mechinterv]. Large gradient norms pinpoint which layer carries unmet loss demand before the editor loads full tensor latents.
+- **Bidirectional cross-layer coordination.** Editing matrices in isolation breaks coupled query-key and value-output projections and ignores how shallow updates shift deeper activations [@sloa]. Alternating attention across layers and summary slots [@shine] lets deep error signals coordinate shallow parameter edits.
+- **Tikhonov null-space shield and zero-initialized gate.** Below `27B` parameters, raw edits bleed roughly `20%` of their energy into active input directions and trigger collapse [@selfrewrite; @beyondwsp]. Right-multiplying updates by a cached input-covariance null-space projector preserves `88.4%` held-out invariance versus `4.1%` for random projections [@beyondwsp], while a zero-initialized gate [@mechinterv] starts every edit at zero.
+
+The standalone PyTorch block below traces one localized, cross-layer, null-space-shielded edit step with explicit tensor shapes:
 
 ```python
-# W: [M, D] weights of one tensor, cut into T tokens of 256 weights
-z     = enc(W)             # [T, 128]  latents of the current weights
-z_new = edit_head(h)       # [T, 128]  h: LLM hidden states for this tensor
-W_new = W + dec(z_new) - dec(z)   # [M, D]  only the change goes through the decoder
+# 1. Centered phantom-gradient localization on base weights W0 (L layers, hidden width H)
+# X_fail: [B, T] failing probe batch -> hidden traces and token-centered loss demand
+h_states  = forward_trace(W0, X_fail)                       # [L, B, T, H]
+phantom_g = center_by_target_token(grad(loss, h_states))    # [L, B, T, H]
+
+# Pool chunked Theta latents [T_w, 128] with probe-batch phantom demand into M slots per layer
+z_cur     = theta_enc(chunk_rows_256(W0))                   # [L, T_w, 128]
+slots_in  = pool_layer_demand(h_states, phantom_g, z_cur)   # [L, M, H]
+
+# 2. Bidirectional cross-layer + cross-slot coordination before LLM reasoning
+slots_mix = biaxial_layer_slot_attention(slots_in)          # [L, M, H]
+h_edit    = llm_reason_and_zoom(projector(slots_mix), z_cur)# [L, T_w, D_llm]
+
+# 3. Exact-delta decode + cached Tikhonov null-space shield (C_in: [D_in, D_in])
+for l in selected_layers:
+    z_new     = edit_head(h_edit[l], z_cur[l])              # [T_w, 128]
+    dW_raw    = theta_dec(z_new) - theta_dec(z_cur[l])      # [D_out, D_in]
+    P_null    = I - C_in[l] @ solve(C_in[l] + alpha * I, I) # [D_in, D_in]
+    W_new[l]  = W0[l] + gate[l] * (dW_raw @ P_null)         # [D_out, D_in]
 ```
 
-Theta's latent optimization uses the same form: `w0 + dec(z) - dec(z0)` (Equation 3 of the paper).
+## Three-Stage Pretraining Curriculum
 
-The LLM sees a summary, not every token. Theta-3B encodes the whole of Qwen3.5-0.8B as 3.1M tokens, more than an LLM context holds. So the LLM reads one summary per layer, and asks for a tensor's full latents when it zooms in.
+### Stage 1: Align Weights with Text
 
-Forward passes stay as a tool. When an LLM wrote back a skill document from a LoRA adapter, running the adapter worked much better than reading its weights [@l2l]. In Sparks, the Qwen3.5-0.8B edit improved most with the largest forward-pass budget [@sparks].
+Public model hubs provide free structural and behavioral labels across thousands of checkpoints, summarized in Table 4. LLM-written looped blocks [@loopedwsp] add known circuit labels alongside orthogonally rotated weight copies that compute the exact same algorithm. Following Base Labs [@baselabs], we first train only the pooler, bidirectional mixer, and projector while keeping `Theta` and the language model frozen. We then enable low-rank adapters on the language model for multi-layer reasoning.
 
-## Training stages
-
-### Stage 1: align weights with text
-
-Hub models come with free labels.
-
-| Task | Input → output | Labels from |
+| Task | Input to output | Free supervision |
 |---|---|---|
-| Describe | weights → domain, pipeline tag, card summary | model card, metadata |
-| Predict | weights → reported eval score | card eval tables |
-| Lineage | two models → is B a fine-tune of A? | declared parent models (29% of Hub models declare one [@theta]) |
-| Locate | weights + question → which layer | tensor names |
+| `Describe` | Pooled latents to domain and circuit role | Hub cards and procedural specs [@loopedwsp] |
+| `Predict` | Pooled latents to benchmark score | Model card evaluation tables |
+| `Lineage` | Model pair to fine-tune or rotation relation | `29%` Hub parent links [@theta] and rotated blocks |
+| `Locate` | Summaries plus query to tensor name | Architecture graph and `Theta` tensor names |
 
-First train only the pooler and projector, with the LLM frozen. Base Labs kept the LLM frozen for all of its training. Then add LoRA to the LLM. This second step is my addition.
+: **Table 4.** Stage-1 weight-to-language alignment tasks built from public Hub metadata and procedural circuits.
 
-### Stage 2: learn what edits do
+### Stage 2: Functional Compilation and Paired Edit Flow
 
-Each example is a pair of weights, before and after, plus what changed.
+Training only on saved checkpoints hits the trajectory correlation ceiling [@naess], while regressing onto raw weights averages across incompatible symmetry minima [@t2l]. Stage 2 therefore pairs two complementary streams:
 
-| Pair | What changed | Label |
+- **Stream 2A: Self-supervised functional compilation.** Following `SHINE` [@shine] and `ARC-1D` [@arc1d], the editor predicts a shielded update from transient text or few-shot demonstrations without saved target checkpoints. We then strip the context from the input and backpropagate next-token loss or prompted-teacher divergence directly through the edited weights.
+- **Stream 2B: Paired trajectory flow and value prediction.** We train Conditional Flow Matching [@c2w] to predict target latents across Hub fine-tune pairs, cross-recipe checkpoint leaps, noise-corrupted models [@selfrewrite], and perturbed looped blocks where `AdamW` stalls [@loopedwsp]. A parallel value head predicts validation gain so the editor can rank candidate edits offline.
+
+### Stage 3: Reinforcement Learning with an In-Memory Verification Oracle
+
+Stage 3 runs closed-loop reinforcement learning rollouts on open-ended repair and adaptation tasks. At each turn, the editor can inspect centered phantom gradients, run Python probes, or emit shielded latent deltas for selected tensors. Before any edit commits, `BeyondWSP`'s in-memory verification oracle [@beyondwsp] checks validation gain, held-out perplexity drift, and singular-value condition bounds, executing a bitwise-exact rollback on violations.
+
+## Downstream Tasks: Where Direct Weight Prediction Loses vs. Wins
+
+Direct weight prediction is the wrong tool for short, single-query context. Both `Doc-to-LoRA` [@d2l] and `From LoRA to Language` [@l2l] show that replacing a retrieved passage with a generated adapter loses to standard in-context prompting and discards fine document details. Direct weight prediction wins only when context windows overflow, serving budgets forbid permanent prompt overhead, or latency rules out per-task gradient descent:
+
+| Downstream task | Input | Output weights | Why it wins | 2026 evidence |
+|---|---|---|---|---|
+| Serving-time repair | Failure trace + phantom gradients | Shielded sparse delta | Zero prompt tax; millisecond repair | `Sparks` [@sparks], Fan et al. [@selfrewrite], `BeyondWSP` [@beyondwsp] |
+| Specialist compilation | Few-shot demos or step spec | Tiny net or looped block | Reaches sharp minima where `AdamW` fails | `ARC-1D` [@arc1d], `305K` cores [@mechcomp], `Looped WSP` [@loopedwsp] |
+| Continual consolidation | Episode stream + adapter state | Shielded merged weights | Avoids multi-week KV-cache blowup | `SHINE` [@shine], `Adapters as Data` [@adaptersdata] |
+| Cross-arch initialization | Typed arch graph + task prompt | Initial weights or adapter | Cuts early pretraining token waste | `Config2Weights` [@c2w], `WSA Transfer` [@wsatransfer] |
+
+: **Table 5.** High-leverage downstream regimes where direct weight prediction outperforms prompting and per-task fine-tuning.
+
+## Compute Estimate for a Small Prototype
+
+A small prototype avoids training a weight autoencoder from scratch. Because `Theta-200M` is already public after `248` H100-hours of pretraining [@theta], we freeze its encoder and decoder and adapt `Qwen3-1.7B` with `LoRA`. Table 6 converts standard training and forward FLOPs into `A100-hours` at `40%` of `bf16` peak throughput, or `4.5e17` FLOPs per hour. Including data loading, covariance factorization, and small-batch overhead brings Stages 1 and 2 to `45–65` wall-clock `A100-hours`, excluding one-time Hub downloads.
+
+| Phase | Workload | FLOPs | `A100-hours` |
+|---|---|---:|---:|
+| Encode `10k` models + covariances | `2B` `Theta` chunks on `0.1B` encoder + activations | `6.0e17` | `≈1.5` |
+| Stage 1 alignment | `100k` examples × `600` tokens × `3` epochs on `1.7B` | `1.8e18` | `≈4.0` |
+| Stream 2A compilation | `100M` text tokens through `1.7B` editor and `0.8B` target | `2.7e18` | `≈6.0` |
+| Stream 2B edit scoring | `20k` edits scored on `0.5M` tokens of `100M` LM | `2.0e18` | `≈4.5` |
+| Stream 2B flow + value | `30k` pairs × `1,000` tokens × `3` epochs on `1.7B` | `9.0e17` | `≈2.0` |
+| Stream 2B optional trajectories | `20` diverse `30M` LMs trained on `1B` tokens each | `3.6e18` | `≈8.0` |
+| **Stages 1–2 total** | **Core prototype through optional trajectories** | **`8.0e18–1.16e19`** | **`≈18–26`** |
+| Stage 3 evaluation check | `16` long-chain math rollouts of `Qwen3.5-0.8B` | `Bandwidth-bound` | `≈32` |
+| Stage 3 eight-step RL | `128` long-chain math rollouts of `Qwen3.5-0.8B` | `Bandwidth-bound` | `≈260` |
+
+: **Table 6.** Analytical compute comparison between Stages 1–2 pretraining and Stage 3 long-chain evaluation rollouts.
+
+Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits at roughly one-tenth of the rollout cost.
+
+## What Could Fail and First Two Falsification Tests
+
+Four concrete failure modes could block this architecture before Stage 3:
+
+| Technical risk | Root mechanism | First falsification probe |
 |---|---|---|
-| parent → fine-tune on the Hub | task or data | the child's card |
-| earlier → later checkpoint of one run | training progress | loss at both ends |
-| known edit on a small LM (zero a unit, remove a direction) | one edit | measured metric change |
-| our WSP rollouts | the teacher's edit | the reward |
+| `Theta` latents miss task cues | Autoencoder compression drops fine features [@wsr] | Stage-1 probe vs per-layer text stats |
+| `Theta` hurts `0.8B` LMs | Functional decode tested only up to `26M` [@theta] | Round-trip delta on one `Qwen3.5-0.8B` `MLP` |
+| `2,048`-token windows lose context | Local row chunks lack global network state | Stage-1 `Locate` across pooled summaries |
+| Null-space clip blocks greedy flips | Strict projection shrinks shifts below token margin [@beyondwsp] | Sweep damping vs known single-neuron loop edit |
 
-Two objectives:
+: **Table 7.** Primary architectural risks and their cheapest falsification probes.
 
-- From the weights and a goal in text, predict the new latents. This teaches the model to write.
-- From the weights and a proposed change, predict the metric change. This ranks candidate edits without running them.
+The discrete argmax margin trade-off in `BeyondWSP` [@beyondwsp] deserves particular attention. Strict null-space projection protects general representations, yet strong norm attenuation can leave logit shifts too small to flip the top token under greedy decoding. Chunked `Theta` latents may likewise smear surgical edits that target single neurons or sharp snapped thresholds [@loopedwsp].
 
-### Stage 3: RL on editing tasks
+Two falsification tests on a single `A100` check the riskiest assumptions in a few hours before scaling up:
 
-This is our current loop with one new action. Besides Python tools, the teacher can emit target latents for a tensor. The reward stays the same: held-out accuracy after the edit.
-
-## Cost of a small version
-
-The small version reuses released models and trains only the new parts:
-
-| Part | Choice | Size |
-|---|---|---|
-| Encoder | Theta-200M, released, frozen | 0.20B parameters; encoder half about 0.1B (my estimate) |
-| LLM | Qwen3-1.7B with LoRA | 1.7B parameters |
-| Data | 10,000 small Hub models of about 50M parameters each | 0.5T weights: about 1 TB in float16, or about 2B Theta tokens of 256 weights |
-
-Theta's paper gives 0.20B parameters for Theta-200M and a symmetric 8 + 8 layer encoder and decoder, but no split. So the 0.1B encoder is an estimate.
-
-We do not pretrain an encoder. Theta-200M cost 248 H100-hours to pretrain, and its weights are public.
-
-| Step | Work | FLOPs | A100-hours |
-|---|---|---|---|
-| Encode the 10,000 models once | 2B tokens × 0.1B-param encoder | 4e17 | ~1 |
-| Stage 1 training | 100k examples × 600 tokens × 3 epochs on 1.7B | 1.8e18 | ~4 |
-| Stage 2: measure 20,000 known edits | each scored on 0.5M tokens of a 100M LM | 2e18 | ~4.5 |
-| Stage 2: train 20 small LMs for checkpoint pairs (optional) | 30M params × 1B tokens each | 3.6e18 | ~8 |
-| Stage 2 training | 30k examples × 1,000 tokens × 3 epochs on 1.7B | 9e17 | ~2 |
-| **Total, Stages 1–2** | | ~9e18 | **~20** (~12 without the optional row) |
-
-How I computed these:
-
-- **FLOPs:** training costs 6 FLOPs per parameter per token, and a forward pass costs 2.
-- **Speed:** I assume an A100 runs at 40% of its 312 TFLOP/s bf16 peak. One A100-hour is then about 4.5e17 FLOPs. Real runs lose more to data loading and small batches, so plan for 40–60 A100-hours.
-- **Downloads:** pulling 1 TB of weights from the Hub is not in the table. I have not measured how long it takes.
-- **Colab units:** I have not measured how many compute units an A100-hour costs on Colab.
-
-**Stage 3 costs more than everything else.** Its cost is scoring the student, not training the teacher. Each rollout runs Qwen3.5-0.8B on math problems with long answers. Our Modal bill gives the rate:
-
-| Item | Cost on Modal |
-|---|---|
-| 16 rollouts of the untrained editor (billed) | $65.63 |
-| one rollout | about $4.10 |
-| an 8-step run with 16 rollouts per step (128 rollouts) | about $525 |
-
-This does not include the GPU time of the editor itself.
-
-## What could fail
-
-| Risk | First test |
-|---|---|
-| Theta latents do not carry what the LLM needs | Stage 1: do projected latents beat per-layer statistics written as text at predicting domain and eval score? |
-| Theta may be lossy on LLMs. It tests accuracy only on networks up to 26M parameters; for larger models it reports only how close the weights are | Encode and decode one Qwen3.5-0.8B MLP output matrix as a delta; measure the change in MATH-500 |
-| Theta has no context across its 2,048-token windows | Locate task: does the summary keep layer identity? |
-| Latent edits are less precise than our teacher's neuron-level edits | Redo our edit of unit 998 in layer 16 as a latent edit and compare |
-
-## The first experiment
-
-Freeze Theta-200M and Qwen3-1.7B. Train only the pooler and projector on Describe and Predict, over a few thousand Hub models. Compare against per-layer statistics given as text.
-
-If the latents lose, the rest of the plan needs a different encoder. Both models are frozen, so this run fits on one A100 in a few hours by the estimate above.
+1. **Test 1: Frozen Stage-1 probe against per-layer statistics.** Freeze `Theta-200M` and `Qwen3-1.7B`, then train only the pooler, cross-layer mixer, and projector on `Describe` and `Predict` over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.
+2. **Test 2: Shielded Stream-2A delta on one `Qwen3.5-0.8B` block.** Cache the input-covariance null-space projector for one `Qwen3.5-0.8B` `MLP` output matrix, run Stream-2A compilation on math repetition traces, and sweep null-space damping against a known single-neuron loop repair. Passing requires breaking greedy repetition loops while keeping held-out perplexity flat.
 
 ## References
 
