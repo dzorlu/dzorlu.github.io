@@ -704,9 +704,10 @@ div.csl-indent {
 </section>
 <section id="compute-estimate-for-a-small-prototype" class="level2">
 <h2 class="anchored" data-anchor-id="compute-estimate-for-a-small-prototype">Compute Estimate for a Small Prototype</h2>
-<p>A small prototype avoids training a weight autoencoder from scratch. Because <code>Theta-200M</code> is already public after <code>248</code> H100-hours of pretraining <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span>, we freeze its encoder and decoder and adapt <code>Qwen3-1.7B</code> with <code>LoRA</code>. Table 6 converts standard training and forward FLOPs into <code>A100-hours</code> at <code>40%</code> of <code>bf16</code> peak throughput, or <code>4.5e17</code> FLOPs per hour. Including data loading, covariance factorization, and small-batch overhead brings Stages 1 and 2 to <code>45–65</code> wall-clock <code>A100-hours</code>, excluding one-time Hub downloads.</p>
+<p>Choosing the editor backbone must respect the capability threshold of weight reasoning. Fan et al. <span class="citation" data-cites="selfrewrite"><a href="#ref-selfrewrite" role="doc-biblioref">[14]</a></span> found that <code>2B</code> through <code>9B</code> dense models fail to diagnose faults or write working edits, whereas <code>27B+</code> models succeed. <code>Qwen4-35B-A3B</code> <span class="citation" data-cites="qwen4"><a href="#ref-qwen4" role="doc-biblioref">[25]</a></span> crosses that <code>27B</code> capacity threshold while activating only <code>3.8B</code> parameters per token, keeping single-pass FLOPs near a small dense model.</p>
+<p>Because <code>Theta-200M</code> is already public after <code>248</code> H100-hours of pretraining <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span>, we freeze both <code>Theta-200M</code> halves and adapt <code>Qwen4-35B-A3B</code> with <code>LoRA</code> against a <code>Qwen3.5-2B</code> student target. Table 6 converts standard training and forward FLOPs into <code>A100-hours</code> at <code>40%</code> of <code>bf16</code> peak throughput, or <code>4.5e17</code> FLOPs per hour. Including data loading, sparse routing, and covariance factorization brings Stages 1 and 2 to <code>65–90</code> wall-clock <code>A100-hours</code>, excluding one-time Hub downloads.</p>
 <table class="caption-top table">
-<caption><strong>Table 6.</strong> Analytical compute comparison between Stages 1–2 pretraining and Stage 3 long-chain evaluation rollouts.</caption>
+<caption><strong>Table 6.</strong> Analytical compute comparison for a <code>Qwen4-35B-A3B</code> editor adapting a <code>Qwen3.5-2B</code> target.</caption>
 <thead>
 <tr class="header">
 <th>Phase</th>
@@ -724,15 +725,15 @@ div.csl-indent {
 </tr>
 <tr class="even">
 <td>Stage 1 alignment</td>
-<td><code>100k</code> examples × <code>600</code> tokens × <code>3</code> epochs on <code>1.7B</code></td>
-<td style="text-align: right;"><code>1.8e18</code></td>
-<td style="text-align: right;"><code>≈4.0</code></td>
+<td><code>100k</code> examples × <code>600</code> tokens × <code>3</code> epochs on <code>3.8B</code> active</td>
+<td style="text-align: right;"><code>4.1e18</code></td>
+<td style="text-align: right;"><code>≈9.0</code></td>
 </tr>
 <tr class="odd">
 <td>Stream 2A compilation</td>
-<td><code>100M</code> text tokens through <code>1.7B</code> editor and <code>0.8B</code> target</td>
-<td style="text-align: right;"><code>2.7e18</code></td>
-<td style="text-align: right;"><code>≈6.0</code></td>
+<td><code>100M</code> text tokens through <code>3.8B</code> active editor and <code>2B</code> target</td>
+<td style="text-align: right;"><code>3.5e18</code></td>
+<td style="text-align: right;"><code>≈8.0</code></td>
 </tr>
 <tr class="even">
 <td>Stream 2B edit scoring</td>
@@ -742,9 +743,9 @@ div.csl-indent {
 </tr>
 <tr class="odd">
 <td>Stream 2B flow + value</td>
-<td><code>30k</code> pairs × <code>1,000</code> tokens × <code>3</code> epochs on <code>1.7B</code></td>
-<td style="text-align: right;"><code>9.0e17</code></td>
-<td style="text-align: right;"><code>≈2.0</code></td>
+<td><code>30k</code> pairs × <code>1,000</code> tokens × <code>3</code> epochs on <code>3.8B</code> active</td>
+<td style="text-align: right;"><code>2.1e18</code></td>
+<td style="text-align: right;"><code>≈4.5</code></td>
 </tr>
 <tr class="even">
 <td>Stream 2B optional trajectories</td>
@@ -755,24 +756,24 @@ div.csl-indent {
 <tr class="odd">
 <td><strong>Stages 1–2 total</strong></td>
 <td><strong>Core prototype through optional trajectories</strong></td>
-<td style="text-align: right;"><strong><code>8.0e18–1.16e19</code></strong></td>
-<td style="text-align: right;"><strong><code>≈18–26</code></strong></td>
+<td style="text-align: right;"><strong><code>1.23e19–1.59e19</code></strong></td>
+<td style="text-align: right;"><strong><code>≈27.5–35.5</code></strong></td>
 </tr>
 <tr class="even">
 <td>Stage 3 evaluation check</td>
-<td><code>16</code> long-chain math rollouts of <code>Qwen3.5-0.8B</code></td>
+<td><code>16</code> multi-turn edit episodes scoring <code>Qwen3.5-2B</code> on math</td>
 <td style="text-align: right;"><code>Bandwidth-bound</code></td>
-<td style="text-align: right;"><code>≈32</code></td>
+<td style="text-align: right;"><code>≈45</code></td>
 </tr>
 <tr class="odd">
 <td>Stage 3 eight-step RL</td>
-<td><code>128</code> long-chain math rollouts of <code>Qwen3.5-0.8B</code></td>
+<td><code>128</code> multi-turn edit episodes scoring <code>Qwen3.5-2B</code> on math</td>
 <td style="text-align: right;"><code>Bandwidth-bound</code></td>
-<td style="text-align: right;"><code>≈260</code></td>
+<td style="text-align: right;"><code>≈360</code></td>
 </tr>
 </tbody>
 </table>
-<p>Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits at roughly one-tenth of the rollout cost.</p>
+<p>Table 6 explains why Stream 2A changes the compute profile of weight-space pretraining. Autoregressive math evaluation stalls on sequential key-value cache bandwidth across multi-thousand-token chains, making online reinforcement learning far more expensive than training the hypernetwork itself. Moving dense supervision into teacher-forced Stream 2A lets the edit head differentiate directly through target logits, keeping Stages 1 and 2 near one-tenth of the eight-step RL cost.</p>
 </section>
 <section id="what-could-fail-and-first-two-falsification-tests" class="level2">
 <h2 class="anchored" data-anchor-id="what-could-fail-and-first-two-falsification-tests">What Could Fail and First Two Falsification Tests</h2>
@@ -793,9 +794,9 @@ div.csl-indent {
 <td>Stage-1 probe vs per-layer text stats</td>
 </tr>
 <tr class="even">
-<td><code>Theta</code> hurts <code>0.8B</code> LMs</td>
+<td><code>Theta</code> hurts <code>0.8B–2B</code> LMs</td>
 <td>Functional decode tested only up to <code>26M</code> <span class="citation" data-cites="theta"><a href="#ref-theta" role="doc-biblioref">[9]</a></span></td>
-<td>Round-trip delta on one <code>Qwen3.5-0.8B</code> <code>MLP</code></td>
+<td>Round-trip delta on one <code>Qwen3.5-2B</code> <code>MLP</code></td>
 </tr>
 <tr class="odd">
 <td><code>2,048</code>-token windows lose context</td>
@@ -812,8 +813,8 @@ div.csl-indent {
 <p>The discrete argmax margin trade-off in <code>BeyondWSP</code> <span class="citation" data-cites="beyondwsp"><a href="#ref-beyondwsp" role="doc-biblioref">[15]</a></span> deserves particular attention. Strict null-space projection protects general representations, yet strong norm attenuation can leave logit shifts too small to flip the top token under greedy decoding. Chunked <code>Theta</code> latents may likewise smear surgical edits that target single neurons or sharp snapped thresholds <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[2]</a></span>.</p>
 <p>Two falsification tests on a single <code>A100</code> check the riskiest assumptions in a few hours before scaling up:</p>
 <ol type="1">
-<li><strong>Test 1: Frozen Stage-1 probe against per-layer statistics.</strong> Freeze <code>Theta-200M</code> and <code>Qwen3-1.7B</code>, then train only the pooler, cross-layer mixer, and projector on <code>Describe</code> and <code>Predict</code> over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.</li>
-<li><strong>Test 2: Shielded Stream-2A delta on one <code>Qwen3.5-0.8B</code> block.</strong> Cache the input-covariance null-space projector for one <code>Qwen3.5-0.8B</code> <code>MLP</code> output matrix, run Stream-2A compilation on math repetition traces, and sweep null-space damping against a known single-neuron loop repair. Passing requires breaking greedy repetition loops while keeping held-out perplexity flat.</li>
+<li><strong>Test 1: Frozen Stage-1 probe against per-layer statistics.</strong> Freeze <code>Theta-200M</code> and <code>Qwen4-35B-A3B</code>, then train only the pooler, cross-layer mixer, and projector on <code>Describe</code> and <code>Predict</code> over a few thousand Hub models. If projected latents fail to beat per-layer weight statistics written as text, the encoder must be fine-tuned or replaced.</li>
+<li><strong>Test 2: Shielded Stream-2A delta on one <code>MLP</code> block.</strong> Cache the input-covariance null-space projector for one <code>MLP</code> output matrix in <code>Qwen3.5-0.8B</code> and one in <code>Qwen3.5-2B</code>, then compile math traces while sweeping damping against a known single-neuron loop repair. Passing requires improving held-out math completion while keeping general perplexity flat.</li>
 </ol>
 </section>
 <section id="references" class="level2">
@@ -890,6 +891,9 @@ div.csl-indent {
 </div>
 <div id="ref-wsatransfer" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[24] </div><div class="csl-right-inline">A. M. Orozco Camacho, D. Falk, D. Borth, G. Wolf, E. Belilovsky, and B. Knyazev, <span>“Weight-space autoencoders transfer knowledge across architectures,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://openreview.net/forum?id=oSPLE2YnHf">https://openreview.net/forum?id=oSPLE2YnHf</a></div>
+</div>
+<div id="ref-qwen4" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Qwen Team, <span>“Qwen4-35B-A3B technical report and model card.”</span> 2026. Available: <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B">https://huggingface.co/Qwen/Qwen4-35B-A3B</a></div>
 </div>
 </div>
 
