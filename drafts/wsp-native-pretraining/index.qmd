@@ -1,0 +1,181 @@
+---
+title: "Pretraining a Weight-Space Model: A Proposal"
+author: "Deniz Zorlu"
+description: "How to train a model that reads and edits neural network weights: a frozen weight encoder, a small projector, an LLM, and three training stages. With a cost estimate for a small version."
+date: "2026-12-25"
+categories: [draft, weight-space, interpretability, rl]
+bibliography: refs.bib
+format:
+  html:
+    toc: true
+    toc-location: left
+    toc-title: Contents
+---
+
+*State on 25 December 2026.*
+
+## The idea
+
+In our [weight-space programming](/posts/weight-space-programming/) project, a teacher LLM edits a student's weights with Python tools. It reads weights as numbers and runs forward passes. It was never trained to understand weights.
+
+This post asks what a model trained for weights would look like. My proposal: build it the way vision-language models were built.
+
+- A frozen **weight encoder** turns weights into tokens. Theta [@theta] is released and does this.
+- A small trained **projector** maps those tokens into an LLM.
+- The **LLM** reasons about the weights and plans an edit.
+- An **edit head** writes the edit back through the encoder's decoder.
+
+Then train in three stages: align weights with text, learn what edits do, and post-train with RL on editing tasks.
+
+## Why this route
+
+Two results set the design.
+
+**A small projector can teach a frozen LLM a new input.** Base Labs [@baselabs] connected a frozen ~400M vision encoder to frozen GLM-5.2 (743B) with a ~50M MLP. Reading the image raised MMMU-Pro accuracy:
+
+| GLM-5.2 reads | MMMU-Pro |
+|---|---|
+| question only | 42.3% |
+| question + image | 56.8% |
+
+**Weight embeddings alone do not connect to language.** Grävinghoff et al. [@wsr] showed GPT-6 Astra small CNNs with their test accuracy. Then they asked it for the test accuracy of unseen CNNs (Table 2 of the paper):
+
+| What the LLM reads | Examples shown | R² |
+|---|---|---|
+| raw weights as text | 1 | 0.94 |
+| per-layer weight statistics as text | 10 | 0.82 |
+| mean-pooled autoencoder embedding as text | 10 | 0.40 |
+
+They write that the bottleneck is "whether the LLM can relate [the representation] to its prior knowledge". Simple baselines often got as much from the embeddings as the LLMs did. From this I infer that a better encoder is not enough. We need a training objective that pairs weights with text.
+
+## What already exists
+
+| Piece | Status | Evidence |
+|---|---|---|
+| Weight encoder/decoder across architectures | yes, lossy | Theta-3B [@theta], trained on 50,000 Hub models. On six vision nets, weights decoded from the encoder latents average 55.0% top-1; the originals average 77.7% |
+| LLM editing weights directly, untrained | yes | Sparks of Weight-Space Programming [@sparks]: GPT-6 Astra raised Qwen3.5-0.8B on MATH-500 from 7.9% to 48.1% with a 0.016% edit |
+| Text → weights | LoRA only, for one fixed LLM | Text-to-LoRA [@t2l], Drag-and-Drop [@dnd], Doc-to-LoRA [@d2l], SHINE [@shine] |
+| LLM reading weights through a learned channel | weak | Weight Oracles [@wo] works on ~2K-parameter toys. A LoRA→soft-prompt reader carried about 1 bit per document [@l2l] |
+| Editor trained with RL to edit weights directly | only our project | SEAL [@seal] trains with RL, but its edits are training data applied by fine-tuning |
+
+## Architecture
+
+| Module | Role | Trained? |
+|---|---|---|
+| Theta encoder | 256 weights per token, row by row → one 128-d latent per token | frozen |
+| Pooler | latents of one tensor or layer → a few summary tokens | yes |
+| Projector (MLP) | summary tokens → LLM embedding space | yes |
+| LLM | reads the summary, plans the edit, writes text and edit tokens | LoRA |
+| Edit head | LLM hidden states → target latents `z_new` | yes |
+| Theta decoder | latents → weights | frozen |
+| Tools | forward passes, activation probes, Python on tensors | unchanged |
+
+The edit is a delta, so untouched weights stay exact:
+
+```python
+# W: [M, D] weights of one tensor, cut into T tokens of 256 weights
+z     = enc(W)             # [T, 128]  latents of the current weights
+z_new = edit_head(h)       # [T, 128]  h: LLM hidden states for this tensor
+W_new = W + dec(z_new) - dec(z)   # [M, D]  only the change goes through the decoder
+```
+
+Theta's latent optimization uses the same form: `w0 + dec(z) - dec(z0)` (Equation 3 of the paper).
+
+The LLM sees a summary, not every token. Theta-3B encodes the whole of Qwen3.5-0.8B as 3.1M tokens, more than an LLM context holds. So the LLM reads one summary per layer, and asks for a tensor's full latents when it zooms in.
+
+Forward passes stay as a tool. When an LLM wrote back a skill document from a LoRA adapter, running the adapter worked much better than reading its weights [@l2l]. In Sparks, the Qwen3.5-0.8B edit improved most with the largest forward-pass budget [@sparks].
+
+## Training stages
+
+### Stage 1: align weights with text
+
+Hub models come with free labels.
+
+| Task | Input → output | Labels from |
+|---|---|---|
+| Describe | weights → domain, pipeline tag, card summary | model card, metadata |
+| Predict | weights → reported eval score | card eval tables |
+| Lineage | two models → is B a fine-tune of A? | declared parent models (29% of Hub models declare one [@theta]) |
+| Locate | weights + question → which layer | tensor names |
+
+First train only the pooler and projector, with the LLM frozen. Base Labs kept the LLM frozen for all of its training. Then add LoRA to the LLM. This second step is my addition.
+
+### Stage 2: learn what edits do
+
+Each example is a pair of weights, before and after, plus what changed.
+
+| Pair | What changed | Label |
+|---|---|---|
+| parent → fine-tune on the Hub | task or data | the child's card |
+| earlier → later checkpoint of one run | training progress | loss at both ends |
+| known edit on a small LM (zero a unit, remove a direction) | one edit | measured metric change |
+| our WSP rollouts | the teacher's edit | the reward |
+
+Two objectives:
+
+- From the weights and a goal in text, predict the new latents. This teaches the model to write.
+- From the weights and a proposed change, predict the metric change. This ranks candidate edits without running them.
+
+### Stage 3: RL on editing tasks
+
+This is our current loop with one new action. Besides Python tools, the teacher can emit target latents for a tensor. The reward stays the same: held-out accuracy after the edit.
+
+## Cost of a small version
+
+The small version reuses released models and trains only the new parts:
+
+| Part | Choice | Size |
+|---|---|---|
+| Encoder | Theta-200M, released, frozen | 0.20B parameters; encoder half about 0.1B (my estimate) |
+| LLM | Qwen3-1.7B with LoRA | 1.7B parameters |
+| Data | 10,000 small Hub models of about 50M parameters each | 0.5T weights: about 1 TB in float16, or about 2B Theta tokens of 256 weights |
+
+Theta's paper gives 0.20B parameters for Theta-200M and a symmetric 8 + 8 layer encoder and decoder, but no split. So the 0.1B encoder is an estimate.
+
+We do not pretrain an encoder. Theta-200M cost 248 H100-hours to pretrain, and its weights are public.
+
+| Step | Work | FLOPs | A100-hours |
+|---|---|---|---|
+| Encode the 10,000 models once | 2B tokens × 0.1B-param encoder | 4e17 | ~1 |
+| Stage 1 training | 100k examples × 600 tokens × 3 epochs on 1.7B | 1.8e18 | ~4 |
+| Stage 2: measure 20,000 known edits | each scored on 0.5M tokens of a 100M LM | 2e18 | ~4.5 |
+| Stage 2: train 20 small LMs for checkpoint pairs (optional) | 30M params × 1B tokens each | 3.6e18 | ~8 |
+| Stage 2 training | 30k examples × 1,000 tokens × 3 epochs on 1.7B | 9e17 | ~2 |
+| **Total, Stages 1–2** | | ~9e18 | **~20** (~12 without the optional row) |
+
+How I computed these:
+
+- **FLOPs:** training costs 6 FLOPs per parameter per token, and a forward pass costs 2.
+- **Speed:** I assume an A100 runs at 40% of its 312 TFLOP/s bf16 peak. One A100-hour is then about 4.5e17 FLOPs. Real runs lose more to data loading and small batches, so plan for 40–60 A100-hours.
+- **Downloads:** pulling 1 TB of weights from the Hub is not in the table. I have not measured how long it takes.
+- **Colab units:** I have not measured how many compute units an A100-hour costs on Colab.
+
+**Stage 3 costs more than everything else.** Its cost is scoring the student, not training the teacher. Each rollout runs Qwen3.5-0.8B on math problems with long answers. Our Modal bill gives the rate:
+
+| Item | Cost on Modal |
+|---|---|
+| 16 rollouts of the untrained editor (billed) | $65.63 |
+| one rollout | about $4.10 |
+| an 8-step run with 16 rollouts per step (128 rollouts) | about $525 |
+
+This does not include the GPU time of the editor itself.
+
+## What could fail
+
+| Risk | First test |
+|---|---|
+| Theta latents do not carry what the LLM needs | Stage 1: do projected latents beat per-layer statistics written as text at predicting domain and eval score? |
+| Theta may be lossy on LLMs. It tests accuracy only on networks up to 26M parameters; for larger models it reports only how close the weights are | Encode and decode one Qwen3.5-0.8B MLP output matrix as a delta; measure the change in MATH-500 |
+| Theta has no context across its 2,048-token windows | Locate task: does the summary keep layer identity? |
+| Latent edits are less precise than our teacher's neuron-level edits | Redo our edit of unit 998 in layer 16 as a latent edit and compare |
+
+## The first experiment
+
+Freeze Theta-200M and Qwen3-1.7B. Train only the pooler and projector on Describe and Predict, over a few thousand Hub models. Compare against per-layer statistics given as text.
+
+If the latents lose, the rest of the plan needs a different encoder. Both models are frozen, so this run fits on one A100 in a few hours by the estimate above.
+
+## References
+
+::: {#refs}
+:::
