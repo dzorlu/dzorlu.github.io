@@ -350,7 +350,7 @@ div.csl-indent {
   <ul>
   <li><a href="#motivation-and-related-work" id="toc-motivation-and-related-work" class="nav-link active" data-scroll-target="#motivation-and-related-work">1. Motivation and Related Work</a></li>
   <li><a href="#closed-loop-synthesis-of-standalone-looped-weights" id="toc-closed-loop-synthesis-of-standalone-looped-weights" class="nav-link" data-scroll-target="#closed-loop-synthesis-of-standalone-looped-weights">2. Closed-Loop Synthesis of Standalone Looped Weights</a></li>
-  <li><a href="#equal-budget-experiment-schema-and-locked-in-dataset" id="toc-equal-budget-experiment-schema-and-locked-in-dataset" class="nav-link" data-scroll-target="#equal-budget-experiment-schema-and-locked-in-dataset">3. Equal-Budget Experiment Schema and Locked-In Dataset</a></li>
+  <li><a href="#equal-budget-experiment-schema-and-two-stage-protocol" id="toc-equal-budget-experiment-schema-and-two-stage-protocol" class="nav-link" data-scroll-target="#equal-budget-experiment-schema-and-two-stage-protocol">3. Equal-Budget Experiment Schema and Two-Stage Protocol</a></li>
   <li><a href="#appendix" id="toc-appendix" class="nav-link" data-scroll-target="#appendix">Appendix</a></li>
   </ul>
 </nav>
@@ -406,12 +406,12 @@ div.csl-indent {
 
 
 <div class="abstract-box">
-<p><span class="abstract-label">Abstract</span> Most weight generators attach adapters to a frozen backbone, leaving unclear whether weights encode an algorithm or steer pretrained features. Fixed-depth hypernetworks generate standalone networks for simple sequence puzzles, yet collapse on composed rules, while hand-coded loops need slow scripting. We propose a closed-loop weight generator that compiles input-output examples into all thirteen weight tensors of a standalone looped Transformer. Before touching the test query, the generator runs draft weights on the examples, reads prediction errors, and edits weights without gradients. We test closed-loop synthesis against looped in-context models, cellular automata, and fixed-depth hypernetworks across ARC-1D compositions, size extrapolation, ConceptARC, and ARC-AGI-1.</p>
+<p><span class="abstract-label">Abstract</span> Most weight generators attach adapters to a frozen backbone, leaving unclear whether weights encode an algorithm or steer pretrained features. One-shot hypernetworks drop the host on simple sequences, yet fail on composed rules because blind emission cannot invert recurrent dynamics. We propose closed-loop weight-space pretraining, compiling few-shot examples into all fourteen bias-free tensors of a standalone looped Transformer. Before touching the query, the generator runs draft weights on the demonstrations, reads tied prediction errors, and applies two gradient-free edits. A gated two-stage protocol compares closed-loop synthesis against sparse looped in-context learning, cellular automata, and fixed-depth hypernetworks across ARC-1D, ConceptARC, and ARC-AGI-1.</p>
 </div>
 <section id="motivation-and-related-work" class="level2">
 <h2 class="anchored" data-anchor-id="motivation-and-related-work">1. Motivation and Related Work</h2>
-<p><strong>Weight-space pretraining</strong> treats neural network weights as a direct generative output <span class="citation" data-cites="ha2017hypernetworks wspnotrans"><a href="#ref-ha2017hypernetworks" role="doc-biblioref">[1]</a>, <a href="#ref-wspnotrans" role="doc-biblioref">[2]</a></span>. Adapter hypernetworks still lean on a frozen billion-parameter host <span class="citation" data-cites="t2l d2l shine stage"><a href="#ref-t2l" role="doc-biblioref">[3]</a>, <a href="#ref-d2l" role="doc-biblioref">[4]</a>, <a href="#ref-shine" role="doc-biblioref">[5]</a>, <a href="#ref-stage" role="doc-biblioref">[6]</a></span>. Checkpoint generators drop the host, yet need thousands of saved models <span class="citation" data-cites="sane theta wslsurvey"><a href="#ref-sane" role="doc-biblioref">[7]</a>, <a href="#ref-theta" role="doc-biblioref">[8]</a>, <a href="#ref-wslsurvey" role="doc-biblioref">[9]</a></span> and permutation alignment <span class="citation" data-cites="lim2024gmn"><a href="#ref-lim2024gmn" role="doc-biblioref">[10]</a></span>. Without a host, Fehr and Torr <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a></span> generate bias-free three-layer networks directly from <strong>ARC-1D</strong> examples. However, their additive token encoding and fixed three-layer depth drop to one percent on two-step compositions.</p>
-<p>Weight-tied looped Transformers <span class="citation" data-cites="saunshi2025looped geiping2025huginn"><a href="#ref-saunshi2025looped" role="doc-biblioref">[12]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[13]</a></span> shrink the weight space while scaling test-time depth with problem size. Constructive coding in <strong>Looped WSP</strong> <span class="citation" data-cites="loopedwsp altum"><a href="#ref-loopedwsp" role="doc-biblioref">[14]</a>, <a href="#ref-altum" role="doc-biblioref">[15]</a></span> proves tiny loops express length-generalizing algorithms, yet requires minutes of scripting per task. Multi-grid looped in-context models <span class="citation" data-cites="vakde2026mdlarc vonoswald2023mesa"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[16]</a>, <a href="#ref-vonoswald2023mesa" role="doc-biblioref">[17]</a></span> instead re-attend across every example token on every recurrent pass. Meanwhile, latent program search <span class="citation" data-cites="rusu2019leo macfarlane2024lpn"><a href="#ref-rusu2019leo" role="doc-biblioref">[18]</a>, <a href="#ref-macfarlane2024lpn" role="doc-biblioref">[19]</a></span> runs test-time backpropagation, and neural cellular automata <span class="citation" data-cites="guichard2025arcnca"><a href="#ref-guichard2025arcnca" role="doc-biblioref">[20]</a></span> restrict updates to local neighbors. Figure 1 outlines our closed-loop forward synthesis flow, and Table 1 contrasts the six paradigms:</p>
+<p><strong>Weight-space pretraining</strong> treats weights as generative outputs <span class="citation" data-cites="ha2017hypernetworks wspnotrans"><a href="#ref-ha2017hypernetworks" role="doc-biblioref">[1]</a>, <a href="#ref-wspnotrans" role="doc-biblioref">[2]</a></span>, yet feed-forward <span class="citation" data-cites="t2l d2l shine"><a href="#ref-t2l" role="doc-biblioref">[3]</a>, <a href="#ref-d2l" role="doc-biblioref">[4]</a>, <a href="#ref-shine" role="doc-biblioref">[5]</a></span>, flow-matched <span class="citation" data-cites="stage"><a href="#ref-stage" role="doc-biblioref">[6]</a></span>, and iterative <strong>Tacit</strong> <span class="citation" data-cites="tacit"><a href="#ref-tacit" role="doc-biblioref">[7]</a></span> adapter compilers still steer a frozen host. Checkpoint generators drop the host, but need saved model zoos <span class="citation" data-cites="sane theta wslsurvey"><a href="#ref-sane" role="doc-biblioref">[8]</a>, <a href="#ref-theta" role="doc-biblioref">[9]</a>, <a href="#ref-wslsurvey" role="doc-biblioref">[10]</a></span> and permutation alignment <span class="citation" data-cites="lim2024gmn"><a href="#ref-lim2024gmn" role="doc-biblioref">[11]</a></span>. Without a host, Fehr and Torr <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[12]</a></span> train bias-free three-layer hypernetworks with <strong>Muon</strong> on <strong>ARC-1D</strong>, dropping to one percent on two-step compositions. They leave looped specialists open; we compile standalone looped weights by pairing rotary input-output alignment with two gradient-free forward edits.</p>
+<p>Weight-tied loops <span class="citation" data-cites="saunshi2025looped geiping2025huginn"><a href="#ref-saunshi2025looped" role="doc-biblioref">[13]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[14]</a></span> scale depth with input size, yet agentic weight scripting either edits a trained looped model <span class="citation" data-cites="altum"><a href="#ref-altum" role="doc-biblioref">[15]</a></span> or hand-codes one circuit per task <span class="citation" data-cites="loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[16]</a></span>. Unlike <strong>VSML</strong> <span class="citation" data-cites="kirsch2021vsml"><a href="#ref-kirsch2021vsml" role="doc-biblioref">[17]</a></span>, which runs a recurrent cell at every synapse, two amortized edits <span class="citation" data-cites="marino2018iterative"><a href="#ref-marino2018iterative" role="doc-biblioref">[18]</a></span> export plain dense matrices with zero query-time overhead. <strong>Looped mdlARC</strong> <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[19]</a></span> combines hub-and-spoke demonstration attention with test-time gradient tuning, whereas we test its zero-gradient looped backbone <span class="citation" data-cites="vonoswald2023mesa"><a href="#ref-vonoswald2023mesa" role="doc-biblioref">[20]</a></span> directly against standalone weight compilation. Meanwhile, latent search <span class="citation" data-cites="rusu2019leo macfarlane2024lpn"><a href="#ref-rusu2019leo" role="doc-biblioref">[21]</a>, <a href="#ref-macfarlane2024lpn" role="doc-biblioref">[22]</a></span> requires test-time backpropagation, and cellular automata <span class="citation" data-cites="guichard2025arcnca"><a href="#ref-guichard2025arcnca" role="doc-biblioref">[23]</a></span> restrict updates to local neighbors. Figure 1 outlines our closed-loop flow, and Table 1 contrasts neighboring paradigms:</p>
 <style>
 .wsp-fig1 {
   --wf-bg: #fcfcfb;
@@ -525,13 +525,13 @@ body.quarto-dark .wsp-fig1 {
 
 <div class="wsp-fig1">
   <div class="wsp-fig1-legend">
-    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-gen)"></span>Step 1: Compile &amp; forward-edit (0 grads)</span>
-    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-w)"></span>13 bias-free tensors W (0 host)</span>
-    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-loop)"></span>Step 2: Loop target on query (1..P passes)</span>
+    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-gen)"></span>Step 1: 1 draft + 2 forward edits (0 grads)</span>
+    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-w)"></span>14 bias-free tensors W (0 host)</span>
+    <span class="wsp-fig1-pill"><span class="wsp-fig1-swatch" style="background:var(--wf-loop)"></span>Step 2: Loop target on output canvas [T_out]</span>
   </div>
 
   <div class="wsp-fig1-svg-wrap">
-    <svg viewbox="0 0 960 444" aria-label="Figure 1: Closed-loop weight generator compiles variable-size 1D or 2D examples into 13 bias-free tensors W, refines them via forward demo simulation without gradients, and loops the standalone Transformer on new queries.">
+    <svg viewbox="0 0 960 444" aria-label="Figure 1: Closed-loop weight generator pools variable-size 1D or 2D examples into S = 112 rule slots, decodes 14 bias-free tensors W via a degree-1 orthogonal basis, refines them via tied error residuals across 1 draft + 2 forward edits without gradients, and loops the standalone Transformer on a predicted query output canvas.">
       <defs>
         <marker id="wf-arr-gen" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="6" markerheight="6" orient="auto">
           <path d="M0,1.5 L9,5 L0,8.5 Z" fill="var(--wf-gen)"></path>
@@ -546,7 +546,7 @@ body.quarto-dark .wsp-fig1 {
 
       <!-- ==================== BAND 1: CLOSED-LOOP COMPILE & FORWARD EDIT ==================== -->
       <rect x="12" y="10" width="936" height="196" rx="10" fill="var(--wf-card)" stroke="var(--wf-line)"></rect>
-      <text x="26" y="29" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--wf-gen)">STEP 1 · CLOSED-LOOP FORWARD COMPILATION (1 DRAFT + 2 FORWARD EDITS, ZERO GRADIENTS)</text>
+      <text x="26" y="29" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--wf-gen)">STEP 1 · CLOSED-LOOP FORWARD COMPILATION (1 DRAFT + 2 EDITS, ZERO GRADIENTS)</text>
 
       <!-- Card 1A: Few-Shot Examples (1D or 2D, any length) -->
       <rect x="26" y="40" width="188" height="122" rx="8" fill="var(--wf-panel)" stroke="var(--wf-line)" stroke-width="1.3"></rect>
@@ -581,7 +581,7 @@ body.quarto-dark .wsp-fig1 {
         <rect x="66" y="12" width="10" height="10" fill="var(--wf-cell-wall)" rx="1.5"></rect>
         <rect x="78" y="12" width="10" height="10" fill="var(--wf-cell-fill)" rx="1.5"></rect>
       </g>
-      <text x="120" y="135" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--wf-ink)">1D or 2D · any length</text>
+      <text x="120" y="135" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--wf-ink)">1D or 2D · any shape</text>
       <text x="120" y="150" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">No padding · No spatial conv</text>
 
       <!-- Arrow 1A -> 1B -->
@@ -589,59 +589,59 @@ body.quarto-dark .wsp-fig1 {
 
       <!-- Card 1B: Closed-Loop Weight Generator -->
       <rect x="246" y="40" width="434" height="118" rx="8" fill="var(--wf-gen-bg)" stroke="var(--wf-gen-border)" stroke-width="1.6"></rect>
-      <text x="463" y="59" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">Closed-Loop Weight Generator</text>
+      <text x="463" y="59" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">Closed-Loop Weight Generator (17M · Width 352)</text>
 
       <!-- Sub-box: RoPE Cross-Attn Encoder -->
       <rect x="258" y="69" width="132" height="74" rx="6" fill="var(--wf-card)" stroke="var(--wf-gen-border)" stroke-width="1.2"></rect>
       <text x="324" y="89" text-anchor="middle" font-size="10.3" font-weight="700" fill="var(--wf-ink)">RoPE Cross-Attn</text>
-      <text x="324" y="106" text-anchor="middle" font-size="9.2" fill="var(--wf-muted)">y ↔ x token align</text>
-      <text x="324" y="121" text-anchor="middle" font-size="9.2" fill="var(--wf-muted)">1D / 2D rotary pos</text>
+      <text x="324" y="106" text-anchor="middle" font-size="9.1" fill="var(--wf-muted)">y ↔ x bipartite align</text>
+      <text x="324" y="121" text-anchor="middle" font-size="9.1" fill="var(--wf-muted)">1D/2D RoPE + boundary</text>
 
       <line x1="390" y1="106" x2="407" y2="106" stroke="var(--wf-gen)" stroke-width="1.7" marker-end="url(#wf-arr-gen)"></line>
 
       <!-- Sub-box: Rule Slots z -->
       <rect x="411" y="72" width="104" height="68" rx="6" fill="var(--wf-card)" stroke="var(--wf-gen)" stroke-width="1.5"></rect>
       <text x="463" y="92" text-anchor="middle" font-size="10.4" font-weight="700" fill="var(--wf-gen)">Rule Slots z</text>
-      <text x="463" y="108" text-anchor="middle" font-size="9.0" class="mono" fill="var(--wf-muted)">D full-rank slots</text>
+      <text x="463" y="108" text-anchor="middle" font-size="8.9" class="mono" fill="var(--wf-muted)">S = 112 slots</text>
       <text x="463" y="123" text-anchor="middle" font-size="8.9" class="mono" fill="var(--wf-muted)">RMSNorm(z)</text>
 
       <line x1="515" y1="106" x2="532" y2="106" stroke="var(--wf-gen)" stroke-width="1.7" marker-end="url(#wf-arr-gen)"></line>
 
-      <!-- Sub-box: Bias-Free Decoder -->
+      <!-- Sub-box: Degree-1 Basis Decoder -->
       <rect x="536" y="69" width="132" height="74" rx="6" fill="var(--wf-card)" stroke="var(--wf-gen-border)" stroke-width="1.2"></rect>
-      <text x="602" y="89" text-anchor="middle" font-size="10.3" font-weight="700" fill="var(--wf-ink)">Bias-Free Decoder</text>
-      <text x="602" y="106" text-anchor="middle" font-size="9.2" fill="var(--wf-muted)">Full-rank bilinear</text>
-      <text x="602" y="121" text-anchor="middle" font-size="9.2" font-weight="600" fill="var(--wf-gen)">Full rank · 0 bias</text>
+      <text x="602" y="89" text-anchor="middle" font-size="10.3" font-weight="700" fill="var(--wf-ink)">Linear Decoder</text>
+      <text x="602" y="106" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Degree-1 ortho basis</text>
+      <text x="602" y="121" text-anchor="middle" font-size="9.0" font-weight="600" fill="var(--wf-gen)">W(0) = 0 · full rank</text>
 
       <!-- Arrow 1B -> 1C -->
       <line x1="680" y1="100" x2="708" y2="100" stroke="var(--wf-w)" stroke-width="2.2" marker-end="url(#wf-arr-w)"></line>
 
-      <!-- Card 1C: 13 Bias-Free Tensors W -->
+      <!-- Card 1C: 14 Bias-Free Tensors W -->
       <rect x="714" y="40" width="220" height="118" rx="8" fill="var(--wf-w-bg)" stroke="var(--wf-w-border)" stroke-width="1.8"></rect>
-      <text x="824" y="60" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-w)">13 Bias-Free Tensors W</text>
+      <text x="824" y="60" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-w)">14 Bias-Free Tensors W</text>
       <text x="824" y="79" text-anchor="middle" font-size="10.0" font-weight="700" fill="var(--wf-ink)">100% of Standalone Network</text>
-      <text x="824" y="97" text-anchor="middle" font-size="9.1" class="mono" fill="var(--wf-muted)">tok / reg / log₂(p) emb</text>
-      <text x="824" y="112" text-anchor="middle" font-size="9.1" class="mono" fill="var(--wf-muted)">RoPE QK-norm attn · SwiGLU</text>
-      <text x="824" y="127" text-anchor="middle" font-size="9.1" class="mono" fill="var(--wf-muted)">4-stream routers · readout</text>
+      <text x="824" y="97" text-anchor="middle" font-size="8.9" class="mono" fill="var(--wf-muted)">tok · 16-reg · pos · log₂(p)</text>
+      <text x="824" y="112" text-anchor="middle" font-size="8.9" class="mono" fill="var(--wf-muted)">2× RoPE QK-norm attn · SwiGLU</text>
+      <text x="824" y="127" text-anchor="middle" font-size="8.9" class="mono" fill="var(--wf-muted)">4-stream routers · output head</text>
       <text x="824" y="145" text-anchor="middle" font-size="9.3" font-weight="700" fill="var(--wf-w)">336K params · 0 frozen host</text>
 
-      <!-- Closed-Loop Forward-Edit Feedback Arc (W -> demo rollout residual -> Rule Slots z) -->
-      <path d="M780,158 L780,185 L463,185 L463,144" fill="none" stroke="var(--wf-w)" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#wf-arr-w)"></path>
-      <rect x="480" y="173" width="286" height="22" rx="11" fill="var(--wf-w-bg)" stroke="var(--wf-w-border)" stroke-width="1.3"></rect>
-      <text x="623" y="187.5" text-anchor="middle" font-size="9.3" font-weight="700" fill="var(--wf-w)">Run W on demos → 2 forward edits Δz (0 grads)</text>
+      <!-- Closed-Loop Forward-Edit Feedback Arc (W -> tied error residual -> Rule Slots z) -->
+      <path d="M784,158 L784,185 L463,185 L463,144" fill="none" stroke="var(--wf-w)" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#wf-arr-w)"></path>
+      <rect x="475" y="173" width="298" height="22" rx="11" fill="var(--wf-w-bg)" stroke="var(--wf-w-border)" stroke-width="1.3"></rect>
+      <text x="624" y="187.5" text-anchor="middle" font-size="9.1" font-weight="700" fill="var(--wf-w)">Tied err = (y − p) @ E · gated x → 2 edits Δz</text>
 
       <!-- ==================== BAND 2: LOOP STANDALONE TARGET ON QUERY ==================== -->
       <rect x="12" y="254" width="936" height="178" rx="10" fill="var(--wf-card)" stroke="var(--wf-line)"></rect>
-      <text x="26" y="274" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--wf-loop)">STEP 2 · LOOP STANDALONE TARGET ON NEW QUERY ONLY (ADAPTIVE DEPTH)</text>
+      <text x="26" y="274" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--wf-loop)">STEP 2 · PREDICT CANVAS &amp; LOOP STANDALONE TARGET ON QUERY (ADAPTIVE DEPTH)</text>
 
-      <!-- Connector: Plug Final Edited W into Empty Looped Shell -->
-      <path d="M876,158 L876,230 L584,230 L584,284" fill="none" stroke="var(--wf-w)" stroke-width="2.2" marker-end="url(#wf-arr-w)"></path>
-      <rect x="618" y="219" width="232" height="22" rx="11" fill="var(--wf-w-bg)" stroke="var(--wf-w-border)" stroke-width="1.3"></rect>
-      <text x="734" y="233.5" text-anchor="middle" font-size="9.4" font-weight="700" fill="var(--wf-w)">Load final W into empty loop shell</text>
+      <!-- Connector: Shape Head + Load Final Edited W into Empty Looped Shell -->
+      <path d="M904,158 L904,230 L632,230 L632,284" fill="none" stroke="var(--wf-w)" stroke-width="2.2" marker-end="url(#wf-arr-w)"></path>
+      <rect x="642" y="219" width="252" height="22" rx="11" fill="var(--wf-w-bg)" stroke="var(--wf-w-border)" stroke-width="1.3"></rect>
+      <text x="768" y="233.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="var(--wf-w)">Load final 14 tensors W + shape head</text>
 
-      <!-- Card 2A: New Query Only -->
+      <!-- Card 2A: Query + Output Canvas [T_out] -->
       <rect x="26" y="288" width="188" height="128" rx="8" fill="var(--wf-panel)" stroke="var(--wf-line)" stroke-width="1.3"></rect>
-      <text x="120" y="307" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">New Query Only</text>
+      <text x="120" y="307" text-anchor="middle" font-size="11.1" font-weight="700" fill="var(--wf-ink)">Query &amp; Canvas [T_out]</text>
       <!-- 5x4 larger grid -->
       <g transform="translate(88, 317)">
         <rect x="0" y="0" width="11" height="11" fill="var(--wf-cell-seed)" rx="1.5"></rect>
@@ -668,28 +668,28 @@ body.quarto-dark .wsp-fig1 {
         <rect x="39" y="39" width="11" height="11" fill="var(--wf-cell-wall)" rx="1.5"></rect>
         <rect x="52" y="39" width="11" height="11" fill="var(--wf-cell-empty)" rx="1.5"></rect>
       </g>
-      <text x="120" y="387" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--wf-ink)">Up to 4× larger query</text>
-      <text x="120" y="402" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">No demos kept in context</text>
+      <text x="120" y="387" text-anchor="middle" font-size="9.3" font-weight="600" fill="var(--wf-ink)">Output canvas [T_out]</text>
+      <text x="120" y="402" text-anchor="middle" font-size="8.9" fill="var(--wf-muted)">No oracle len · 0 demos kept</text>
 
       <!-- Arrow 2A -> 2B -->
       <line x1="214" y1="352" x2="240" y2="352" stroke="var(--wf-loop)" stroke-width="2" marker-end="url(#wf-arr-loop)"></line>
 
       <!-- Card 2B: Standalone Looped Transformer -->
       <rect x="246" y="288" width="474" height="128" rx="8" fill="var(--wf-loop-bg)" stroke="var(--wf-loop-border)" stroke-width="1.6"></rect>
-      <text x="483" y="307" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">Standalone Looped Transformer (Global RoPE Attn · 4 Streams)</text>
+      <text x="483" y="307" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">Standalone Looped Transformer (Width D = 112 · 4 Streams)</text>
 
       <!-- Pass 1 -->
       <rect x="264" y="322" width="114" height="58" rx="7" fill="var(--wf-card)" stroke="var(--wf-w)" stroke-width="1.5"></rect>
       <text x="321" y="341" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--wf-w)">Pass 1 (W)</text>
       <text x="321" y="356" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Stream 0: +query</text>
-      <text x="321" y="369" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Streams 1..3: state</text>
+      <text x="321" y="369" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Streams 1..3: mem</text>
 
       <line x1="378" y1="351" x2="402" y2="351" stroke="var(--wf-loop)" stroke-width="1.8" marker-end="url(#wf-arr-loop)"></line>
 
       <!-- Pass 2 -->
       <rect x="406" y="322" width="114" height="58" rx="7" fill="var(--wf-card)" stroke="var(--wf-w)" stroke-width="1.5"></rect>
       <text x="463" y="341" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--wf-w)">Pass 2 (W)</text>
-      <text x="463" y="356" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Global RoPE attn</text>
+      <text x="463" y="356" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">RoPE + 16-reg attn</text>
       <text x="463" y="369" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">SwiGLU + routers</text>
 
       <line x1="520" y1="351" x2="544" y2="351" stroke="var(--wf-loop)" stroke-width="1.8" stroke-dasharray="3,3"></line>
@@ -699,17 +699,17 @@ body.quarto-dark .wsp-fig1 {
       <!-- Pass P -->
       <rect x="590" y="322" width="114" height="58" rx="7" fill="var(--wf-card)" stroke="var(--wf-w)" stroke-width="1.5"></rect>
       <text x="647" y="341" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--wf-w)">Pass P (W)</text>
-      <text x="647" y="356" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">log₂(P) pass index</text>
+      <text x="647" y="356" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">log₂(p) pass index</text>
       <text x="647" y="369" text-anchor="middle" font-size="9.0" font-weight="600" fill="var(--wf-loop)">Scale P with size</text>
 
-      <text x="483" y="401" text-anchor="middle" font-size="9.3" fill="var(--wf-muted)">Reuses the same 13 generated tensors W every pass · scales passes 4 → 32+ on larger inputs</text>
+      <text x="483" y="401" text-anchor="middle" font-size="9.2" fill="var(--wf-muted)">Reuses all 14 tensors W every pass · loops on canvas [T_out] across 4 → 32+ passes</text>
 
       <!-- Arrow 2B -> 2C -->
       <line x1="720" y1="352" x2="748" y2="352" stroke="var(--wf-loop)" stroke-width="2" marker-end="url(#wf-arr-loop)"></line>
 
-      <!-- Card 2C: Predicted Output -->
+      <!-- Card 2C: Predicted Output [T_out] -->
       <rect x="754" y="288" width="180" height="128" rx="8" fill="var(--wf-panel)" stroke="var(--wf-line)" stroke-width="1.3"></rect>
-      <text x="844" y="307" text-anchor="middle" font-size="11.3" font-weight="700" fill="var(--wf-ink)">Predicted Output</text>
+      <text x="844" y="307" text-anchor="middle" font-size="11.1" font-weight="700" fill="var(--wf-ink)">Predicted [B, T_out, V]</text>
       <!-- 5x4 solved grid -->
       <g transform="translate(812, 317)">
         <rect x="0" y="0" width="11" height="11" fill="var(--wf-cell-seed)" rx="1.5"></rect>
@@ -736,13 +736,13 @@ body.quarto-dark .wsp-fig1 {
         <rect x="39" y="39" width="11" height="11" fill="var(--wf-cell-wall)" rx="1.5"></rect>
         <rect x="52" y="39" width="11" height="11" fill="var(--wf-cell-fill)" rx="1.5"></rect>
       </g>
-      <text x="844" y="387" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--wf-w)">Exact sequence or grid</text>
-      <text x="844" y="402" text-anchor="middle" font-size="9.0" fill="var(--wf-muted)">Chainable across rules</text>
+      <text x="844" y="387" text-anchor="middle" font-size="9.4" font-weight="600" fill="var(--wf-w)">Crops, moves, or 4× grids</text>
+      <text x="844" y="402" text-anchor="middle" font-size="8.9" fill="var(--wf-muted)">Piped across compiled rules</text>
     </svg>
   </div>
 
   <div class="wsp-fig1-caption">
-    <strong>Figure 1.</strong> <strong>Closed-loop synthesis of standalone looped Transformers.</strong> <strong>Step 1:</strong> A rotary cross-attention encoder pools variable-size 1D or 2D examples into full-rank rule slots <code>z</code>, decodes all thirteen bias-free target tensors <code>W</code>, and refines <code>z</code> across two forward simulation edits on the demonstrations without gradients. <strong>Step 2:</strong> The final standalone network loops across adaptive passes on new query tokens alone.
+    <strong>Figure 1.</strong> <strong>Closed-loop synthesis of standalone looped Transformers.</strong> <strong>Step 1:</strong> A rotary cross-attention encoder pools variable-size 1D or 2D examples into <code>S = 112</code> normalized rule slots <code>z</code>, decodes all 14 bias-free target tensors <code>W</code> via degree-1 orthogonal basis frames, and refines <code>z</code> across 1 draft + 2 gradient-free edits using tied rollout residuals <code>err = (y − p) @ E</code>. <strong>Step 2:</strong> A lightweight shape head initializes the query output canvas <code>[T_out]</code>, and the standalone 336K network loops adaptively on the query alone.
   </div>
 </div>
 
@@ -760,50 +760,58 @@ body.quarto-dark .wsp-fig1 {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Adapter hypernets</td>
-<td>T2L, SHINE <span class="citation" data-cites="t2l shine"><a href="#ref-t2l" role="doc-biblioref">[3]</a>, <a href="#ref-shine" role="doc-biblioref">[5]</a></span></td>
+<td>Adapter compilers</td>
+<td>T2L, SHINE, Tacit <span class="citation" data-cites="t2l shine tacit"><a href="#ref-t2l" role="doc-biblioref">[3]</a>, <a href="#ref-shine" role="doc-biblioref">[5]</a>, <a href="#ref-tacit" role="doc-biblioref">[7]</a></span></td>
 <td>Frozen LLM</td>
-<td>1 forward pass</td>
+<td>1 pass or edits</td>
 <td>Host attn</td>
 <td>Fixed</td>
 </tr>
 <tr class="even">
 <td>Checkpoint models</td>
-<td>SANE, Theta <span class="citation" data-cites="sane theta"><a href="#ref-sane" role="doc-biblioref">[7]</a>, <a href="#ref-theta" role="doc-biblioref">[8]</a></span></td>
+<td>SANE, Theta <span class="citation" data-cites="sane theta"><a href="#ref-sane" role="doc-biblioref">[8]</a>, <a href="#ref-theta" role="doc-biblioref">[9]</a></span></td>
 <td>Model zoo</td>
 <td>1 forward pass</td>
 <td>Fixed graph</td>
 <td>Fixed</td>
 </tr>
 <tr class="odd">
+<td>Synaptic meta-RNNs</td>
+<td>VSML <span class="citation" data-cites="kirsch2021vsml"><a href="#ref-kirsch2021vsml" role="doc-biblioref">[17]</a></span></td>
+<td>Meta-RNN</td>
+<td>Per-synapse RNN</td>
+<td>Fixed graph</td>
+<td>Recurrent</td>
+</tr>
+<tr class="even">
 <td>Loop scripting</td>
-<td>Looped WSP, Altum <span class="citation" data-cites="loopedwsp altum"><a href="#ref-loopedwsp" role="doc-biblioref">[14]</a>, <a href="#ref-altum" role="doc-biblioref">[15]</a></span></td>
-<td>None</td>
-<td>Code scripting</td>
+<td>Looped WSP, Altum <span class="citation" data-cites="loopedwsp altum"><a href="#ref-altum" role="doc-biblioref">[15]</a>, <a href="#ref-loopedwsp" role="doc-biblioref">[16]</a></span></td>
+<td>None or LLM</td>
+<td>Agent scripting</td>
 <td>Global attn</td>
 <td>Adaptive</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>1D hypernet</td>
-<td>ARC-1D Hypernet <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a></span></td>
+<td>ARC-1D Hypernet <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[12]</a></span></td>
 <td>None</td>
-<td>1 forward pass</td>
+<td>1 forward draft</td>
 <td>1D RoPE</td>
 <td>3 untied</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>Latent search</td>
-<td>LEO, LPN <span class="citation" data-cites="rusu2019leo macfarlane2024lpn"><a href="#ref-rusu2019leo" role="doc-biblioref">[18]</a>, <a href="#ref-macfarlane2024lpn" role="doc-biblioref">[19]</a></span></td>
+<td>LEO, LPN <span class="citation" data-cites="rusu2019leo macfarlane2024lpn"><a href="#ref-rusu2019leo" role="doc-biblioref">[21]</a>, <a href="#ref-macfarlane2024lpn" role="doc-biblioref">[22]</a></span></td>
 <td>Shared net</td>
 <td>Gradient search</td>
 <td>Task decoder</td>
 <td>Fixed</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><strong>Closed-loop WSP</strong></td>
 <td><strong>Proposed here</strong></td>
 <td><strong>None</strong></td>
-<td><strong>2 forward edits</strong></td>
+<td><strong>1 draft + 2 edits</strong></td>
 <td><strong>1D / 2D RoPE</strong></td>
 <td><strong>Adaptive</strong></td>
 </tr>
@@ -812,27 +820,24 @@ body.quarto-dark .wsp-fig1 {
 </section>
 <section id="closed-loop-synthesis-of-standalone-looped-weights" class="level2">
 <h2 class="anchored" data-anchor-id="closed-loop-synthesis-of-standalone-looped-weights">2. Closed-Loop Synthesis of Standalone Looped Weights</h2>
-<p>Our generator reads input-output example pairs of any length or grid shape without canvas padding or spatial convolutions. Within each pair, output tokens cross-attend to input tokens with rotary positions in one or two dimensions. One learned query per target hidden channel then pools across examples into scale-normalized rule slots. A full-rank bias-free bilinear decoder maps those slots to all thirteen target weight tensors. Those thirteen tensors parameterize embeddings, shared rotary attention and SwiGLU layers, four-stream routers <span class="citation" data-cites="zhu2025hc huang2026doneright1"><a href="#ref-zhu2025hc" role="doc-biblioref">[21]</a>, <a href="#ref-huang2026doneright1" role="doc-biblioref">[22]</a></span>, and the readout head.</p>
-<p>Emitting a multi-pass recurrent circuit in one blind shot forces the generator to invert loop dynamics internally. Instead, the generator runs draft weights forward on the example inputs and measures the token prediction residual. Cross-attending that residual back into the rule slots refines all thirteen tensors in two fast forward edits. No test-time gradients are computed, and the final standalone loop scales passes adaptively on the query <span class="citation" data-cites="huang2026doneright2 zhu2026doloops"><a href="#ref-huang2026doneright2" role="doc-biblioref">[23]</a>, <a href="#ref-zhu2026doloops" role="doc-biblioref">[24]</a></span>:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> compile_and_run(z, x_demos, y_demos, x_query, steps<span class="op">=</span><span class="dv">3</span>, passes<span class="op">=</span><span class="dv">16</span>):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># z: [B, D, D_gen] rule slots pooled via y_demos &lt;-&gt; x_demos RoPE cross-attn</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> step <span class="kw">in</span> <span class="bu">range</span>(steps):                   <span class="co"># 1 draft + 2 forward edits</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>        z <span class="op">=</span> F.rms_norm(z, (z.size(<span class="op">-</span><span class="dv">1</span>),))        <span class="co"># [B, D, D_gen] unit-scale slots</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        W <span class="op">=</span> {k: (u_proj[k](z).mT <span class="op">@</span> v_proj[k](z)) <span class="op">*</span> scale[k] <span class="cf">for</span> k <span class="kw">in</span> TARGET_13}</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> step <span class="op">&lt;</span> steps <span class="op">-</span> <span class="dv">1</span>:                    <span class="co"># 0 test-time gradients</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>            p   <span class="op">=</span> run_loop(x_demos, W, passes<span class="op">=</span><span class="dv">8</span>).softmax(<span class="op">-</span><span class="dv">1</span>)  <span class="co"># [B, K*T_y, V]</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>            err <span class="op">=</span> out_emb(y_demos) <span class="op">-</span> pred_proj(p)   <span class="co"># [B, K*T_y, D_gen] residual</span></span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>            z   <span class="op">=</span> z <span class="op">+</span> edit_attn(z, err, err)    <span class="co"># [B, D, D_gen] forward edit</span></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> run_loop(x_query, W, passes<span class="op">=</span>passes)  <span class="co"># [B, T_query, V] query logits</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<ul>
-<li><strong>Shape-agnostic pair alignment:</strong> Rotary cross-attention between output and input tokens captures non-local moves and size changes without pixel padding or convolutions.</li>
-<li><strong>Full-rank bias-free decoding:</strong> Orthogonal full-rank bilinear projections avoid low-rank bottlenecks while zero biases prevent background-frequency collapse <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a></span>.</li>
-<li><strong>Input-anchored four-stream looping:</strong> Keeping query tokens on stream zero separate from three working streams stabilizes rollouts beyond sixty-four passes <span class="citation" data-cites="huang2026doneright1 zhu2025hc"><a href="#ref-zhu2025hc" role="doc-biblioref">[21]</a>, <a href="#ref-huang2026doneright1" role="doc-biblioref">[22]</a></span>.</li>
-</ul>
+<p>Our generator reads few-shot pairs of any length or grid shape without canvas padding or spatial convolutions. Within each pair, output tokens cross-attend to input tokens using one- or two-dimensional rotary positions and normalized boundary coordinates. Learned queries pool across demonstrations into <code>112</code> normalized rule slots <code>z</code>, matching the target network’s <code>112</code>-channel width <code>D</code> for full-rank decoding. Pure degree-two slot products suffer rank-one slot collapse and stall at a quadratic saddle that predicts constant background tokens. Our degree-one linear decoder instead projects slots onto orthogonal basis frames, keeping zero-slot weights identically zero without a host while preserving first-order gradients. It emits fourteen bias-free tensors: token, sixteen-register scratchpad, normalized boundary-position, and logarithmic pass-index projections, plus two shared rotary QK-norm attention and SwiGLU layers. Generated four-stream routers anchor stream zero to query inputs while streams one to three carry working memory <span class="citation" data-cites="zhu2025hc huang2026doneright1"><a href="#ref-zhu2025hc" role="doc-biblioref">[24]</a>, <a href="#ref-huang2026doneright1" role="doc-biblioref">[25]</a></span> into the output head.</p>
+<p>Emitting a recurrent circuit in one blind shot forces the generator to invert multi-pass dynamics internally. Instead, the generator runs draft weights on blank demonstration canvases and projects prediction discrepancies through its tied output embedding. Tying this projection makes solved demonstration cells yield exact zero residual, preventing static target-label leakage across edits. Gating demonstration inputs by error magnitude under rotary cross-attention forces two gradient-free edits to target real rollout mistakes. At query time, a shape head predicts output dimensions from rule slots and example sizes, initializing a query canvas for multi-pass recurrent execution <span class="citation" data-cites="huang2026doneright2 zhu2026doloops"><a href="#ref-huang2026doneright2" role="doc-biblioref">[26]</a>, <a href="#ref-zhu2026doloops" role="doc-biblioref">[27]</a></span>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> compile_and_run(z, x_demos, y_onehot, x_query, steps<span class="op">=</span><span class="dv">3</span>, passes<span class="op">=</span><span class="dv">16</span>):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># z: [B, S, D_gen] (S=112 slots = D=112 width); P[k], Q[k]: ortho bases</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> step <span class="kw">in</span> <span class="bu">range</span>(steps):                            <span class="co"># 1 draft + 2 edits</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>        z <span class="op">=</span> F.rms_norm(z, (z.size(<span class="op">-</span><span class="dv">1</span>),))                 <span class="co"># [B, S, D_gen]</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>        W <span class="op">=</span> {k: (u_proj[k](z).mT <span class="op">@</span> Q[k] <span class="op">+</span> P[k] <span class="op">@</span> v_proj[k](z)) <span class="op">*</span> scale[k]</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>             <span class="cf">for</span> k <span class="kw">in</span> TARGET_14}                         <span class="co"># W(0)=0, full rank</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> step <span class="op">&lt;</span> steps <span class="op">-</span> <span class="dv">1</span>:                             <span class="co"># 0 test-time grads</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>            p   <span class="op">=</span> run_loop(x_demos, canvas_like(y_onehot), W, <span class="dv">8</span>).softmax(<span class="op">-</span><span class="dv">1</span>)</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>            err <span class="op">=</span> (y_onehot <span class="op">-</span> p) <span class="op">@</span> out_emb.weight        <span class="co"># 0 on solved cells</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            z   <span class="op">=</span> z <span class="op">+</span> edit_attn(z, err, x_demos, gate<span class="op">=</span>(y_onehot <span class="op">-</span> p).<span class="bu">abs</span>())</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    canvas <span class="op">=</span> init_output_canvas(z, x_query)              <span class="co"># [B, T_out] canvas</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> run_loop(x_query, canvas, W, passes<span class="op">=</span>passes)   <span class="co"># [B, T_out, V]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="equal-budget-experiment-schema-and-locked-in-dataset" class="level2">
-<h2 class="anchored" data-anchor-id="equal-budget-experiment-schema-and-locked-in-dataset">3. Equal-Budget Experiment Schema and Locked-In Dataset</h2>
-<p>To isolate closed-loop synthesis cleanly, we evaluate five parameter-matched arms trained on the exact same procedural stream. Table 2 contrasts looped in-context learning, fixed-depth and cellular generators, and open-loop versus closed-loop weight synthesis:</p>
+<section id="equal-budget-experiment-schema-and-two-stage-protocol" class="level2">
+<h2 class="anchored" data-anchor-id="equal-budget-experiment-schema-and-two-stage-protocol">3. Equal-Budget Experiment Schema and Two-Stage Protocol</h2>
+<p>We evaluate five <code>17M</code>-parameter arms, pairing a two-layer width-<code>352</code> generator with <code>112</code> slots against a <code>17M</code> <strong>Sparse Looped ICL</strong> baseline using hub-and-spoke demonstration attention <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[19]</a></span>. Table 2 contrasts all five arms, reporting episode-matched and FLOP-matched checkpoints trained with <strong>Muon</strong> <span class="citation" data-cites="jordan2024muon"><a href="#ref-jordan2024muon" role="doc-biblioref">[28]</a></span> on matrices and <strong>AdamW</strong> on embeddings:</p>
 <table class="caption-top table">
 <caption>Five equal-budget arms isolating weight compilation, target recurrence, global attention, and closed-loop forward editing.</caption>
 <thead>
@@ -840,111 +845,135 @@ body.quarto-dark .wsp-fig1 {
 <th>Experiment Arm</th>
 <th>Target Network</th>
 <th>Compile Steps</th>
-<th>Reach</th>
+<th>Spatial Reach</th>
 <th>Hypothesis Isolated</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Matched Looped ICL</td>
-<td>17M shared loop <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[16]</a></span></td>
+<td>Sparse Looped ICL</td>
+<td>17M shared loop <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[19]</a></span></td>
 <td>None</td>
-<td>Demos + query</td>
-<td>Cross-demo attention dilution</td>
+<td>Hub-spoke pairs</td>
+<td>Zero-gradient looped ICL</td>
 </tr>
 <tr class="even">
 <td>3-Layer Hypernet</td>
-<td>3 untied layers <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a></span></td>
-<td>1 forward step</td>
+<td>3 untied layers <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[12]</a></span></td>
+<td>1 forward draft</td>
 <td>Global RoPE</td>
 <td>Fixed depth on compositions</td>
 </tr>
 <tr class="odd">
 <td>Local Hyper-NCA</td>
-<td>Local cellular loop <span class="citation" data-cites="guichard2025arcnca"><a href="#ref-guichard2025arcnca" role="doc-biblioref">[20]</a></span></td>
-<td>3 forward steps</td>
+<td>Local cellular loop <span class="citation" data-cites="guichard2025arcnca"><a href="#ref-guichard2025arcnca" role="doc-biblioref">[23]</a></span></td>
+<td>1 draft + 2 edits</td>
 <td>Local window</td>
 <td>Global vs local reach</td>
 </tr>
 <tr class="even">
 <td>Open-Loop Synthesis</td>
-<td>336K 13-tensor loop</td>
-<td>1 forward step</td>
+<td>336K 14-tensor loop</td>
+<td>1 forward draft</td>
 <td>Global RoPE</td>
 <td>One-shot blind compilation</td>
 </tr>
 <tr class="odd">
 <td><strong>Closed-Loop Synthesis</strong></td>
-<td><strong>336K 13-tensor loop</strong></td>
-<td><strong>3 forward steps</strong></td>
+<td><strong>336K 14-tensor loop</strong></td>
+<td><strong>1 draft + 2 edits</strong></td>
 <td><strong>Global RoPE</strong></td>
 <td><strong>Forward simulate-and-edit</strong></td>
 </tr>
 </tbody>
 </table>
-<p>Pretraining uses only the 400 <strong>Re-ARC</strong> training-split generators <span class="citation" data-cites="hodel2024rearc"><a href="#ref-hodel2024rearc" role="doc-biblioref">[25]</a></span> and procedural <strong>ARC-1D</strong> transducers <span class="citation" data-cites="xu2024arc1d arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a>, <a href="#ref-xu2024arc1d" role="doc-biblioref">[26]</a></span>, with zero evaluation overlap. Procedural sequence rules span shifts, reversals, non-local reflections, reachability, and crops, applying two distinct rules per input batch. Generator matrices train with <strong>Muon</strong> <span class="citation" data-cites="jordan2024muon"><a href="#ref-jordan2024muon" role="doc-biblioref">[27]</a></span>, while token embeddings and vector parameters train with <strong>AdamW</strong>. Held-out evaluation first tests <strong>ARC-1D</strong> two-step compositions <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[11]</a></span> plus zero-shot weight chaining across two separately compiled networks. We also evaluate four-fold size extrapolation with adaptive pass scaling, alongside held-out <strong>ConceptARC</strong> <span class="citation" data-cites="moskvichev2023conceptarc"><a href="#ref-moskvichev2023conceptarc" role="doc-biblioref">[28]</a></span> and <strong>ARC-AGI-1</strong> <span class="citation" data-cites="chollet2019arc"><a href="#ref-chollet2019arc" role="doc-biblioref">[29]</a></span> tasks.</p>
+<p>Each batch pairs every sampled input with two different rules so the encoder cannot guess the transformation from input tokens alone. Stage 1 budgets <code>2.5</code> A100-hours per arm on <strong>ARC-1D</strong> <span class="citation" data-cites="xu2024arc1d arc1d"><a href="#ref-arc1d" role="doc-biblioref">[12]</a>, <a href="#ref-xu2024arc1d" role="doc-biblioref">[29]</a></span> and procedural one- and two-dimensional relational rules up to <code>16x16</code> grids. Those rules span shifts, reflections, flood-fill reachability, pointer chasing, and shape-changing crops. Advancing to Stage 2 requires exceeding fifty percent on two-step <strong>ARC-1D</strong> compositions and beating a counterfactual uniform-prediction edit baseline by ten points. On compositions, we test both direct compilation from composed demonstrations and sequential execution piping across two separately compiled weight dictionaries. Stage 2 then budgets eight A100-hours per arm on combinatorially composed <strong>Re-ARC</strong> tasks from 400 training generators <span class="citation" data-cites="hodel2024rearc kirsch2022gpicl"><a href="#ref-hodel2024rearc" role="doc-biblioref">[30]</a>, <a href="#ref-kirsch2022gpicl" role="doc-biblioref">[31]</a></span> with zero evaluation overlap. Held-out evaluation measures <strong>ConceptARC</strong> <span class="citation" data-cites="moskvichev2023conceptarc"><a href="#ref-moskvichev2023conceptarc" role="doc-biblioref">[32]</a></span>, two-step <strong>Re-ARC</strong> compositions, four-fold size extrapolation with adaptive passes, and the public <strong>ARC-AGI-1</strong> evaluation split <span class="citation" data-cites="chollet2019arc"><a href="#ref-chollet2019arc" role="doc-biblioref">[33]</a></span>.</p>
 </section>
 <section id="appendix" class="level2">
 <h2 class="anchored" data-anchor-id="appendix">Appendix</h2>
-<p>Table A1 lists the shared dimensions, training schedule, and single-GPU reproducibility protocol across all five experiment arms:</p>
+<p>Table A1 lists the shared dimensions, counterfactual gates, and two-stage compute protocol across all five arms:</p>
 <table class="caption-top table">
-<caption>Shared model dimensions, training schedule, and single-GPU reproducibility protocol across all five experiment arms.</caption>
+<caption>Shared model dimensions, counterfactual validation gates, and two-stage reproducibility protocol across all five arms.</caption>
 <thead>
 <tr class="header">
 <th>Setting</th>
-<th>Fixed Value</th>
-<th>Arms</th>
-<th>Protocol Role</th>
+<th>Value</th>
+<th>Active Arms</th>
+<th>Role</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
 <td>Standalone Target</td>
-<td>336K params, 13 tensors</td>
+<td>336K, 14 tensors</td>
 <td>4 synthesis arms</td>
-<td>Width 112, 2 shared layers, 4 streams</td>
+<td>Width 112, 4 streams</td>
 </tr>
 <tr class="even">
-<td>Weight Generator</td>
-<td>17M params, 112 slots</td>
+<td>Target Projections</td>
+<td>Tok, 16-reg, pos, pass</td>
 <td>4 synthesis arms</td>
-<td>Width 384 RoPE encoder, bilinear decoder</td>
+<td>Boundary + log2 pass</td>
 </tr>
 <tr class="odd">
-<td>Looped ICL Baseline</td>
+<td>Weight Generator</td>
+<td>17M, width 352</td>
+<td>4 synthesis arms</td>
+<td>2 layers, 112 slots</td>
+</tr>
+<tr class="even">
+<td>Basis Decoder</td>
+<td>Degree-1 ortho frames</td>
+<td>4 synthesis arms</td>
+<td>Full rank, zero bias</td>
+</tr>
+<tr class="odd">
+<td>Sparse Looped ICL</td>
 <td>17M shared loop</td>
 <td>Looped ICL</td>
-<td>Matched loop over demos plus query</td>
+<td>Hub-spoke demo attn <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[19]</a></span></td>
 </tr>
 <tr class="even">
-<td>Closed-Loop Editing</td>
-<td>1 draft, 2 edits, 8-pass sim</td>
+<td>Closed-Loop Edits</td>
+<td>1 draft + 2 edits</td>
 <td>Closed-Loop, NCA</td>
-<td>Detached residual edit, zero gradients</td>
+<td>Tied residual, 8 passes</td>
 </tr>
 <tr class="odd">
+<td>Counterfactual Check</td>
+<td>Fake uniform p</td>
+<td>Closed-Loop</td>
+<td>10+ pt true-p margin</td>
+</tr>
+<tr class="even">
 <td>Supervised Passes</td>
-<td>Passes 1, 2, 4, 8, 16, 24</td>
+<td>Passes 1 to 24</td>
 <td>4 looped arms</td>
-<td>Log-spaced multi-pass cross-entropy</td>
-</tr>
-<tr class="even">
-<td>Pretraining Stream</td>
-<td>400 Re-ARC plus ARC-1D</td>
-<td>All 5 arms</td>
-<td>Two distinct rules per input batch</td>
+<td>Log-spaced loss</td>
 </tr>
 <tr class="odd">
-<td>Optimizer Split</td>
-<td>Muon 2.5e-3, AdamW 5e-4</td>
+<td>Stage 1 Budget</td>
+<td>2.5 A100-hrs / arm</td>
 <td>All 5 arms</td>
-<td>Orthogonal matrix plus embedding updates <span class="citation" data-cites="jordan2024muon"><a href="#ref-jordan2024muon" role="doc-biblioref">[27]</a></span></td>
+<td>ARC-1D + 16x16 rules</td>
 </tr>
 <tr class="even">
-<td>Compute Budget</td>
-<td>1x 80 GB A100, 8 hours</td>
+<td>Stage 1 Gate</td>
+<td>50%+ 2-step ARC-1D</td>
+<td>Closed-Loop</td>
+<td>Gate before Stage 2</td>
+</tr>
+<tr class="odd">
+<td>Stage 2 Budget</td>
+<td>8 A100-hrs / arm</td>
 <td>All 5 arms</td>
-<td>BF16 matmuls, FP32 norm, 4-pass ckpt</td>
+<td>Composed 400 Re-ARC <span class="citation" data-cites="hodel2024rearc"><a href="#ref-hodel2024rearc" role="doc-biblioref">[30]</a></span></td>
+</tr>
+<tr class="even">
+<td>Parity Checkpoints</td>
+<td>Episode + FLOP matched</td>
+<td>All 5 arms</td>
+<td>Muon 2.5e-3, AdamW 5e-4 <span class="citation" data-cites="jordan2024muon"><a href="#ref-jordan2024muon" role="doc-biblioref">[28]</a></span></td>
 </tr>
 </tbody>
 </table>
@@ -972,74 +1001,86 @@ body.quarto-dark .wsp-fig1 {
 <div id="ref-stage" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[6] </div><div class="csl-right-inline">M. S. Ahmed, C. Li, J. Wang, and R. Huang, <span>“<span>STAGE</span>: Scaling task-specific <span>LoRA</span> generation from few-shot examples,”</span> in <em>International conference on learning representations (ICLR)</em>, 2027. Available: <a href="https://arxiv.org/abs/2612.32024">https://arxiv.org/abs/2612.32024</a></div>
 </div>
+<div id="ref-tacit" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">Z. Gu <em>et al.</em>, <span>“<span>Tacit</span>: Learning to learn from a poor gradient for forward-only document internalization.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.23880">https://arxiv.org/abs/2612.23880</a></div>
+</div>
 <div id="ref-sane" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">K. Schürholt, M. W. Mahoney, and D. Borth, <span>“Towards scalable and versatile weight space learning,”</span> in <em>Proceedings of the 41st international conference on machine learning (ICML)</em>, 2024. Available: <a href="https://arxiv.org/abs/2406.09997">https://arxiv.org/abs/2406.09997</a></div>
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">K. Schürholt, M. W. Mahoney, and D. Borth, <span>“Towards scalable and versatile weight space learning,”</span> in <em>Proceedings of the 41st international conference on machine learning (ICML)</em>, 2024. Available: <a href="https://arxiv.org/abs/2406.09997">https://arxiv.org/abs/2406.09997</a></div>
 </div>
 <div id="ref-theta" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">B. Knyazev <em>et al.</em>, <span>“<span>Theta</span>: A foundation model of neural networks.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.25075">https://arxiv.org/abs/2612.25075</a></div>
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">B. Knyazev <em>et al.</em>, <span>“<span>Theta</span>: A foundation model of neural networks.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.25075">https://arxiv.org/abs/2612.25075</a></div>
 </div>
 <div id="ref-wslsurvey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">X. Han <em>et al.</em>, <span>“A survey of weight space learning: Understanding, representation, and generation.”</span> 2026. Available: <a href="https://arxiv.org/abs/2603.10090">https://arxiv.org/abs/2603.10090</a></div>
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">X. Han <em>et al.</em>, <span>“A survey of weight space learning: Understanding, representation, and generation.”</span> 2026. Available: <a href="https://arxiv.org/abs/2603.10090">https://arxiv.org/abs/2603.10090</a></div>
 </div>
 <div id="ref-lim2024gmn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">D. Lim, H. Maron, M. T. Law, J. Lorraine, and J. Lucas, <span>“Graph metanetworks for processing diverse neural architectures,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://openreview.net/forum?id=ijK5hyxs0n">https://openreview.net/forum?id=ijK5hyxs0n</a></div>
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">D. Lim, H. Maron, M. T. Law, J. Lorraine, and J. Lucas, <span>“Graph metanetworks for processing diverse neural architectures,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://openreview.net/forum?id=ijK5hyxs0n">https://openreview.net/forum?id=ijK5hyxs0n</a></div>
 </div>
 <div id="ref-arc1d" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">F. J. Fehr and P. Torr, <span>“On-the-fly weight generation: A hypernetwork proof of concept on <span>ARC-1D</span>,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://arxiv.org/abs/2610.00820">https://arxiv.org/abs/2610.00820</a></div>
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">F. J. Fehr and P. Torr, <span>“On-the-fly weight generation: A hypernetwork proof of concept on <span>ARC-1D</span>,”</span> in <em>NeurIPS workshop on neural network artifacts as a new data modality</em>, 2026. Available: <a href="https://arxiv.org/abs/2610.00820">https://arxiv.org/abs/2610.00820</a></div>
 </div>
 <div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
 </div>
 <div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
-</div>
-<div id="ref-loopedwsp" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">A. Elsayed, A. Heakl, A. Shaker, F. Khan, and S. Khan, <span>“Looped weight-space programming: <span>LLM</span>-written transformers for long algorithmic reasoning.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.41432">https://arxiv.org/abs/2612.41432</a></div>
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
 </div>
 <div id="ref-altum" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[15] </div><div class="csl-right-inline">J. Fan <em>et al.</em>, <span>“Language models can manufacture and scale looped transformers via weight rewriting.”</span> 2026. Available: <a href="https://arxiv.org/abs/2611.38273">https://arxiv.org/abs/2611.38273</a></div>
 </div>
+<div id="ref-loopedwsp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">A. Elsayed, A. Heakl, A. Shaker, F. Khan, and S. Khan, <span>“Looped weight-space programming: <span>LLM</span>-written transformers for long algorithmic reasoning.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.41432">https://arxiv.org/abs/2612.41432</a></div>
+</div>
+<div id="ref-kirsch2021vsml" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">L. Kirsch and J. Schmidhuber, <span>“Meta learning backpropagation and improving it,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2021. Available: <a href="https://arxiv.org/abs/2012.14905">https://arxiv.org/abs/2012.14905</a></div>
+</div>
+<div id="ref-marino2018iterative" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">J. Marino, Y. Yue, and S. Mandt, <span>“Iterative amortized inference,”</span> in <em>Proceedings of the 35th international conference on machine learning (ICML)</em>, 2018. Available: <a href="https://arxiv.org/abs/1807.09356">https://arxiv.org/abs/1807.09356</a></div>
+</div>
 <div id="ref-vakde2026mdlarc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[16] </div><div class="csl-right-inline">M. Vakde, <span>“Looped <span class="nocase">mdlARC</span>: 37% on <span>ARC-AGI-2</span> <span>Kaggle</span> with a 100<span>M</span> <span>Transformer</span> trained from scratch.”</span> ARC Prize 2026 Paper Track (2nd Place), Dec. 2026. Available: <a href="https://mvakde.github.io/blog/looped-mdlarc/">https://mvakde.github.io/blog/looped-mdlarc/</a></div>
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">M. Vakde, <span>“Looped <span class="nocase">mdlARC</span>: 37% on <span>ARC-AGI-2</span> <span>Kaggle</span> with a 100<span>M</span> <span>Transformer</span> trained from scratch.”</span> ARC Prize 2026 Paper Track (2nd Place), Dec. 2026. Available: <a href="https://mvakde.github.io/blog/looped-mdlarc/">https://mvakde.github.io/blog/looped-mdlarc/</a></div>
 </div>
 <div id="ref-vonoswald2023mesa" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[17] </div><div class="csl-right-inline">J. von Oswald <em>et al.</em>, <span>“Transformers learn in-context by gradient descent,”</span> in <em>Proceedings of the 40th international conference on machine learning (ICML)</em>, 2023. Available: <a href="https://arxiv.org/abs/2212.07677">https://arxiv.org/abs/2212.07677</a></div>
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">J. von Oswald <em>et al.</em>, <span>“Transformers learn in-context by gradient descent,”</span> in <em>Proceedings of the 40th international conference on machine learning (ICML)</em>, 2023. Available: <a href="https://arxiv.org/abs/2212.07677">https://arxiv.org/abs/2212.07677</a></div>
 </div>
 <div id="ref-rusu2019leo" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[18] </div><div class="csl-right-inline">A. A. Rusu <em>et al.</em>, <span>“Meta-learning with latent embedding optimization,”</span> in <em>International conference on learning representations (ICLR)</em>, 2019. Available: <a href="https://openreview.net/forum?id=BJgklhAcK7">https://openreview.net/forum?id=BJgklhAcK7</a></div>
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">A. A. Rusu <em>et al.</em>, <span>“Meta-learning with latent embedding optimization,”</span> in <em>International conference on learning representations (ICLR)</em>, 2019. Available: <a href="https://openreview.net/forum?id=BJgklhAcK7">https://openreview.net/forum?id=BJgklhAcK7</a></div>
 </div>
 <div id="ref-macfarlane2024lpn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[19] </div><div class="csl-right-inline">M. V. Macfarlane and C. Bonnet, <span>“Searching latent program spaces.”</span> 2024. Available: <a href="https://arxiv.org/abs/2411.08706">https://arxiv.org/abs/2411.08706</a></div>
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">M. V. Macfarlane and C. Bonnet, <span>“Searching latent program spaces.”</span> 2024. Available: <a href="https://arxiv.org/abs/2411.08706">https://arxiv.org/abs/2411.08706</a></div>
 </div>
 <div id="ref-guichard2025arcnca" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">E. Guichard, C. Reinke, E. Randazzo, and M. Sandler, <span>“<span>ARC-NCA</span>: Towards developmental solutions to the abstraction and reasoning corpus.”</span> 2025. Available: <a href="https://arxiv.org/abs/2505.08775">https://arxiv.org/abs/2505.08775</a></div>
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">E. Guichard, C. Reinke, E. Randazzo, and M. Sandler, <span>“<span>ARC-NCA</span>: Towards developmental solutions to the abstraction and reasoning corpus.”</span> 2025. Available: <a href="https://arxiv.org/abs/2505.08775">https://arxiv.org/abs/2505.08775</a></div>
 </div>
 <div id="ref-zhu2025hc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[21] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">D. Zhu <em>et al.</em>, <span>“Hyper-connections,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2409.19606">https://arxiv.org/abs/2409.19606</a></div>
 </div>
 <div id="ref-huang2026doneright1" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[22] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>I</span>: Topology, input injection, and recurrent-state design,”</span> <em>arXiv preprint arXiv:2610.23036</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.23036">https://arxiv.org/abs/2610.23036</a></div>
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>I</span>: Topology, input injection, and recurrent-state design,”</span> <em>arXiv preprint arXiv:2610.23036</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.23036">https://arxiv.org/abs/2610.23036</a></div>
 </div>
 <div id="ref-huang2026doneright2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[23] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>II</span>: Rethinking at fixed points,”</span> <em>arXiv preprint arXiv:2610.06833</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06833">https://arxiv.org/abs/2610.06833</a></div>
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>II</span>: Rethinking at fixed points,”</span> <em>arXiv preprint arXiv:2610.06833</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06833">https://arxiv.org/abs/2610.06833</a></div>
 </div>
 <div id="ref-zhu2026doloops" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[24] </div><div class="csl-right-inline">S. Zhu, Z. Jin, S. Huang, and J. You, <span>“Do loops count as reasoning steps? On the nature of recurrence in pretrained looped language models.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.25599">https://arxiv.org/abs/2612.25599</a></div>
-</div>
-<div id="ref-hodel2024rearc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">M. Hodel, <span>“Addressing the abstraction and reasoning corpus via procedural example generation.”</span> 2024. Available: <a href="https://arxiv.org/abs/2404.07353">https://arxiv.org/abs/2404.07353</a></div>
-</div>
-<div id="ref-xu2024arc1d" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">Y. Xu, W. Li, P. Vaezipoor, S. Sanner, and E. B. Khalil, <span>“<span>LLMs</span> and the abstraction and reasoning corpus: Successes, failures, and the importance of object-based representations,”</span> <em>Transactions on Machine Learning Research (TMLR)</em>, 2024, Available: <a href="https://openreview.net/forum?id=E8m8oySvPJ">https://openreview.net/forum?id=E8m8oySvPJ</a></div>
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">S. Zhu, Z. Jin, S. Huang, and J. You, <span>“Do loops count as reasoning steps? On the nature of recurrence in pretrained looped language models.”</span> 2026. Available: <a href="https://arxiv.org/abs/2612.25599">https://arxiv.org/abs/2612.25599</a></div>
 </div>
 <div id="ref-jordan2024muon" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">K. Jordan <em>et al.</em>, <span>“Muon: An optimizer for hidden layers in neural networks.”</span> 2024. Available: <a href="https://kellerjordan.github.io/posts/muon/">https://kellerjordan.github.io/posts/muon/</a></div>
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">K. Jordan <em>et al.</em>, <span>“Muon: An optimizer for hidden layers in neural networks.”</span> 2024. Available: <a href="https://kellerjordan.github.io/posts/muon/">https://kellerjordan.github.io/posts/muon/</a></div>
+</div>
+<div id="ref-xu2024arc1d" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">Y. Xu, W. Li, P. Vaezipoor, S. Sanner, and E. B. Khalil, <span>“<span>LLMs</span> and the abstraction and reasoning corpus: Successes, failures, and the importance of object-based representations,”</span> <em>Transactions on Machine Learning Research (TMLR)</em>, 2024, Available: <a href="https://openreview.net/forum?id=E8m8oySvPJ">https://openreview.net/forum?id=E8m8oySvPJ</a></div>
+</div>
+<div id="ref-hodel2024rearc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">M. Hodel, <span>“Addressing the abstraction and reasoning corpus via procedural example generation.”</span> 2024. Available: <a href="https://arxiv.org/abs/2404.07353">https://arxiv.org/abs/2404.07353</a></div>
+</div>
+<div id="ref-kirsch2022gpicl" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">L. Kirsch, J. Harrison, J. Sohl-Dickstein, and L. Metz, <span>“General-purpose in-context learning by meta-learning transformers.”</span> 2022. Available: <a href="https://arxiv.org/abs/2212.04458">https://arxiv.org/abs/2212.04458</a></div>
 </div>
 <div id="ref-moskvichev2023conceptarc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">A. Moskvichev, V. V. Odouard, and M. Mitchell, <span>“The <span>ConceptARC</span> benchmark: Evaluating understanding and generalization in the <span>ARC</span> domain,”</span> <em>Transactions on Machine Learning Research (TMLR)</em>, 2023, Available: <a href="https://arxiv.org/abs/2305.07141">https://arxiv.org/abs/2305.07141</a></div>
+<div class="csl-left-margin">[32] </div><div class="csl-right-inline">A. Moskvichev, V. V. Odouard, and M. Mitchell, <span>“The <span>ConceptARC</span> benchmark: Evaluating understanding and generalization in the <span>ARC</span> domain,”</span> <em>Transactions on Machine Learning Research (TMLR)</em>, 2023, Available: <a href="https://arxiv.org/abs/2305.07141">https://arxiv.org/abs/2305.07141</a></div>
 </div>
 <div id="ref-chollet2019arc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">F. Chollet, <span>“On the measure of intelligence,”</span> <em>arXiv preprint arXiv:1911.01547</em>, 2019, Available: <a href="https://arxiv.org/abs/1911.01547">https://arxiv.org/abs/1911.01547</a></div>
+<div class="csl-left-margin">[33] </div><div class="csl-right-inline">F. Chollet, <span>“On the measure of intelligence,”</span> <em>arXiv preprint arXiv:1911.01547</em>, 2019, Available: <a href="https://arxiv.org/abs/1911.01547">https://arxiv.org/abs/1911.01547</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
