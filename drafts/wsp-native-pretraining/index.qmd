@@ -25,14 +25,14 @@ format:
 
 ::: {.abstract-box}
 [Abstract]{.abstract-label}
-Most weight generators attach adapters to a frozen backbone, leaving unclear whether weights encode an algorithm or steer pretrained features. Fixed-depth hypernetworks generate standalone networks for simple sequence puzzles, yet collapse on composed rules, while hand-coded loops need slow scripting. We propose a closed-loop weight generator that compiles input-output examples into all thirteen weight tensors of a standalone looped Transformer. Before touching the test query, the generator runs draft weights on the examples, reads prediction errors, and edits weights without gradients. We test closed-loop synthesis against looped in-context models, cellular automata, and fixed-depth hypernetworks across ARC-1D compositions, size extrapolation, ConceptARC, and ARC-AGI-1.
+Most weight generators attach adapters to a frozen backbone, leaving unclear whether weights encode an algorithm or steer pretrained features. One-shot hypernetworks drop the host on simple sequences, yet fail on composed rules because blind emission cannot invert recurrent dynamics. We propose closed-loop weight-space pretraining, compiling few-shot examples into all fourteen bias-free tensors of a standalone looped Transformer. Before touching the query, the generator runs draft weights on the demonstrations, reads tied prediction errors, and applies two gradient-free edits. A gated two-stage protocol compares closed-loop synthesis against sparse looped in-context learning, cellular automata, and fixed-depth hypernetworks across ARC-1D, ConceptARC, and ARC-AGI-1.
 :::
 
 ## 1. Motivation and Related Work
 
-**Weight-space pretraining** treats neural network weights as a direct generative output [@ha2017hypernetworks; @wspnotrans]. Adapter hypernetworks still lean on a frozen billion-parameter host [@t2l; @d2l; @shine; @stage]. Checkpoint generators drop the host, yet need thousands of saved models [@sane; @theta; @wslsurvey] and permutation alignment [@lim2024gmn]. Without a host, Fehr and Torr [@arc1d] generate bias-free three-layer networks directly from **ARC-1D** examples. However, their additive token encoding and fixed three-layer depth drop to one percent on two-step compositions.
+**Weight-space pretraining** treats weights as generative outputs [@ha2017hypernetworks; @wspnotrans], yet feed-forward [@t2l; @d2l; @shine], flow-matched [@stage], and iterative **Tacit** [@tacit] adapter compilers still steer a frozen host. Checkpoint generators drop the host, but need saved model zoos [@sane; @theta; @wslsurvey] and permutation alignment [@lim2024gmn]. Without a host, Fehr and Torr [@arc1d] train bias-free three-layer hypernetworks with **Muon** on **ARC-1D**, dropping to one percent on two-step compositions. They leave looped specialists open; we compile standalone looped weights by pairing rotary input-output alignment with two gradient-free forward edits.
 
-Weight-tied looped Transformers [@saunshi2025looped; @geiping2025huginn] shrink the weight space while scaling test-time depth with problem size. Constructive coding in **Looped WSP** [@loopedwsp; @altum] proves tiny loops express length-generalizing algorithms, yet requires minutes of scripting per task. Multi-grid looped in-context models [@vakde2026mdlarc; @vonoswald2023mesa] instead re-attend across every example token on every recurrent pass. Meanwhile, latent program search [@rusu2019leo; @macfarlane2024lpn] runs test-time backpropagation, and neural cellular automata [@guichard2025arcnca] restrict updates to local neighbors. Figure 1 outlines our closed-loop forward synthesis flow, and Table 1 contrasts the six paradigms:
+Weight-tied loops [@saunshi2025looped; @geiping2025huginn] scale depth with input size, yet agentic weight scripting either edits a trained looped model [@altum] or hand-codes one circuit per task [@loopedwsp]. Unlike **VSML** [@kirsch2021vsml], which runs a recurrent cell at every synapse, two amortized edits [@marino2018iterative] export plain dense matrices with zero query-time overhead. **Looped mdlARC** [@vakde2026mdlarc] combines hub-and-spoke demonstration attention with test-time gradient tuning, whereas we test its zero-gradient looped backbone [@vonoswald2023mesa] directly against standalone weight compilation. Meanwhile, latent search [@rusu2019leo; @macfarlane2024lpn] requires test-time backpropagation, and cellular automata [@guichard2025arcnca] restrict updates to local neighbors. Figure 1 outlines our closed-loop flow, and Table 1 contrasts neighboring paradigms:
 
 ```{=html}
 {{< include _figure1_wsp.html >}}
@@ -40,67 +40,70 @@ Weight-tied looped Transformers [@saunshi2025looped; @geiping2025huginn] shrink 
 
 | Paradigm | Prior Works | Host | Test Update | Reach | Depth |
 |---|---|---|---|---|---|
-| Adapter hypernets | T2L, SHINE [@t2l; @shine] | Frozen LLM | 1 forward pass | Host attn | Fixed |
+| Adapter compilers | T2L, SHINE, Tacit [@t2l; @shine; @tacit] | Frozen LLM | 1 pass or edits | Host attn | Fixed |
 | Checkpoint models | SANE, Theta [@sane; @theta] | Model zoo | 1 forward pass | Fixed graph | Fixed |
-| Loop scripting | Looped WSP, Altum [@loopedwsp; @altum] | None | Code scripting | Global attn | Adaptive |
-| 1D hypernet | ARC-1D Hypernet [@arc1d] | None | 1 forward pass | 1D RoPE | 3 untied |
+| Synaptic meta-RNNs | VSML [@kirsch2021vsml] | Meta-RNN | Per-synapse RNN | Fixed graph | Recurrent |
+| Loop scripting | Looped WSP, Altum [@loopedwsp; @altum] | None or LLM | Agent scripting | Global attn | Adaptive |
+| 1D hypernet | ARC-1D Hypernet [@arc1d] | None | 1 forward draft | 1D RoPE | 3 untied |
 | Latent search | LEO, LPN [@rusu2019leo; @macfarlane2024lpn] | Shared net | Gradient search | Task decoder | Fixed |
-| **Closed-loop WSP** | **Proposed here** | **None** | **2 forward edits** | **1D / 2D RoPE** | **Adaptive** |
+| **Closed-loop WSP** | **Proposed here** | **None** | **1 draft + 2 edits** | **1D / 2D RoPE** | **Adaptive** |
 
 : Comparison of weight generation and latent adaptation paradigms across host dependence, test-time updates, and target depth.
 
 ## 2. Closed-Loop Synthesis of Standalone Looped Weights
 
-Our generator reads input-output example pairs of any length or grid shape without canvas padding or spatial convolutions. Within each pair, output tokens cross-attend to input tokens with rotary positions in one or two dimensions. One learned query per target hidden channel then pools across examples into scale-normalized rule slots. A full-rank bias-free bilinear decoder maps those slots to all thirteen target weight tensors. Those thirteen tensors parameterize embeddings, shared rotary attention and SwiGLU layers, four-stream routers [@zhu2025hc; @huang2026doneright1], and the readout head.
+Our generator reads few-shot pairs of any length or grid shape without canvas padding or spatial convolutions. Within each pair, output tokens cross-attend to input tokens using one- or two-dimensional rotary positions and normalized boundary coordinates. Learned queries pool across demonstrations into `112` normalized rule slots `z`, matching the target network's `112`-channel width `D` for full-rank decoding. Pure degree-two slot products suffer rank-one slot collapse and stall at a quadratic saddle that predicts constant background tokens. Our degree-one linear decoder instead projects slots onto orthogonal basis frames, keeping zero-slot weights identically zero without a host while preserving first-order gradients. It emits fourteen bias-free tensors: token, sixteen-register scratchpad, normalized boundary-position, and logarithmic pass-index projections, plus two shared rotary QK-norm attention and SwiGLU layers. Generated four-stream routers anchor stream zero to query inputs while streams one to three carry working memory [@zhu2025hc; @huang2026doneright1] into the output head.
 
-Emitting a multi-pass recurrent circuit in one blind shot forces the generator to invert loop dynamics internally. Instead, the generator runs draft weights forward on the example inputs and measures the token prediction residual. Cross-attending that residual back into the rule slots refines all thirteen tensors in two fast forward edits. No test-time gradients are computed, and the final standalone loop scales passes adaptively on the query [@huang2026doneright2; @zhu2026doloops]:
+Emitting a recurrent circuit in one blind shot forces the generator to invert multi-pass dynamics internally. Instead, the generator runs draft weights on blank demonstration canvases and projects prediction discrepancies through its tied output embedding. Tying this projection makes solved demonstration cells yield exact zero residual, preventing static target-label leakage across edits. Gating demonstration inputs by error magnitude under rotary cross-attention forces two gradient-free edits to target real rollout mistakes. At query time, a shape head predicts output dimensions from rule slots and example sizes, initializing a query canvas for multi-pass recurrent execution [@huang2026doneright2; @zhu2026doloops]:
 
 ```python
-def compile_and_run(z, x_demos, y_demos, x_query, steps=3, passes=16):
-    # z: [B, D, D_gen] rule slots pooled via y_demos <-> x_demos RoPE cross-attn
-    for step in range(steps):                   # 1 draft + 2 forward edits
-        z = F.rms_norm(z, (z.size(-1),))        # [B, D, D_gen] unit-scale slots
-        W = {k: (u_proj[k](z).mT @ v_proj[k](z)) * scale[k] for k in TARGET_13}
-        if step < steps - 1:                    # 0 test-time gradients
-            p   = run_loop(x_demos, W, passes=8).softmax(-1)  # [B, K*T_y, V]
-            err = out_emb(y_demos) - pred_proj(p)   # [B, K*T_y, D_gen] residual
-            z   = z + edit_attn(z, err, err)    # [B, D, D_gen] forward edit
-    return run_loop(x_query, W, passes=passes)  # [B, T_query, V] query logits
+def compile_and_run(z, x_demos, y_onehot, x_query, steps=3, passes=16):
+    # z: [B, S, D_gen] (S=112 slots = D=112 width); P[k], Q[k]: ortho bases
+    for step in range(steps):                            # 1 draft + 2 edits
+        z = F.rms_norm(z, (z.size(-1),))                 # [B, S, D_gen]
+        W = {k: (u_proj[k](z).mT @ Q[k] + P[k] @ v_proj[k](z)) * scale[k]
+             for k in TARGET_14}                         # W(0)=0, full rank
+        if step < steps - 1:                             # 0 test-time grads
+            p   = run_loop(x_demos, canvas_like(y_onehot), W, 8).softmax(-1)
+            err = (y_onehot - p) @ out_emb.weight        # 0 on solved cells
+            z   = z + edit_attn(z, err, x_demos, gate=(y_onehot - p).abs())
+    canvas = init_output_canvas(z, x_query)              # [B, T_out] canvas
+    return run_loop(x_query, canvas, W, passes=passes)   # [B, T_out, V]
 ```
 
-- **Shape-agnostic pair alignment:** Rotary cross-attention between output and input tokens captures non-local moves and size changes without pixel padding or convolutions.
-- **Full-rank bias-free decoding:** Orthogonal full-rank bilinear projections avoid low-rank bottlenecks while zero biases prevent background-frequency collapse [@arc1d].
-- **Input-anchored four-stream looping:** Keeping query tokens on stream zero separate from three working streams stabilizes rollouts beyond sixty-four passes [@huang2026doneright1; @zhu2025hc].
+## 3. Equal-Budget Experiment Schema and Two-Stage Protocol
 
-## 3. Equal-Budget Experiment Schema and Locked-In Dataset
+We evaluate five `17M`-parameter arms, pairing a two-layer width-`352` generator with `112` slots against a `17M` **Sparse Looped ICL** baseline using hub-and-spoke demonstration attention [@vakde2026mdlarc]. Table 2 contrasts all five arms, reporting episode-matched and FLOP-matched checkpoints trained with **Muon** [@jordan2024muon] on matrices and **AdamW** on embeddings:
 
-To isolate closed-loop synthesis cleanly, we evaluate five parameter-matched arms trained on the exact same procedural stream. Table 2 contrasts looped in-context learning, fixed-depth and cellular generators, and open-loop versus closed-loop weight synthesis:
-
-| Experiment Arm | Target Network | Compile Steps | Reach | Hypothesis Isolated |
+| Experiment Arm | Target Network | Compile Steps | Spatial Reach | Hypothesis Isolated |
 |---|---|---|---|---|
-| Matched Looped ICL | 17M shared loop [@vakde2026mdlarc] | None | Demos + query | Cross-demo attention dilution |
-| 3-Layer Hypernet | 3 untied layers [@arc1d] | 1 forward step | Global RoPE | Fixed depth on compositions |
-| Local Hyper-NCA | Local cellular loop [@guichard2025arcnca] | 3 forward steps | Local window | Global vs local reach |
-| Open-Loop Synthesis | 336K 13-tensor loop | 1 forward step | Global RoPE | One-shot blind compilation |
-| **Closed-Loop Synthesis** | **336K 13-tensor loop** | **3 forward steps** | **Global RoPE** | **Forward simulate-and-edit** |
+| Sparse Looped ICL | 17M shared loop [@vakde2026mdlarc] | None | Hub-spoke pairs | Zero-gradient looped ICL |
+| 3-Layer Hypernet | 3 untied layers [@arc1d] | 1 forward draft | Global RoPE | Fixed depth on compositions |
+| Local Hyper-NCA | Local cellular loop [@guichard2025arcnca] | 1 draft + 2 edits | Local window | Global vs local reach |
+| Open-Loop Synthesis | 336K 14-tensor loop | 1 forward draft | Global RoPE | One-shot blind compilation |
+| **Closed-Loop Synthesis** | **336K 14-tensor loop** | **1 draft + 2 edits** | **Global RoPE** | **Forward simulate-and-edit** |
 
 : Five equal-budget arms isolating weight compilation, target recurrence, global attention, and closed-loop forward editing.
 
-Pretraining uses only the 400 **Re-ARC** training-split generators [@hodel2024rearc] and procedural **ARC-1D** transducers [@xu2024arc1d; @arc1d], with zero evaluation overlap. Procedural sequence rules span shifts, reversals, non-local reflections, reachability, and crops, applying two distinct rules per input batch. Generator matrices train with **Muon** [@jordan2024muon], while token embeddings and vector parameters train with **AdamW**. Held-out evaluation first tests **ARC-1D** two-step compositions [@arc1d] plus zero-shot weight chaining across two separately compiled networks. We also evaluate four-fold size extrapolation with adaptive pass scaling, alongside held-out **ConceptARC** [@moskvichev2023conceptarc] and **ARC-AGI-1** [@chollet2019arc] tasks.
+Each batch pairs every sampled input with two different rules so the encoder cannot guess the transformation from input tokens alone. Stage 1 budgets `2.5` A100-hours per arm on **ARC-1D** [@xu2024arc1d; @arc1d] and procedural one- and two-dimensional relational rules up to `16x16` grids. Those rules span shifts, reflections, flood-fill reachability, pointer chasing, and shape-changing crops. Advancing to Stage 2 requires exceeding fifty percent on two-step **ARC-1D** compositions and beating a counterfactual uniform-prediction edit baseline by ten points. On compositions, we test both direct compilation from composed demonstrations and sequential execution piping across two separately compiled weight dictionaries. Stage 2 then budgets eight A100-hours per arm on combinatorially composed **Re-ARC** tasks from 400 training generators [@hodel2024rearc; @kirsch2022gpicl] with zero evaluation overlap. Held-out evaluation measures **ConceptARC** [@moskvichev2023conceptarc], two-step **Re-ARC** compositions, four-fold size extrapolation with adaptive passes, and the public **ARC-AGI-1** evaluation split [@chollet2019arc].
 
 ## Appendix
 
-Table A1 lists the shared dimensions, training schedule, and single-GPU reproducibility protocol across all five experiment arms:
+Table A1 lists the shared dimensions, counterfactual gates, and two-stage compute protocol across all five arms:
 
-| Setting | Fixed Value | Arms | Protocol Role |
+| Setting | Value | Active Arms | Role |
 |---|---|---|---|
-| Standalone Target | 336K params, 13 tensors | 4 synthesis arms | Width 112, 2 shared layers, 4 streams |
-| Weight Generator | 17M params, 112 slots | 4 synthesis arms | Width 384 RoPE encoder, bilinear decoder |
-| Looped ICL Baseline | 17M shared loop | Looped ICL | Matched loop over demos plus query |
-| Closed-Loop Editing | 1 draft, 2 edits, 8-pass sim | Closed-Loop, NCA | Detached residual edit, zero gradients |
-| Supervised Passes | Passes 1, 2, 4, 8, 16, 24 | 4 looped arms | Log-spaced multi-pass cross-entropy |
-| Pretraining Stream | 400 Re-ARC plus ARC-1D | All 5 arms | Two distinct rules per input batch |
-| Optimizer Split | Muon 2.5e-3, AdamW 5e-4 | All 5 arms | Orthogonal matrix plus embedding updates [@jordan2024muon] |
-| Compute Budget | 1x 80 GB A100, 8 hours | All 5 arms | BF16 matmuls, FP32 norm, 4-pass ckpt |
+| Standalone Target | 336K, 14 tensors | 4 synthesis arms | Width 112, 4 streams |
+| Target Projections | Tok, 16-reg, pos, pass | 4 synthesis arms | Boundary + log2 pass |
+| Weight Generator | 17M, width 352 | 4 synthesis arms | 2 layers, 112 slots |
+| Basis Decoder | Degree-1 ortho frames | 4 synthesis arms | Full rank, zero bias |
+| Sparse Looped ICL | 17M shared loop | Looped ICL | Hub-spoke demo attn [@vakde2026mdlarc] |
+| Closed-Loop Edits | 1 draft + 2 edits | Closed-Loop, NCA | Tied residual, 8 passes |
+| Counterfactual Check | Fake uniform p | Closed-Loop | 10+ pt true-p margin |
+| Supervised Passes | Passes 1 to 24 | 4 looped arms | Log-spaced loss |
+| Stage 1 Budget | 2.5 A100-hrs / arm | All 5 arms | ARC-1D + 16x16 rules |
+| Stage 1 Gate | 50%+ 2-step ARC-1D | Closed-Loop | Gate before Stage 2 |
+| Stage 2 Budget | 8 A100-hrs / arm | All 5 arms | Composed 400 Re-ARC [@hodel2024rearc] |
+| Parity Checkpoints | Episode + FLOP matched | All 5 arms | Muon 2.5e-3, AdamW 5e-4 [@jordan2024muon] |
 
-: Shared model dimensions, training schedule, and single-GPU reproducibility protocol across all five experiment arms.
+: Shared model dimensions, counterfactual validation gates, and two-stage reproducibility protocol across all five arms.
