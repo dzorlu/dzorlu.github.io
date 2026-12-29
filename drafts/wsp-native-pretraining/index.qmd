@@ -1,9 +1,9 @@
 ---
-title: "Looped Weight-Space Pretraining: Compiling Memory and Circuits into a Shared Recurrent Core"
+title: "Compiling Examples into Standalone Looped Transformers"
 author: "Deniz Zorlu"
-description: "A pretraining proposal for compiling Stiefel-orthonormal fast weights into a shared twenty-four-sublayer recurrent core across context memory, algorithmic circuits, and continual self-repair."
-date: "2026-12-26"
-categories: [draft, weight-space, interpretability, rl]
+description: "Synthesizing complete multi-pass reasoning circuits directly from few-shot demonstrations without a frozen host model or a saved checkpoint zoo."
+date: "2026-12-28"
+categories: [draft, weight-space, looped-transformers, meta-learning]
 bibliography: refs.bib
 csl: ieee.csl
 link-citations: true
@@ -24,280 +24,294 @@ format:
 
 ::: {.abstract-box}
 [Abstract]{.abstract-label}
-
-Pretraining a model to generate neural network weights faces three structural bottlenecks. Serializing floats as text or chunked autoencoder latents explodes sequence length and corrupts threshold-sensitive circuits. Unrolled hypernetworks across dozens of untied layers bury most parameters in output heads and suffer factor-rotation symmetry. Below million-document scale, those generators collapse onto static biases that ignore their input context. Meanwhile, single-pass closed-form writes stall on closed-book multi-hop reasoning, and hand-coded looped circuits break under prompt paraphrases. This proposal introduces looped weight-space pretraining inside an elastic four-billion-parameter language model with a shared twenty-four-sublayer recurrent core. Instead of wide per-layer adapters, our compiler predicts small square matrices between shared orthonormal bases shielded from active features. Editing only the recurrent core shrinks the output space and composes multi-step deductions after evicting the source key-value cache. Three single-GPU pretraining regimes cover document memory, algorithmic circuits, and continual self-repair, each gated by fifteen-hour greedy-decoding baselines.
+Most weight-space generators attach low-rank adapters to a frozen billion-parameter language model, obscuring whether generated weights encode genuine algorithms or merely steer existing backbone features. We propose zero-host looped weight synthesis, where a feed-forward compiler maps a few input-output demonstrations directly to every weight of a standalone looped Transformer. Each synthesized specialist holds zero frozen parameters and reuses a compact four-lane recurrent core across adaptive test-time passes as test boards grow larger. Controlled ablations show that avoiding mode collapse requires joint input-output pair encoding and bias-free weight decoding without shared base weights. Compiling examples once cuts single-query compute over one-hundred-fold versus matched in-context looped models and supports fast test-time tuning.
 :::
 
-## Introduction: Three Walls Facing Weight-Space Pretraining
+## Introduction: Separating Rule Induction from Iterative Execution
 
-Frontier language models without weight-space training can already inspect and repair small networks using forward passes and Python probes [@sparks; @loopedwsp; @mechinterv]. In our [teacher-student weight editor](/posts/weight-space-programming/) and recent benchmarks [@selfrewrite; @wspgym; @weightbench], code search repairs broken heads and builds algorithmic blocks without gradient descent. Yet turning neural weights into a native pretraining modality hits three hard walls as soon as target networks reach billion-parameter scale.
+What Andrej Karpathy calls a **cognitive core** [@karpathy2025cognitivecore] strips away the billions of parameters spent memorizing static world trivia. What remains is a small, dense network dedicated purely to reasoning [@zorlu2026corecognition]. Executing one algorithmic rule requires remarkably few weights once memorized facts are removed [@wspnotrans]. Yet forcing one fixed weight set to store thousands of distinct rules creates severe capacity interference [@arc1d]. Given a few input-output examples, an ideal learner should infer the rule once and build a dedicated circuit for it.
 
-### 1. Weight Tokenization and Lossy Autoencoding
+Three lines of research motivate synthesizing weights from examples while exposing a clear gap:
 
-Formatting raw floating-point tensors as text costs roughly two tokens per parameter, restricting direct inspection to tiny tensor slices [@sparks; @loopedwsp]. Chunked autoencoders such as `Theta` [@theta] compress `256`-weight neuron slices into latents, yet a `2B` language model still spans `8.99M` weight tokens. Lossy full-model decoding also drops vision top-1 accuracy from `77.7%` to `55.0%` [@theta] and corrupts threshold-sensitive logic circuits [@spec2weights; @loopedwsp]. Linear probes trained on one fine-tuning tree also drop from `0.844` accuracy to near-chance `0.502` on independent model families [@probex].
+1. **Hypernetworks transfer without task labels, but fixed-depth targets stall.** Given only examples, hypernetworks generate weights for unseen one-dimensional rules [@arc1d; @ha2017hypernetworks; @zhmoginov2022hypertransformer; @mueller2024mothernet]. Yet tiny three-layer fixed-depth targets fail on multi-step waves and rule compositions.
+2. **Looped circuits express exact algorithms that per-task training misses.** Hand-coded weights prove a tiny looped Transformer solves arbitrary mazes by iterating one shared block [@loopedwsp; @sparks; @altum]. Yet over a hundred per-task gradient runs from scratch scored zero as recurrent states drifted.
+3. **Adapters and weight autoencoders need frozen hosts or checkpoint zoos.** Adapter generators steer a frozen language model rather than building standalone circuits [@t2l; @d2l; @shine; @dnd; @stage; @overridegap]. Weight autoencoders instead require thousands of saved models [@sane; @peebles2022gpt; @nino; @theta; @c2w; @wslsurvey] and struggle when random seeds permute equivalent neurons [@lim2024gmn; @kalogeropoulos2024scalegmn; @jepawg; @wsr].
 
-Even for passive weight reading, unaligned autoencoder coordinates do not connect to language [@wslsurvey; @wo; @l2l]. Grävinghoff et al. [@wsr] prompted `GPT-6 Astra` to predict unseen convolutional network accuracy across three parameter views, summarized in Table 1:
+We bridge few-shot weight generation and iterative reasoning through **zero-host looped weight synthesis**. A feed-forward weight generator, which we call **`HyperCompiler`**, reads a handful of input-output examples in one unlooped forward pass. From those examples alone, `HyperCompiler` emits every single parameter of a standalone looped Transformer [@saunshi2025looped; @geiping2025huginn]. The synthesized specialist holds zero frozen host weights and requires zero pre-trained checkpoints during meta-training. Instead, it routes token states across a four-lane residual highway [@zhu2025hc; @zeitoun2026hyperloop] that iterates freely at test time. Once compiled in milliseconds, the specialist scales loop depth to larger boards without re-reading the examples.
 
-| Parameter view shown to `GPT-6 Astra` | In-context shots | Held-out test `R²` |
-|---|---:|---:|
-| Raw weights formatted as text | `1` | `0.94` |
-| Named per-layer weight statistics as text | `10` | `0.82` |
-| Mean-pooled autoencoder latent as text | `10` | `0.40` |
+Table 1 compares zero-host looped synthesis against prior weight generators, constructive circuit compilers, and multi-grid in-context loops [@vakde2026mdlarc].
 
-: **Table 1.** Held-out convolutional network accuracy prediction across parameter representations in Weight Space Reasoning [@wsr].
+| Paradigm | Representative Work | Frozen Host | Saved Zoo | Synthesis Time | Rule Input | Depth Scaling |
+|---|---|---|---|---|---|---|
+| Adapter hypernetworks | Text-to-LoRA, SHINE [@t2l; @shine] | Billion-param LLM | None | Under 10 ms | Text or context | Fixed host depth |
+| Checkpoint zoo generators | SANE, Theta [@sane; @theta] | None | Thousands of models | 20 to 500 ms | Prompt or graph | Fixed target depth |
+| Constructive loop coding | Looped WSP [@loopedwsp] | None | None | Minutes to hours | Code spec and examples | Exact multi-pass scaling |
+| Fixed-depth 1D hypernet | ARC-1D Hypernet [@arc1d] | None | None | Under 2 ms | 1D examples | Fixed 3 untied layers |
+| Multi-grid looped ICL | Looped mdlARC [@vakde2026mdlarc] | None | None | Hours of test tuning | All grids in context | Fixed small loop cap |
+| **Zero-host looped synthesis** | **HyperCompiler to HC4Loop** | **None** | **None** | **Under 3 ms** | **1D and 2D examples** | **Adaptive 1 to 64+ passes** |
 
-The language model beats tabular predictors on named statistics and tiny raw slices, whereas pooled autoencoder latents carry weak task signal. Placing a chunked weight decoder inside a billion-parameter write loop adds heavy token overhead while blurring exact parameter updates.
+: **Table 1.** Positioning zero-host looped weight synthesis against prior weight-generation and iterative reasoning paradigms.
 
-### 2. Output-Head Bloat, Factor Symmetry, and Data Starvation
+## The Compiled Specialist: Fourteen Synthesized Tensors
 
-Single-pass hypernetworks [@t2l; @d2l; @shine; @dnd] bypass weight tokenizers by generating low-rank adapter factors across `40` to `100+` untied host layers. Because every untied layer needs its own wide projection heads, over `95%` of trainable generator parameters sit in output heads. Each generated low-rank factor pair also admits an arbitrary invertible basis rotation [@w2t; @stage; @loraparamgen]. Regressing onto saved adapters averages across incompatible rotated solutions, trailing task-loss training at `61.8%` versus `66.3%` in `Text-to-LoRA` [@t2l]. Harvesting multiple checkpoints per training run barely expands supervision, yielding under one-third independent samples across sixteen snapshots [@naess; @c2w; @jepawg].
+Synthesizing a complete recurrent network from scratch fails when the target circuit drifts across passes or bloats the generator. Naive designs stack extra fast-weight memory tables, duplicate spatial convolutions, separate shape heads, and heavy unshared readout layers. Pruning those extras down to **fourteen essential weight tensors** cuts recurrent activation memory by two thirds. That pruning also raises accuracy on held-out tasks and larger test grids. We call this stateless target **`StandaloneHC4Loop`**, named after its four-lane residual highway `HC4`. Every weight of `StandaloneHC4Loop` is generated fresh per task with zero internal trainable parameters.
 
-Starving wide per-layer heads below multi-million-context scale triggers severe static-bias collapse. Below two hundred thousand documents, `Doc-to-LoRA` collapses onto an input-blind adapter near `2` F1, whereas forward-gradient `Tacit` [@tacit; @fpo] exceeds `32` F1. Our preliminary `Qwen3.5` hypernetworks hit the same `95%+` head bloat and collapsed onto input-blind biases on held-out prompts. Lower teacher-forced validation loss even degraded greedy math accuracy, confirming that next-token loss masks free-generation collapse.
+Three mechanisms keep this fourteen-tensor circuit expressive and numerically stable across deep test-time rollouts:
 
-### 3. Single-Pass Associative Depth Versus Brittle Constructive Loops
+- **Four-lane residual highway with input re-anchoring.** Single-vector loops overwrite input clues with intermediate scratch work [@huang2026doneright1; @feng2026recurloop; @dory2; @elr]. Carrying four lanes per token [@zhu2025hc; @deepseek2025mhc; @zorlu2026corecognition] re-anchors input tokens and three-by-three neighbors on lane zero while three scratch lanes evolve freely [@wang2025hrm; @jolicoeur2025trm].
+- **Budget-independent log-pass clock and bounded activations.** Feeding pass ratios tied to a fixed loop budget changes early-pass inputs whenever larger grids run more passes [@dory2; @li2026infiloop]. A logarithmic pass clock gives every pass a consistent step signal, while query-key normalization and bounded gates keep activations flat.
+- **Power-of-two pass supervision and zero-parameter halting.** Supervising predictions at power-of-two passes while teaching early passes to match deeper passes sends short gradients into the compiler [@huang2026doneright2; @movahedi2026fprm]. Training on output tokens avoids neuron-order ambiguity, and halting once token probabilities settle adds zero extra parameters [@zhu2026doloops].
 
-Closed-form null-space associative writes [@alphaedit; @memit; @rome] avoid hypernetwork training altogether. Normalized null-space ridge writes [@assoclearn] store `512` novel facts in milliseconds at `98.4%` recall without gradient descent. On `210` stories, however, direct closed-book question answering stalls at `45.2%` despite `100%` verbatim story recitation from titles. Accuracy climbs to `85.7%` only after reciting the entire story into context first [@assoclearn], because one static pass cannot chain facts silently.
+The fourteen emitted tensors divide cleanly into five roles. Four prelude tensors embed grid tokens, set sixteen off-grid workspace registers, filter three-by-three neighbors, and project the log-pass clock. Four shared attention matrices run two-dimensional rotary self-attention on every pass, and two shared MLP matrices update each cell. At readout, one shared matrix maps averaged lanes to token logits while border padding frames variable output sizes.
 
-Constructive **Looped Weight-Space Programming** [@loopedwsp] solves multi-step depth from the opposite direction. Compact weight-tied blocks looped across single, double, and quadruple budgets execute exact algorithms across nine benchmarks [@loopedwsp; @mechcomp]. On `Maze-Hard`, `19,936` constructed weights reach `100%` up to `100,000` by `100,000` grids where `AdamW` scores `0%` [@loopedwsp]. Yet an external language model wires those circuits around rigid token templates. Simple prompt rewordings drop `Web of Lies` from `100%` to `12.5%`, and reordered lists drop `Shuffled Objects` to `15%` [@loopedwsp].
+Around every attention and MLP sublayer, three tiny `HC4` router tensors control traffic across the four lanes. A read vector pools the four normalized lanes into a single sublayer input. A signed four-by-four matrix mixes the skip lanes directly so features can copy or cancel across passes. A bounded write gate then distributes the sublayer update back across all four lanes, making separate fast-weight tables unnecessary.
 
-## Why an Elastic Looped Core Changes Hypernetwork Pretraining
+Table 2 lists the three specialist sizes, `Tier-S`, `Tier-M`, and `Tier-L`, alongside their paired `HyperCompiler` models.
 
-**Looped Transformers** [@saunshi2025looped; @geiping2025huginn; @zhu2026doloops] reuse one weight-tied middle block across many passes instead of stacking dozens of untied layers. Built on **Elastic Latent Recurrence** [@elr; @dory1] and **Depth Distillation** [@dory2], `Dory2.0-4B` fits `4.12B` parameters inside `7.67 GiB` in `BF16`. Its `52` sublayers split into a `14`-sublayer **Input Block `I`**, a shared `24`-sublayer **Recurrent Block `R`**, and a `14`-sublayer **Output Block `O`**. Inside `R`, squared-ReLU MLPs interleave with position-free `NoPE` attention and `GatedDeltaProduct` [@deltaproduct; @gateddelta] linear-recurrence sublayers. Looping `R` scales effective depth up to `124` sublayers at four passes and `220` sublayers at eight passes. From one to four loops, its benchmark average rises from `43.3` to `58.6` with `44%` shorter outputs and `1.78x` self-speculative speedup [@elr; @dory2].
+| Specialist Tier | Core Width | Shared Layers | Heads | SwiGLU Width | Emitted Tensors | Specialist Params | Paired Compiler | Trunk Share |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Tier-S** | `64` | `1` | `4` | `192` | `14` | `58,464` | `5.33M` | `81.5%` |
+| **Tier-M** | `112` | `2` | `4` | `336` | `14` | `337,072` | `16.86M` | `75.1%` |
+| **Tier-L** | `192` | `2` | `4` | `576` | `14` | `977,152` | `32.09M` | `70.0%` |
 
-Compiling fast weights exclusively into `Dory2.0-4B`'s shared recurrent block `R` attacks all three weight-space pretraining walls simultaneously:
+: **Table 2.** Parameter counts across standalone fourteen-tensor looped specialists and paired bias-free compilers.
 
-1. **Target-space compression at full depth.** Editing `R` cuts distinct target matrices by `2.2x–3.0x` relative to untied stacks while reaching `124` to `220` effective sublayers. Fewer output heads concentrate supervision inside shared trunk weights and lower the data threshold against static-bias collapse.
-2. **Latent `for`-loop composition at zero source cache.** Facts or transition rules retrieved on Loop `0` feed directly back into `R` on subsequent passes. Multi-pass recurrence chains multi-hop deductions silently without reciting source text back into context [@assoclearn].
-3. **Paraphrase-invariant parsing and open-world fallback.** Frozen Input Block `I` maps reworded prompts onto canonical features before `R` runs, removing constructive template fragility [@loopedwsp]. Freezing `I` also gives domain routers a stable feature space [@nullslot] so unrelated queries bypass compiled weights cleanly.
+## Why Naive Zero-Host Hypernetworks Collapse, and How to Fix Them
 
-Table 2 situates looped weight-space pretraining against existing building blocks across weight representation, null-space surgery, hypernetwork compilation, and continual editing:
+Training a hypernetwork to emit every weight of a zero-host network exposes an immediate optimization trap. Under standard hypernetwork designs, meta-training loss drops quickly for a few hundred steps and then stalls permanently in complete **mode collapse**. The compiler ignores the examples and emits nearly identical weights for every task, predicting average background colors everywhere.
 
-| Direction | Representative work | Core strength | Remaining structural gap |
-|---|---|---|---|
-| Weight autoencoders | `Theta` [@theta], `ProbeX` [@probex] | Fixed-chunk latent weight compression | Millions of tokens per LM; blurs sharp margins |
-| Null-space surgery | `AlphaEdit` [@alphaedit], `MEMIT` [@memit] | Exact covariance-null projection | Hand-parsed triples; single-pass lookup depth |
-| Associative ridge writes | `Associative Learning` [@assoclearn] | Fast batch storage of hundreds of facts | Closed-book multi-hop QA stalls without recitation |
-| Gradient hypernetworks | `MEND` [@mend], `MALMEN` [@malmen] | Low-rank backward gradient transform | Requires host backpropagation at test time |
-| Context hypernetworks | `SHINE` [@shine], `Doc-to-LoRA` [@d2l] | Single-forward context-to-adapter write | Wide per-layer head bloat; low-data bias collapse |
-| Forward-error learning | `Tacit` [@tacit], `FPO` [@fpo] | Constant VRAM on long documents | Multi-megabyte untied state; single-pass depth |
-| Task & gauge adapters | `Text-to-LoRA` [@t2l], `STAGE` [@stage] | Instruction-to-adapter synthesis | Factor-rotation symmetry; untied layer targets |
-| Continual weight editors | `MemDelta` [@memdelta], `RLEdit` [@rledit] | Streaming updates across many turns | Unidirectional decay or host backprop required |
-| Weight-space RL & ICRL | `SEAL` [@seal], `WS-ICRL` [@wsicrl] | Self-edit policies and adapter sequences | Synthetic text updates or untied adapter banks |
-| Constructive loop circuits | `Looped WSP` [@loopedwsp], `ARC-1D` [@arc1d] | Exact multi-pass algorithmic execution | Prompt paraphrases break template-wired circuits |
-| Elastic looped host | `Dory2.0-4B` [@elr; @dory2] | Shared recurrent core across passes | Static test-time weights; no native weight compiler |
+A controlled five-arm factorial ablation across spatial shifts, color permutations, and iterative flood-fill waves isolates two independent bottlenecks:
 
-: **Table 2.** Existing building blocks across weight representation, null-space editing, hypernetwork compilation, and elastic latent recurrence.
+- **Blindness to cell transitions in additive encoders.** Summing separate input and output embeddings hides spatial shifts and color swaps that preserve overall token counts. Looking up each aligned input-output cell pair directly before local convolutions captures spatial transitions.
+- **Shortcuts through shared base weights and biases.** Adding a shared base matrix or decoder bias lets every task fall back on one constant circuit. Early updates fit those shared constants to average token frequencies before the encoder learns to separate different rules.
 
-## Canonical Architecture: Stiefel Null-Space Basis Banks
+Removing both bottlenecks produces a clean, scale-invariant weight compiler. Inside `HyperCompiler`, each aligned input-output pair passes through the joint cell-pair lookup and a three-by-three convolution. A two-dimensional rotary Transformer trunk then encodes each example pair on its own. Mean-and-max pooling merges those pair features without concatenating grids, guaranteeing exact invariance to example order. Cross-attention then summarizes the pooled representation into a fixed bank of rule slots.
 
-### 1. Unified Two-Tier Target Boundary Inside `R`
+Before weight decoding, parameter-free RMS normalization fixes the norm of every rule slot. Each target matrix is then formed by combining learned basis matrices with bias-free linear projections of those slots. Because RMS normalization cancels positive rescaling, the emitted weights stay identical even if pre-norm slot magnitudes jump ten-fold. Dropping a separate color-histogram network halves compiler size and puts most parameters inside the shared relational trunk.
 
-Not every matrix inside `Dory2.0-4B` should receive fast-weight edits. Input Block `I`, Output Block `O`, and all inner `GatedDeltaProduct` recurrence kernels stay strictly frozen across every regime. Table 3 specifies the unified two-tier target boundary across `Dory2.0-4B`'s module groups:
+Table 3 compares the five compiler ablations against a wider fixed-depth target on the same tasks.
 
-| `Dory2.0-4B` module group | Sublayers | Target shapes | Memory & continual | Circuit compiler | Architectural role |
-|---|---:|---|---|---|---|
-| Input Block `I` | `0..13` | `14` hybrid sublayers | Strictly frozen | Strictly frozen | Shared text parser and `NullSlot` router |
-| `R` `ReLU²` `down_proj` | `10` in `R` | `10` at `3072 × 12288` | **Stiefel `S` target** | **Stiefel `S` target** | Sparse associative value writer into residual |
-| `R` `NoPE` `o_proj` | `19, 26, 33` | `3` at `3072 × 3072` | **Stiefel `S` target** | **Stiefel `S` target** | Position-free cross-token hop router |
-| `R` `GDP` `out_proj` | `11` in `R` | `11` at `3072 × 3072` | Strictly frozen | **Stiefel `S` target** | Post-recurrence state-tracking readout |
-| `R` `loop_conditioning` | `14..37` | `24` rank-`256` gates | **4-knot gate shift** | **4-phase gate + `AdaLN`** | Steers pretrained `37.8M` loop-step basis |
-| `R` `GDP` inner kernels | `11` in `R` | `conv1d`, decay, `qkv` | Strictly frozen | Strictly frozen | Preserves `4`-tap conv and Householder stability |
-| Output Block `O` + head | `38..51` | `14` sublayers + vocab | Frozen full-sequence | Frozen full-sequence | Preserves causal `GDP` and `NoPE` history |
+| Synthesis Variant | Support Encoder | Base Weight and Bias | Target Depth | Rule Separation | ID Accuracy | OOD Accuracy |
+|---|---|---|---|---:|---:|---:|
+| Additive biased hypernet | Additive input plus output | Shared base and bias | 1 layer looped | `0.02` | `32.8%` | `37.6%` |
+| Additive bias-free hypernet | Additive input plus output | Strictly bias-free | 1 layer looped | `0.09` | `31.0%` | `28.4%` |
+| Joint base-weight hypernet | Joint pair plus 3x3 stem | Shared base weight | 1 layer looped | `0.04` | `36.5%` | `34.2%` |
+| Joint biased hypernet | Joint pair plus 3x3 stem | Decoder bias only | 1 layer looped | `0.04` | `40.0%` | `29.6%` |
+| Fixed 3-layer target | Joint pair plus 3x3 stem | Strictly bias-free | 3 untied layers | `0.68` | `43.8%` | `58.8%` |
+| **HyperCompiler to HC4Loop** | **Joint pair plus 3x3 stem** | **Strictly bias-free** | **1 layer looped** | **`0.77`** | **`99.3%`** | **`98.0%`** |
 
-: **Table 3.** Two-tier fast-weight target boundary across frozen input, shared recurrent, and frozen output modules of `Dory2.0-4B`.
+: **Table 3.** Ablation of pair encoding and bias-free weight decoding across spatial and wave rules.
 
-In context memory and continual learning, token prediction errors from `O` project directly onto the residual stream without host backpropagation [@fpo; @tacit]. Both regimes therefore edit only the ten MLP and three attention output matrices in `R`, leaving `GatedDeltaProduct` projections untouched. Editing attention output matrices alone already spans each head's combined value-output map [@sloa], and shared `R` bases transfer directly to continual learning. Circuit compilation instead encodes task specifications through frozen `I` and edits all twenty-four residual writers in `R` to support state tracking.
-
-### 2. Lowdin Stiefel Basis Banks and Unit-Normalized Shielding
-
-Instead of predicting wide low-rank adapters per instance, each target matrix learns shared orthonormal input and output **Stiefel basis banks**. A shared compiler trunk attending across layers and latent slots [@shine] then emits only a small square **core operator** per loop:
-
-- **Exact null-space span via Lowdin orthonormalization.** Right-hand basis columns project out active covariance eigenvectors [@alphaedit] before exact `FP32` symmetric Lowdin orthonormalization. Unlike fixed-step Newton-Schulz iterations that diverge under column correlation, Lowdin orthonormalization never diverges and preserves the covariance null space exactly.
-- **Isometric norms and zero factor ambiguity.** Orthonormal left and right basis banks give the compact core matrix the exact same Frobenius and spectral norms as the full weight delta. Shared banks eliminate factor-rotation symmetry [@w2t; @stage] and place `88%` of trainable parameters inside the shared biaxial trunk.
-- **Squared-ReLU fourth-moment spike immunity.** Squared-ReLU layers produce heavy fourth-moment bursts that distort raw covariance estimates and trigger post-edit override errors [@overridegap; @wise]. Unit-normalizing non-zero inputs during calibration and fast-weight readout [@assoclearn] blocks outlier spikes without altering the frozen base projection.
-
-The standalone PyTorch block below implements symmetric Lowdin null-space orthonormalization and unit-normalized core readout inside `Dory2.0-4B`'s recurrent block `R`:
+The self-contained PyTorch implementation below defines the fourteen-tensor schema, the parameter-free `StandaloneHC4Loop` executor, and the bias-free full-rank decoder. Inline shape annotations trace how each episode compiles and runs a four-lane specialist circuit.
 
 ```python
+import math
+from dataclasses import dataclass
+from typing import Dict, Tuple
 import torch
+import torch.nn as nn
+import torch.nn.functional as F
 
-# Verified Dory2.0-4B host layout (4.12B params, 7.67 GiB BF16, D=3072, D_ff=12288):
-#   Input Block I     : layers[0..13]  (14 sublayers, 831.6M params, strictly frozen)
-#   Recurrent Block R : layers[14..37] (24 sublayers, 1,528.5M params, looped k passes)
-#   Output Block O    : layers[38..51] (14 sublayers, 938.0M params, full-seq frozen)
+@dataclass
+class LoopOrganismConfig:
+    vocab_size: int = 16       # 0..9 colors + PAD and canvas tokens
+    d_model: int = 112         # Tier-S: 64 (58K), Tier-M: 112 (337K), Tier-L: 192 (977K)
+    n_heads: int = 4           # d_head = 28 (divisible by 4 for 2D Axial RoPE)
+    d_ff: int = 336            # 3 * d_model SwiGLU intermediate width
+    n_core_layers: int = 2     # Shared recurrent core layers
+    n_registers: int = 16      # Pre-grid global workspace register tokens
+    pass_bands: int = 4        # Prefix-invariant log2(p) Fourier bands -> 8 dims
 
-def lowdin_stiefel_null_basis(
-    V_raw: torch.Tensor,                        # [L_ed, D_in, r] trainable raw basis bank
-    U_act_norm: torch.Tensor | None = None,     # [L_ed, D_in, K_act] orthonormal active dirs
-) -> torch.Tensor:
-    # 1. Project raw columns into orthogonal complement of active input directions
-    V_perp = V_raw.float()
-    if U_act_norm is not None:
-        U_a = U_act_norm.float()
-        V_perp = V_perp - U_a @ (U_a.transpose(-1, -2) @ V_perp)
+def target_weight_schema(cfg: LoopOrganismConfig) -> Dict[str, Tuple[int, ...]]:
+    D, F_dim, L = cfg.d_model, cfg.d_ff, cfg.n_core_layers
+    return {
+        "tok_emb": (cfg.vocab_size, D),           "reg_emb": (cfg.n_registers, D),
+        "lane0_conv": (D, 1, 3, 3),               "pass_proj": (D, 2 * cfg.pass_bands),
+        "core_wq": (L, D, D),                     "core_wk": (L, D, D),
+        "core_wv": (L, D, D),                     "core_wo": (L, D, D),
+        "core_w_gate_up": (L, 2 * F_dim, D),      "core_w_down": (L, D, F_dim),
+        "hc_read": (2 * L, 4, D),                 "hc_write": (2 * L, 4, D),
+        "hc_mix": (2 * L, 4, 4),                  "coda_head": (cfg.vocab_size, D),
+    }  # 14 clean tensors; 0 frozen host weights; 0 auxiliary fast-weight tables
 
-    # 2. Exact FP32 symmetric Lowdin Gram orthonormalization on [L_ed, r, r]
-    G = V_perp.transpose(-1, -2) @ V_perp                                   # [L_ed, r, r]
-    evals, evecs = torch.linalg.eigh(G)
-    inv_sqrt = (evecs * evals.clamp_min(1e-6).rsqrt().unsqueeze(-2)) @ evecs.transpose(-1, -2)
-    return (V_perp @ inv_sqrt).to(V_raw.dtype)                              # orthonormal & null-shielded
+def build_2d_rope(rows: int, cols: int, d_head: int, device: torch.device, dtype: torch.dtype):
+    q = d_head // 4
+    inv = 1.0 / (100.0 ** (torch.arange(0, q, device=device, dtype=torch.float32) / q))
+    gy, gx = torch.meshgrid(
+        torch.arange(rows, device=device, dtype=torch.float32),
+        torch.arange(cols, device=device, dtype=torch.float32), indexing="ij",
+    )
+    fy, fx = torch.einsum("hw,d->hwd", gy, inv), torch.einsum("hw,d->hwd", gx, inv)
+    freqs = torch.cat([fy, fy, fx, fx], dim=-1).reshape(rows * cols, d_head)
+    return freqs.cos().to(dtype), freqs.sin().to(dtype)
 
-def apply_stiefel_core_update(
-    x: torch.Tensor,                            # [B, T, D_in] pre-projection activation in R
-    W_frozen: torch.Tensor,                     # [3072, D_in] frozen Dory2.0-4B matrix in R
-    U_l: torch.Tensor,                          # [3072, r] Lowdin orthonormal output basis
-    S_lt: torch.Tensor,                         # [B, r, r] compiled core operator at loop t
-    V_l: torch.Tensor,                          # [D_in, r] null-projected orthonormal input basis
-) -> torch.Tensor:
-    y_base = x @ W_frozen.T                                                 # [B, T, 3072] shared base path
-    x_hat  = x / (x.norm(dim=-1, keepdim=True) + 1e-6)                      # [B, T, D_in] blocks ReLU^2 spikes
-    h_key  = x_hat @ V_l                                                    # [B, T, r] shielded key coords
-    h_val  = torch.bmm(h_key, S_lt.transpose(-1, -2))                       # [B, T, r] isometric core map
-    return y_base + (h_val @ U_l.T)                                         # [B, T, 3072] exact norm match
+def apply_2d_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor, n_reg: int) -> torch.Tensor:
+    # x: [B, n_heads, n_reg + rows*cols, d_head]
+    xr, xg = (x[:, :, :n_reg, :], x[:, :, n_reg:, :]) if n_reg > 0 else (None, x)
+    q = x.size(-1) // 4
+    rot = torch.cat([-xg[..., q:2*q], xg[..., :q], -xg[..., 3*q:], xg[..., 2*q:3*q]], dim=-1)
+    out = xg * cos.unsqueeze(0).unsqueeze(0) + rot * sin.unsqueeze(0).unsqueeze(0)
+    return torch.cat([xr, out], dim=2) if xr is not None else out
+
+class StandaloneHC4Loop(nn.Module):
+    """Pure functional looped executor: 0 internal nn.Parameters; 100% of W synthesized per episode."""
+    def __init__(self, cfg: LoopOrganismConfig):
+        super().__init__()
+        self.cfg = cfg
+
+    @staticmethod
+    def _blinear(x: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
+        # x: [B, ..., D_in], w: [B, D_out, D_in] -> [B, ..., D_out]
+        B = x.size(0)
+        return torch.bmm(x.reshape(B, -1, x.size(-1)), w.transpose(1, 2)).reshape(*x.shape[:-1], w.size(1))
+
+    @staticmethod
+    def _bdwconv(x_grid: torch.Tensor, w: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
+        # x_grid: [B, rows*cols, D], w: [B, D, 1, 3, 3] -> [B, rows*cols, D]
+        B, _, D = x_grid.shape
+        xg = x_grid.transpose(1, 2).reshape(1, B * D, rows, cols)
+        return F.conv2d(xg, w.reshape(B * D, 1, 3, 3), padding=1, groups=B * D).reshape(B, D, rows * cols).transpose(1, 2)
+
+    def _hc4_read(self, H: torch.Tensor, w_read: torch.Tensor) -> torch.Tensor:
+        # H: [B, T, 4, D], w_read: [B, 4, D] -> x_in: [B, T, D]
+        Hn = F.rms_norm(H, (H.size(-1),), eps=1e-6)
+        a = 0.25 + 0.25 * torch.tanh(torch.einsum("btkd,bkd->btk", Hn, w_read))
+        return torch.einsum("btk,btkd->btd", a, Hn)
+
+    def _hc4_write(self, H: torch.Tensor, x_in: torch.Tensor, u: torch.Tensor, w_write: torch.Tensor, w_mix: torch.Tensor) -> torch.Tensor:
+        # Signed 4x4 lane mix + bounded tanh 1->4 write + RMSNorm deep-loop stability -> [B, T, 4, D]
+        b = torch.tanh(torch.einsum("btd,bkd->btk", x_in, w_write))
+        M = torch.eye(4, device=H.device, dtype=H.dtype).unsqueeze(0) + 0.35 * torch.tanh(w_mix)
+        return F.rms_norm(torch.einsum("bij,btjd->btid", M, H) + b.unsqueeze(-1) * u.unsqueeze(-2), (H.size(-1),), eps=1e-6)
+
+    def forward(self, x_grid: torch.Tensor, W: Dict[str, torch.Tensor], num_passes: int = 16, exits: Tuple[int, ...] = (16,)):
+        # x_grid: [B, rows, cols] -> out_exits: dict[p -> [B, rows, cols, V]]
+        B, rows, cols = x_grid.shape
+        D, H_h, L, n_reg = self.cfg.d_model, self.cfg.n_heads, self.cfg.n_core_layers, self.cfg.n_registers
+        d_head, T_grid = D // H_h, rows * cols
+        T_all = n_reg + T_grid
+
+        x0_grid = F.rms_norm(torch.gather(W["tok_emb"], 1, x_grid.reshape(B, T_grid, 1).expand(-1, -1, D)), (D,), eps=1e-6)
+        x0_reg = F.rms_norm(W["reg_emb"], (D,), eps=1e-6)
+        H = torch.cat([x0_reg, x0_grid], dim=1).unsqueeze(-2).expand(B, T_all, 4, D).clone()  # [B, T_all, 4, D]
+
+        cos, sin = build_2d_rope(rows, cols, d_head, x_grid.device, x0_grid.dtype)
+        freqs = (2.0 ** (-torch.arange(1, self.cfg.pass_bands + 1, device=x_grid.device, dtype=torch.float32))) * math.pi
+        out_exits = {}
+
+        for p in range(1, num_passes + 1):
+            u_log = math.log2(float(p))
+            p_feat = torch.cat([torch.sin(u_log * freqs), torch.cos(u_log * freqs)], dim=-1).to(x0_grid.dtype)
+            p_emb = self._blinear(p_feat.unsqueeze(0).expand(B, 1, -1), W["pass_proj"])       # [B, 1, D]
+
+            # Re-anchor Lane 0 to 3x3 spatial context + fresh clues x0; carry Lanes 1..3 uncrushed
+            l0_sp = self._bdwconv(F.rms_norm(H[:, n_reg:, 0, :], (D,), eps=1e-6), W["lane0_conv"], rows, cols)
+            l0 = torch.cat([F.rms_norm(x0_reg + p_emb, (D,), eps=1e-6), F.rms_norm(x0_grid + l0_sp + p_emb, (D,), eps=1e-6)], dim=1)
+            H = torch.cat([l0.unsqueeze(-2), H[:, :, 1:, :]], dim=-2)
+
+            for m in range(L):
+                sa, sf = 2 * m, 2 * m + 1
+                xa = self._hc4_read(H, W["hc_read"][:, sa])
+                q = F.rms_norm(self._blinear(xa, W["core_wq"][:, m]).view(B, T_all, H_h, d_head), (d_head,), eps=1e-6).transpose(1, 2)
+                k = F.rms_norm(self._blinear(xa, W["core_wk"][:, m]).view(B, T_all, H_h, d_head), (d_head,), eps=1e-6).transpose(1, 2)
+                v = self._blinear(xa, W["core_wv"][:, m]).view(B, T_all, H_h, d_head).transpose(1, 2)
+                q, k = apply_2d_rope(q, cos, sin, n_reg), apply_2d_rope(k, cos, sin, n_reg)
+                ua = self._blinear(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(B, T_all, D), W["core_wo"][:, m])
+                H = self._hc4_write(H, xa, ua, W["hc_write"][:, sa], W["hc_mix"][:, sa])
+
+                xf = self._hc4_read(H, W["hc_read"][:, sf])
+                g, up = self._blinear(xf, W["core_w_gate_up"][:, m]).chunk(2, dim=-1)
+                uf = self._blinear(F.silu(g) * up, W["core_w_down"][:, m])
+                H = self._hc4_write(H, xf, uf, W["hc_write"][:, sf], W["hc_mix"][:, sf])
+
+            if p in exits:
+                h_coda = F.rms_norm(H[:, n_reg:, :, :].mean(dim=-2), (D,), eps=1e-6)          # [B, T_grid, D]
+                out_exits[p] = self._blinear(h_coda, W["coda_head"]).view(B, rows, cols, self.cfg.vocab_size)
+        return out_exits
+
+def decode_full_rank_weights(
+    z_slots: torch.Tensor,                # [B, n_slots, d_hyper] demo-order-invariant rule slots
+    schema: Dict[str, Tuple[int, ...]],
+    mat_specs, small_specs, u_lin, v_lin, P_basis, Q_basis, small_heads,
+) -> Dict[str, torch.Tensor]:
+    # Parameter-free RMSNorm + bias=False decoding: W(alpha * z) == W(z), zero shared-base shortcut
+    B, _, d_hyper = z_slots.shape
+    z = F.rms_norm(z_slots, (d_hyper,), eps=1e-6)
+    z_global = F.rms_norm(z.mean(dim=1), (d_hyper,), eps=1e-6)
+    W: Dict[str, torch.Tensor] = {name: small_heads[name](z_global).view(B, *sh) for name, sh in small_specs.items()}
+    for name, (mul, r_dim, c_dim, rank) in mat_specs.items():
+        zk = z[:, :rank, :]
+        U = u_lin[name](zk).view(B, rank, mul, r_dim).permute(0, 2, 3, 1)                     # [B, mul, r_dim, rank]
+        V = v_lin[name](zk).view(B, rank, mul, c_dim).permute(0, 2, 1, 3)                     # [B, mul, rank, c_dim]
+        P, Q = P_basis[name].unsqueeze(0), Q_basis[name].unsqueeze(0)
+        mat = (torch.matmul(U, Q) + torch.matmul(P, V) + 0.25 * torch.matmul(U, V)) / math.sqrt(c_dim * rank)
+        W[name] = mat.squeeze(1) if len(schema[name]) == 2 else mat
+    return W
 ```
 
-Every experiment on `Dory2.0-4B` also enforces four verified host invariants:
+## Why Compile Weights Instead of Looping In-Context?
 
-1. **Closed-form conditioner spline smoothing.** Pretraining exposed `Dory2.0-4B`'s loop conditioner to only ten discrete progress ratios across one to four loops. Zeroing aliased high-frequency sinusoidal channels preserves four-loop outputs to machine precision while interpolating smoothly to intermediate and eight-loop depths.
-2. **Full-strength first-loop writes under mixed-depth training.** Loop `0` takes a full step from `I` toward `O`, while later passes apply smaller incremental refinements. Keeping Loop `0` updates undamped across mixed-depth batches preserves one-loop accuracy and native self-speculative decoding [@elr; @dory2].
-3. **Full-sequence Output Block `O` readouts.** Block `O` contains stateful `GatedDeltaProduct` and `NoPE` attention sublayers, so passing a single sliced token erases prefix history. Every training readout runs a checkpointed full-sequence pass through `O` and slices only the vocabulary head.
-4. **Sequence-independent forward residual pullback.** Subtracting error means across a batch couples unrelated sequences and collapses single-document inference gradients. Context and continual compilers pull token residuals back through normalization and loop step gates independently per sequence [@fpo; @tacit].
+Every weight-generation proposal must answer a direct architectural baseline question. Why use `HyperCompiler` to emit a small specialist instead of feeding all demonstration and query grids into one large model? Specifically, a matched-parameter **looped in-context learning** Transformer can attend across all example and test grids on every pass. Together with a matched-parameter fixed-depth hypernetwork target, looped in-context learning serves as our primary baseline at every scale.
 
-## Three Pretraining Regimes on One Looped Core
+Analytical FLOP accounting and compositional experiments identify three regimes where compiling standalone looped weights outperforms in-context looping:
 
-Table 4 contrasts the three pretraining regimes that share `Dory2.0-4B`'s frozen host and Stiefel basis architecture across episodic context memory, algorithmic circuit synthesis, and continual adaptation:
+- **Over one-hundred-fold less compute on a single query.** `HyperCompiler` encodes each example pair once without looping, whereas in-context models iterate a large trunk across every grid.
+- **Training on small examples, executing on large grids.** Concatenating many boards blows up quadratic attention memory and dilutes focus across grids. A circuit compiled from small examples runs cleanly on much larger test mazes.
+- **Stronger rule composition and fast test-time tuning.** On unseen two-step compositions, the looped specialist more than doubles the accuracy of a wider fixed-depth target. Tuning rule slots for ten gradient steps also costs over five hundred times less than full in-context backpropagation.
 
-| Pretraining regime | Corpus scale | `R` targets | Write pathway | Primary supervision | Core structural test |
-|---|---|---:|---|---|---|
-| **1. Context Memory** | `1M` docs, `2.05B` tok | `13` writers | Forward seed + biaxial | Evicted-KV NLL + sparse self-`KL` | Scaling cliff vs unlooped `I+R+O` |
-| **2. Circuit Compiler** | `600K` tasks, `1.32B` tok | `24` writers | Frozen-`I` spec + demo pool | Power-of-two `O` + `2R` snap | Paraphrase drop + `<reg>` depth |
-| **3. Continual Reactive** | `480K` streams, `4.8M` writes | `13` writers | Active-state delta controller | Live `2`-loop surprise + probes | Bilateral erasure + Schatten bound |
+Single-query efficiency favors compilation even when a rule is used only once. In-context looping runs quadratic attention across all example grids on every pass through a large trunk. By contrast, `HyperCompiler` encodes each pair once and emits a much smaller specialist that loops only on the test grid. For hard puzzles, we freeze `HyperCompiler` and tune only the compact rule slots on the given examples. Slot updates refine the emitted circuit smoothly without overfitting raw weights.
 
-: **Table 4.** Comparison of corpora, target scope, write pathway, and supervision across the three looped pretraining regimes.
+Table 4 compares exact inference compute and peak attention memory between matched looped in-context learning and our mid-scale compiled specialist.
 
-### 1. Self-Supervised Context Memory and Target-Space Scaling Law
+| Evaluation Workload | ICL Sequence | Specialist Sequence | Looped ICL Compute | Compiled Compute | Compute Speedup | Attention Memory |
+|---|---:|---:|---:|---:|---:|---:|
+| 15x15 grid, 1 query at 16 passes | `2,025` tokens | `241` tokens | `2,202.2 GFLOPs` | `16.0 GFLOPs` | `137.4x` | `142x` smaller |
+| 15x15 grid, 64 queries at 16 passes | `2,025` tokens | `241` tokens | `140.9 TFLOPs` | `0.23 TFLOPs` | `621.1x` | `142x` smaller |
+| 30x30 grid, 1 query at 16 passes | `8,100` tokens | `916` tokens | `15,258.5 GFLOPs` | `84.8 GFLOPs` | `180.0x` | `156x` smaller |
+| 30x30 grid, 100 queries at 16 passes | `8,100` tokens | `916` tokens | `1,525.9 TFLOPs` | `2.22 TFLOPs` | `686.7x` | `156x` smaller |
+| 10x10 to 64x64, 16 queries at 64 passes | `4,896` tokens | `4,112` tokens | `458.7 TFLOPs` | `18.27 TFLOPs` | `25.1x` | `2.8x` smaller |
 
-The first regime compiles each document into loop-scheduled core matrices, gate shifts, and a router key [@nullslot], then evicts the KV cache [@shine; @perk; @metaadapt]. A two-loop forward pass over the document extracts unit-normalized keys and per-token prediction errors. Those signals form a whitened associative seed [@assoclearn; @tacit] alongside sixteen Perceiver summary latents per target matrix. The shared trunk refines those latents across layers and slots to emit four-loop core matrices for evicted-context queries.
+: **Table 4.** Exact inference compute and peak attention-matrix footprint comparing matched looped in-context learning against compiled mid-scale specialists.
 
-The first `750K` documents use **zero external teacher labels**, supervising context-evicted continuation, high-surprise span reconstruction, and unrelated-token locality anchoring. The final `250K` documents distill cached open-book top-k logits from frozen `Dory2.0-4B` into the context-evicted student. That stage also mixes `15%` short on-policy student rollouts so cartridges optimize greedy generation rather than teacher-forced loss alone. A corpus-scaling sweep compares four-loop `R` compilation against unlooped full-model adapters under matched parameter count and compute. Evaluation tracks closed-book multi-hop question answering across `1`, `2`, `4`, and `8` recurrent passes without story recitation [@assoclearn].
+## Decontaminated Procedural Pretraining and Falsification Roadmap
 
-### 2. Algorithmic `For`-Loop Circuit Compilation
+Generalizing to unseen tasks without task identifiers requires pretraining across diverse algorithmic mechanisms rather than memorizing fixed puzzle templates. Our procedural generator spans four domains: cellular waves, training-split **`Re-ARC`** grid programs [@hodel2024rearc], **`CLRS`** graph wavefronts [@velickovic2022clrs], and Latin-square constraint boards. Every training batch pairs standard tasks with **Contrastive Rule Twins** that apply two distinct hidden rules to identical input boards. That pairing blocks shortcuts based on input appearance alone and forces the compiler to read input-output transitions.
 
-The second regime compiles task specifications and few-shot examples into phase-scheduled core matrices across all `24` residual writers in `R` [@loopedwsp; @arc1d; @t2l]. Each loop phase also modulates `R`'s pretrained loop gates and adaptive layer-norm scales. Sixty percent of episodes come from `520` procedural automaton, graph, algebra, relational, Horn-clause, and constraint generators. Every batch pairs tasks with **Contrastive Rule Twins** that keep identical vocabulary under altered rules, blocking static template shortcuts. The remaining forty percent mixes decontaminated instruction and code tasks from `Super-NaturalInstructions`, `FLAN-v2`, `Tulu-3`, and `KodCode` [@stage].
+We exclude all evaluation puzzle generators from pretraining to prevent benchmark leakage. Held-out evaluation tests unseen rule families on **`ARC-1D`** compositions [@xu2024arc1d; @arc1d], **`MINI-ARC`** [@kim2022miniarc], **`ConceptARC`** [@moskvichev2023conceptarc], and public **`ARC-AGI-1`** tasks [@chollet2019arc; @liao2025compressarc]. Out-of-distribution depth scaling is tested separately on larger **`Maze`** and **`CLRS`** graphs [@wang2025hrm; @loopedwsp]. Every benchmark compares zero-shot compilation and slot tuning against matched in-context loops, fixed-depth hypernetworks, and per-task scratch training.
 
-Four architectural choices combine constructive loop exactness with language-model robustness:
+Pruning histogram heads and extra fast-weight tables makes full pretraining practical on one GPU. Two-dimensional compiler matrices use **`Muon`** [@jordan2024muon; @liu2025muonscalable] while embeddings and one-dimensional gates use **`AdamW`**. Activation checkpointing across loop segments keeps memory low during deep unrolled training.
 
-- **Paraphrase invariance through frozen `I`.** Frozen Input Block `I` maps reworded instructions and support pairs onto canonical features before rule pooling, avoiding `Looped WSP`'s `87.5`-point paraphrase collapse [@loopedwsp].
-- **Parallel `<reg>` scratchpad tokens.** Appending learned `<reg>` tokens during prefill gives `R` extra multi-pass working memory across attention and recurrence channels.
-- **Power-of-two readouts and fixed-point contraction.** Supervising `O` at `1`, `2`, `4`, and `8` loops while matching single- and double-depth outputs [@loopedwsp] enforces stable algorithmic fixed points.
-- **Periodic micro-CoT commits.** When long chains saturate fixed-width state, emitting two to four tokens every four loops refreshes memory without verbose traces [@dory2].
+Table 5 specifies the three-stage compute budget alongside explicit go-or-no-go falsification gates at every milestone.
 
-### 3. Stateful Live-Surprise Continual Memory and Self-Repair
+| Stage | A100 Time | Peak VRAM | Specialist / Compiler | Procedural Corpus | Falsification Gate |
+|---|---:|---:|---|---|---|
+| **Stage 1: Proof of Life** | `0.4 h` | `1.8 GB` | `58K` / `5.3M` | `50K` 1D and 2D wave, shift, cellular rules | Beat ARC-1D on compositions; >85% on 2x wave grids |
+| **Stage 2: Multi-Domain** | `8.1 h` | `8.1 GB` | `337K` / `16.9M` | `250K` four-domain rules up to 16x16 | +15 pts from pass 1 to 16; match ICL at 130x lower FLOPs |
+| **Stage 3: Full Scale** | `34.4 h` | `18.5 GB` | `977K` / `32.1M` | `600K` rule chains plus train Re-ARC | Beat 1K-step scratch fit on ConceptARC; gain from slot tuning |
 
-The third regime pads the rank-`48` context-memory bases to rank `320` inside the covariance null space. It then maintains **one persistent `FP32` core tensor** across `100+` episodes [@memdelta; @clam; @plume; @adaptersdata; @wsatransfer]. Pretraining runs eight-turn truncated backpropagation through fast-weight state, extending to sixteen turns during final consolidation. Training streams interleave evolving entity state machines with explicit contradictions, execution-verified code and math repairs [@sparks; @selfrewrite; @seal; @rledit; @wsicrl], and `64K`-token chunked narratives.
+: **Table 5.** Verified compute, peak memory, and falsification gates on a single 80 GB A100 GPU.
 
-Three mathematical invariants keep the persistent core stable across hundreds of sequential writes:
+### Future Direction: Tokenizing Looped Weights for Reading and Surgical Editing
 
-- **Active-state live-surprise gating.** Streaming each episode with the current fast weights active [@tacit; @fpo] yields zero prediction error and zero write on known facts.
-- **Bilateral non-expansive subspace erasure.** Extending `MemDelta`'s one-sided decay [@memdelta], two symmetric forget projections contract targeted row and column subspaces without expanding spectral norm, cleanly overwriting contradicted facts [@overridegap].
-- **`SVD`-free Schatten-16 spectral shielding.** Three small matrix multiplications bound spectral norm via the sixteenth Schatten norm without singular-value decomposition. Smooth boundary rescaling keeps `1,000+` writes stable across squared-ReLU layers [@weightclip].
+Compiling standalone looped weights from examples builds the **write** side of zero-host weight-space programming. Because `StandaloneHC4Loop` fits iterative reasoning inside well under one million parameters, the entire circuit stays compact. Its fourteen tensors can therefore be tokenized directly as a sequence alongside grid examples and code specifications.
 
-The PyTorch block below traces one stateful live-surprise erase, rank-`8` write, and `SVD`-free Schatten-`16` shield update across the `13` persistent `FP32` core matrices:
+Reading [@wo; @l2l; @w2t] or editing [@altum] checkpoints trained from scratch is harder because equivalent networks do not share one coordinate system. Different random seeds rotate hidden vectors and reorder attention heads without changing the network output [@wslsurvey; @weightclip; @jepawg]. We can remove that ambiguity analytically with zero extra parameters before reading or editing weights. Fixed token embeddings anchor the residual basis, while singular-value decomposition orders each attention head into a standard frame.
 
-```python
-import torch
+## Appendix: Reproducibility Hyperparameters
 
-def continual_erase_write_shield(
-    S_prev: torch.Tensor,                       # [13, 320, 320] persistent FP32 core state
-    Q_er: torch.Tensor,                         # [13, 320, 8] Lowdin-orthonormal row erase dirs
-    K_er: torch.Tensor,                         # [13, 320, 8] Lowdin-orthonormal col erase dirs
-    beta_r: torch.Tensor,                       # [13, 1, 8] surprise-gated row forget in [0, 1)
-    beta_c: torch.Tensor,                       # [13, 1, 8] surprise-gated col forget in [0, 1)
-    W_u: torch.Tensor,                          # [13, 320, 8] live-error left write factors
-    W_v: torch.Tensor,                          # [13, 320, 8] whitened-key right write factors
-    s_max: float,                               # spectral trust-region ceiling
-) -> torch.Tensor:
-    # 1. Bilateral non-expansive erasure: spectral norm guaranteed <= ||S_prev||_2
-    S_row  = S_prev - Q_er @ (beta_r.transpose(-1, -2) * (Q_er.transpose(-1, -2) @ S_prev))
-    S_er   = S_row  - (S_row @ K_er) @ (beta_c.transpose(-1, -2) * K_er.transpose(-1, -2))
+Table 6 lists model sizes, optimizer settings, task batch layouts, supervised loop passes, and precision details across all three stages. Normalization runs in 32-bit float around bfloat16 matrix multiplies to keep activations stable across deep loops.
 
-    # 2. Asymmetric rank-8 counterfactual surprise write (exact zero when error == 0)
-    S_cand = S_er + (W_u @ W_v.transpose(-1, -2))                           # [13, 320, 320]
-
-    # 3. Overflow-safe SVD-free Schatten-16 upper bound on ||S_cand||_2 in 3 FP32 matmuls
-    s0     = S_cand.norm(dim=(-2, -1), keepdim=True).clamp_min(1e-6)        # [13, 1, 1] prevents FP32 overflow
-    Sn     = S_cand / s0
-    G      = Sn.transpose(-1, -2) @ Sn                                      # [13, 320, 320]
-    G2     = G @ G
-    G4     = G2 @ G2
-    s16    = s0.squeeze(-1).squeeze(-1) * (G4 * G4).sum(dim=(-2, -1)).clamp_min(1e-30).pow(1.0 / 16.0)
-    scale  = (s_max / s16.clamp_min(s_max)).view(-1, 1, 1)
-    return S_cand * scale                                                   # [13, 320, 320] bounded
-```
-
-## Operating Boundaries, Compute Budget, and Falsification Gates
-
-### 1. Honest Operating Boundaries
-
-Weight compilation is the wrong tool for short, single-query prompts that fit inside an active context window. Prior context-to-adapter studies [@d2l; @l2l; @cache2lora] show that fixed-rank weight compression loses fine verbatim detail compared with direct attention. Looped weight compilation targets three regimes where token context overflows, stalls on sequential scratchpad bandwidth, or accumulates unbounded history:
-
-- **Zero-KV multi-hop document amortization.** Compiling a reference document once lets hundreds of queries chain multi-hop lookups across `R` passes with zero source key-value memory [@tacit; @shine].
-- **Silent and micro-CoT algorithmic execution.** Compiling a rule specification once executes multi-step transitions inside four to eight passes instead of decoding multi-thousand-token verbal traces [@loopedwsp; @dory2].
-- **Constant-memory continual state and repair.** One fixed `FP32` core tensor absorbs world updates, contradictions, and verified repairs across `100+` episodes without prompt growth or host backprop [@memdelta; @sparks; @selfrewrite].
-
-### 2. Unified Single-Accelerator Compute and Memory Accounting
-
-Frozen `Dory2.0-4B` costs `7.23 GFLOPs` per forward token at one loop and `16.11 GFLOPs` at four loops. Freezing the host skips host weight-gradient matmuls, so forward plus activation-checkpointed backward totals `3.0x` forward FLOPs instead of `4.0x`. Forward-only streaming costs `1.0x` forward FLOPs and covers three-quarters of context-memory and continual training tokens. Circuit compilation instead backpropagates through checkpointed multi-loop `R` trajectories and power-of-two `O` readouts on every episode token.
-
-Table 5 summarizes the memory footprint and staged single-GPU compute budget across all three regimes on one `80 GB` `A100`:
-
-| Pretraining regime | Compiler params | Compiled state | Train FLOPs per unit | Peak `A100` VRAM | Screen / Core / Full `A100`-h | Full compute |
-|---|---:|---:|---|---:|---:|---:|
-| **1. Context Memory** | `81.8M` | `107 KiB` `BF16` | `36.2 TFLOPs` per `2K` doc | `22.0 GiB` | `15` / `60` / `180` | `94.0 EFLOPs` |
-| **2. Circuit Compiler** | `81.2M` | `924 KiB` `BF16` | `35.1 TFLOPs` per `512` ep | `28.6–39.8 GiB` | `15` / `60` / `174` | `90.7 EFLOPs` |
-| **3. Continual Reactive** | `66.3M` | `5.14 MiB` `FP32` | `62.4 TFLOPs` per `8`-turn win | `17.7–39.8 GiB` | `15` / `60` / `176` | `92.0 EFLOPs` |
-
-: **Table 5.** Single-accelerator memory footprint and staged compute budget across all three pretraining regimes on one `80 GB` `A100` GPU.
-
-### 3. Mandatory Fifteen-Hour Falsification Gates
-
-Teacher-forced validation loss can improve while free generation collapses onto input-blind biases [@tacit]. No regime advances past its initial screen milestone without beating non-strawman controls under greedy decoding, summarized in Table 6:
-
-| Regime at `15 A100-h` | Non-strawman controls | Greedy multi-hop or loop gate | Binding & invariance gate |
+| Hyperparameter | Stage 1 Tier-S | Stage 2 Tier-M | Stage 3 Tier-L |
 |---|---|---|---|
-| **1. Context Memory** | `Static LoRA`, `AlphaEdit` [@alphaedit], `Unlooped 1-Pass` | Beat `AlphaEdit` & `1-Pass` on closed-book multi-hop QA | Beat wrong-doc F1; flat general PPL |
-| **2. Circuit Compiler** | `Static LoRA`, `2-Step LoRA TTT`, `1-Loop` | Beat `2-Step TTT` & `1-Loop` on unseen procedural hops | Beat swapped Rule Twins; `<3` pp paraphrase drop |
-| **3. Continual Reactive** | `MemDelta` [@memdelta], multi-turn `AlphaEdit` | Beat both on `64+`-turn contradicted-fact override | Keep early recall; bounded core norm |
+| Specialist width and layers | `64` width, `1` layer | `112` width, `2` layers | `192` width, `2` layers |
+| Registers and HC4 lanes | `16` registers, `4` lanes | `16` registers, `4` lanes | `16` registers, `4` lanes |
+| Compiler width and rule slots | `256` width, `48` slots | `384` width, `64` slots | `512` width, `96` slots |
+| Compiler pair and slot depth | `3` pair + `3` slot layers | `4` pair + `4` slot layers | `4` pair + `4` slot layers |
+| Trunk 2D matrix optimizer | Muon at `3e-3`, momentum `0.95` | Muon at `2.5e-3`, momentum `0.95` | Muon at `2e-3`, momentum `0.95` |
+| Embedding and 1D optimizer | AdamW at `6e-4`, decay `1e-2` | AdamW at `5e-4`, decay `1e-2` | AdamW at `4e-4`, decay `1e-2` |
+| Task batch and shot layout | `128` tasks, `3` demos, `2` queries | `96` tasks, `4` demos, `2` queries | `64` tasks, `4` demos, `2` queries |
+| Supervised loop passes | Passes `1, 2, 4, 8, 12` | Passes `1, 2, 4, 8, 16, 24` | Passes `1, 2, 4, 8, 16, 24` |
+| Loss weights: token, distill, stability | `1.0`, `0.25`, `0.15` | `1.0`, `0.25`, `0.15` | `1.0`, `0.25`, `0.15` |
+| Precision and checkpointing | BF16, FP32 norm, 4-pass checkpoint | BF16, FP32 norm, 4-pass checkpoint | BF16, FP32 norm, 4-pass checkpoint |
 
-: **Table 6.** Mandatory fifteen-hour greedy-generation falsification gates and non-strawman baselines across the three pretraining regimes.
-
-Clearing these early gates verifies instance-specific binding and multi-pass composition over zero-training null-space ridge writes [@assoclearn; @alphaedit]. It likewise confirms paraphrase-stable loop execution over test-time gradient steps and bounded continual override before committing full pretraining compute.
-
-## Appendix
-
-Table A1 collects all architectural dimensions, Stiefel null-space shield settings, optimization hyperparameters, and hardware accounting constants across the three pretraining regimes:
-
-| Parameter or setting | Context Memory | Circuit Compiler | Continual Reactive |
-|---|---|---|---|
-| Host checkpoint | Frozen `Dory2.0-4B` `BF16` | Frozen `Dory2.0-4B` `BF16` | Frozen `Dory2.0-4B` `BF16` |
-| Host `I` / `R` / `O` sublayers | `14` / `24` looped / `14` | `14` / `24` looped / `14` | `14` / `24` looped / `14` |
-| Conditioner pre-flight | `62`-dim monotone spline | `62`-dim monotone spline | `62`-dim monotone spline |
-| Edited `R` matrices | `10` `MLP` + `3` `NoPE` | `10` `MLP` + `3` `NoPE` + `11` `GDP` | `10` `MLP` + `3` `NoPE` |
-| Stiefel basis rank | `48` | `64` | `320` warm-started from `48` |
-| Active covariance shield | Unit-norm `ReLU²` + `NoPE`, `100K` tok | Unit-norm `ReLU²` + `NoPE` + `GDP` | Inherited from Context Memory |
-| Orthonormalization | `FP32` symmetric Lowdin Gram | `FP32` symmetric Lowdin Gram | `FP32` symmetric Lowdin Gram |
-| Shared compiler trunk | `16`-slot Perceiver + `4`-block biaxial | `16`-slot pooler + `6`-block grid trunk | `320`-slot stem + `4`-block biaxial |
-| Loop execution schedule | `4` knots, undamped `0..3` | `4` phases across `1, 2, 4, 8` loops | `2`-loop stream, `4`-loop probe |
-| Parallel scratchpad tokens | None | `16` prefill `<reg>` tokens | None |
-| Optimizer & state precision | `AdamW`, `BF16` mixed, `FP32` Gram | `AdamW`, `BF16` mixed, `FP32` Gram | `AdamW`, `FP32` persistent core |
-| Peak learning rate | `3e-4` trunk, `1.5e-4` basis banks | `3e-4` trunk, `1.5e-4` basis banks | `2e-4` controller, frozen basis |
-| Stability & norm control | Orthonormal isometry + `NullSlot` | `R` vs `2R` fixed-point contraction | Bilateral erase + Schatten-`16` |
-| Scaling sweep checkpoints | `10K`, `50K`, `200K`, `1M` docs | `75K`, `300K`, `600K` tasks | `60K`, `240K`, `480K` streams |
-| Sustained `A100` accounting | `145 TFLOPS` `BF16` at `46.5%` MFU | `145 TFLOPS` `BF16` at `46.5%` MFU | `145 TFLOPS` `BF16` at `46.5%` MFU |
-
-: **Table A1.** Unified architectural constants and optimization hyperparameters across the three looped weight-space pretraining regimes.
-
-## References
-
-::: {#refs}
-:::
+: **Table 6.** Reproducibility hyperparameters across Stages 1 through 3.
