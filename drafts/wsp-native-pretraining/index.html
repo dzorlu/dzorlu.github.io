@@ -8,7 +8,7 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-28">
-<meta name="description" content="Synthesizing complete multi-pass reasoning circuits directly from few-shot demonstrations without a frozen host model or a saved checkpoint zoo.">
+<meta name="description" content="Generating every weight of a standalone looped Transformer directly from input-output examples without a frozen backbone or saved checkpoints.">
 
 <title>Compiling Examples into Standalone Looped Transformers – Tinkerings</title>
 <style>
@@ -348,13 +348,13 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#introduction-separating-rule-induction-from-iterative-execution" id="toc-introduction-separating-rule-induction-from-iterative-execution" class="nav-link active" data-scroll-target="#introduction-separating-rule-induction-from-iterative-execution">Introduction: Separating Rule Induction from Iterative Execution</a></li>
-  <li><a href="#the-compiled-specialist-fourteen-synthesized-tensors" id="toc-the-compiled-specialist-fourteen-synthesized-tensors" class="nav-link" data-scroll-target="#the-compiled-specialist-fourteen-synthesized-tensors">The Compiled Specialist: Fourteen Synthesized Tensors</a></li>
-  <li><a href="#why-naive-zero-host-hypernetworks-collapse-and-how-to-fix-them" id="toc-why-naive-zero-host-hypernetworks-collapse-and-how-to-fix-them" class="nav-link" data-scroll-target="#why-naive-zero-host-hypernetworks-collapse-and-how-to-fix-them">Why Naive Zero-Host Hypernetworks Collapse, and How to Fix Them</a></li>
-  <li><a href="#why-compile-weights-instead-of-looping-in-context" id="toc-why-compile-weights-instead-of-looping-in-context" class="nav-link" data-scroll-target="#why-compile-weights-instead-of-looping-in-context">Why Compile Weights Instead of Looping In-Context?</a></li>
-  <li><a href="#decontaminated-procedural-pretraining-and-falsification-roadmap" id="toc-decontaminated-procedural-pretraining-and-falsification-roadmap" class="nav-link" data-scroll-target="#decontaminated-procedural-pretraining-and-falsification-roadmap">Decontaminated Procedural Pretraining and Falsification Roadmap</a>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#target-network-fourteen-weight-tensors" id="toc-target-network-fourteen-weight-tensors" class="nav-link" data-scroll-target="#target-network-fourteen-weight-tensors">Target Network: Fourteen Weight Tensors</a></li>
+  <li><a href="#preventing-collapse-in-weight-generation" id="toc-preventing-collapse-in-weight-generation" class="nav-link" data-scroll-target="#preventing-collapse-in-weight-generation">Preventing Collapse in Weight Generation</a></li>
+  <li><a href="#generating-weights-vs.-looping-in-context" id="toc-generating-weights-vs.-looping-in-context" class="nav-link" data-scroll-target="#generating-weights-vs.-looping-in-context">Generating Weights vs.&nbsp;Looping In-Context</a></li>
+  <li><a href="#staged-pretraining-plan-benchmarks-and-compute" id="toc-staged-pretraining-plan-benchmarks-and-compute" class="nav-link" data-scroll-target="#staged-pretraining-plan-benchmarks-and-compute">Staged Pretraining Plan, Benchmarks, and Compute</a>
   <ul class="collapse">
-  <li><a href="#future-direction-tokenizing-looped-weights-for-reading-and-surgical-editing" id="toc-future-direction-tokenizing-looped-weights-for-reading-and-surgical-editing" class="nav-link" data-scroll-target="#future-direction-tokenizing-looped-weights-for-reading-and-surgical-editing">Future Direction: Tokenizing Looped Weights for Reading and Surgical Editing</a></li>
+  <li><a href="#next-step-reading-and-editing-weights" id="toc-next-step-reading-and-editing-weights" class="nav-link" data-scroll-target="#next-step-reading-and-editing-weights">Next Step: Reading and Editing Weights</a></li>
   </ul></li>
   <li><a href="#appendix-reproducibility-hyperparameters" id="toc-appendix-reproducibility-hyperparameters" class="nav-link" data-scroll-target="#appendix-reproducibility-hyperparameters">Appendix: Reproducibility Hyperparameters</a></li>
   </ul>
@@ -381,7 +381,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Synthesizing complete multi-pass reasoning circuits directly from few-shot demonstrations without a frozen host model or a saved checkpoint zoo.
+    Generating every weight of a standalone looped Transformer directly from input-output examples without a frozen backbone or saved checkpoints.
   </div>
 </div>
 
@@ -411,30 +411,30 @@ div.csl-indent {
 
 
 <div class="abstract-box">
-<p><span class="abstract-label">Abstract</span> Most weight-space generators attach low-rank adapters to a frozen billion-parameter language model, obscuring whether generated weights encode genuine algorithms or merely steer existing backbone features. We propose zero-host looped weight synthesis, where a feed-forward compiler maps a few input-output demonstrations directly to every weight of a standalone looped Transformer. Each synthesized specialist holds zero frozen parameters and reuses a compact four-lane recurrent core across adaptive test-time passes as test boards grow larger. Controlled ablations show that avoiding mode collapse requires joint input-output pair encoding and bias-free weight decoding without shared base weights. Compiling examples once cuts single-query compute over one-hundred-fold versus matched in-context looped models and supports fast test-time tuning.</p>
+<p><span class="abstract-label">Abstract</span> Most weight generators attach adapters to a frozen language model, obscuring whether generated weights encode algorithms or just steer pretrained features. We train a feed-forward generator that maps a few input-output examples directly to every weight of a standalone looped Transformer. The generated network holds no frozen weights. At test time, it repeats one four-stream block across extra passes as grids grow. Ablations show that preventing mode collapse requires encoding aligned input-output pairs together and decoding weights without biases or shared base matrices. Generating weights once cuts single-query compute over one-hundred-fold versus matched in-context looped models and supports fast test-time slot tuning.</p>
 </div>
-<section id="introduction-separating-rule-induction-from-iterative-execution" class="level2">
-<h2 class="anchored" data-anchor-id="introduction-separating-rule-induction-from-iterative-execution">Introduction: Separating Rule Induction from Iterative Execution</h2>
-<p>What Andrej Karpathy calls a <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away the billions of parameters spent memorizing static world trivia. What remains is a small, dense network dedicated purely to reasoning <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[2]</a></span>. Executing one algorithmic rule requires remarkably few weights once memorized facts are removed <span class="citation" data-cites="wspnotrans"><a href="#ref-wspnotrans" role="doc-biblioref">[3]</a></span>. Yet forcing one fixed weight set to store thousands of distinct rules creates severe capacity interference <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[4]</a></span>. Given a few input-output examples, an ideal learner should infer the rule once and build a dedicated circuit for it.</p>
-<p>Three lines of research motivate synthesizing weights from examples while exposing a clear gap:</p>
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>A <strong>cognitive core</strong> <span class="citation" data-cites="karpathy2025cognitivecore"><a href="#ref-karpathy2025cognitivecore" role="doc-biblioref">[1]</a></span> strips away billions of parameters spent memorizing facts, leaving a small network dedicated to reasoning <span class="citation" data-cites="zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[2]</a></span>. Executing one algorithmic rule takes very few weights <span class="citation" data-cites="wspnotrans"><a href="#ref-wspnotrans" role="doc-biblioref">[3]</a></span>, whereas storing thousands of rules in one fixed network causes capacity interference <span class="citation" data-cites="arc1d"><a href="#ref-arc1d" role="doc-biblioref">[4]</a></span>. Given a few input-output examples, a learner can instead infer the rule once and generate a small network dedicated to it.</p>
+<p>Three lines of prior work motivate generating a standalone looped Transformer from examples:</p>
 <ol type="1">
-<li><strong>Hypernetworks transfer without task labels, but fixed-depth targets stall.</strong> Given only examples, hypernetworks generate weights for unseen one-dimensional rules <span class="citation" data-cites="arc1d ha2017hypernetworks zhmoginov2022hypertransformer mueller2024mothernet"><a href="#ref-arc1d" role="doc-biblioref">[4]</a>, <a href="#ref-ha2017hypernetworks" role="doc-biblioref">[5]</a>, <a href="#ref-zhmoginov2022hypertransformer" role="doc-biblioref">[6]</a>, <a href="#ref-mueller2024mothernet" role="doc-biblioref">[7]</a></span>. Yet tiny three-layer fixed-depth targets fail on multi-step waves and rule compositions.</li>
-<li><strong>Looped circuits express exact algorithms that per-task training misses.</strong> Hand-coded weights prove a tiny looped Transformer solves arbitrary mazes by iterating one shared block <span class="citation" data-cites="loopedwsp sparks altum"><a href="#ref-loopedwsp" role="doc-biblioref">[8]</a>, <a href="#ref-sparks" role="doc-biblioref">[9]</a>, <a href="#ref-altum" role="doc-biblioref">[10]</a></span>. Yet over a hundred per-task gradient runs from scratch scored zero as recurrent states drifted.</li>
-<li><strong>Adapters and weight autoencoders need frozen hosts or checkpoint zoos.</strong> Adapter generators steer a frozen language model rather than building standalone circuits <span class="citation" data-cites="t2l d2l shine dnd stage overridegap"><a href="#ref-t2l" role="doc-biblioref">[11]</a>, <a href="#ref-d2l" role="doc-biblioref">[12]</a>, <a href="#ref-shine" role="doc-biblioref">[13]</a>, <a href="#ref-dnd" role="doc-biblioref">[14]</a>, <a href="#ref-stage" role="doc-biblioref">[15]</a>, <a href="#ref-overridegap" role="doc-biblioref">[16]</a></span>. Weight autoencoders instead require thousands of saved models <span class="citation" data-cites="sane peebles2022gpt nino theta c2w wslsurvey"><a href="#ref-sane" role="doc-biblioref">[17]</a>, <a href="#ref-peebles2022gpt" role="doc-biblioref">[18]</a>, <a href="#ref-nino" role="doc-biblioref">[19]</a>, <a href="#ref-theta" role="doc-biblioref">[20]</a>, <a href="#ref-c2w" role="doc-biblioref">[21]</a>, <a href="#ref-wslsurvey" role="doc-biblioref">[22]</a></span> and struggle when random seeds permute equivalent neurons <span class="citation" data-cites="lim2024gmn kalogeropoulos2024scalegmn jepawg wsr"><a href="#ref-lim2024gmn" role="doc-biblioref">[23]</a>, <a href="#ref-kalogeropoulos2024scalegmn" role="doc-biblioref">[24]</a>, <a href="#ref-jepawg" role="doc-biblioref">[25]</a>, <a href="#ref-wsr" role="doc-biblioref">[26]</a></span>.</li>
+<li><strong>Fixed-depth hypernetworks fail on multi-step rules.</strong> Hypernetworks map examples directly to weights for unseen tasks <span class="citation" data-cites="arc1d ha2017hypernetworks zhmoginov2022hypertransformer mueller2024mothernet"><a href="#ref-arc1d" role="doc-biblioref">[4]</a>, <a href="#ref-ha2017hypernetworks" role="doc-biblioref">[5]</a>, <a href="#ref-zhmoginov2022hypertransformer" role="doc-biblioref">[6]</a>, <a href="#ref-mueller2024mothernet" role="doc-biblioref">[7]</a></span>, but shallow three-layer targets break on multi-step propagation and rule compositions.</li>
+<li><strong>Looped networks express exact algorithms that per-task training misses.</strong> Hand-coded weights show tiny looped Transformers solve arbitrary mazes <span class="citation" data-cites="loopedwsp sparks altum"><a href="#ref-loopedwsp" role="doc-biblioref">[8]</a>, <a href="#ref-sparks" role="doc-biblioref">[9]</a>, <a href="#ref-altum" role="doc-biblioref">[10]</a></span>, yet training per task from scratch fails as states drift.</li>
+<li><strong>Adapters and weight autoencoders rely on pretrained models.</strong> Adapter generators steer a frozen backbone <span class="citation" data-cites="t2l d2l shine dnd stage overridegap"><a href="#ref-t2l" role="doc-biblioref">[11]</a>, <a href="#ref-d2l" role="doc-biblioref">[12]</a>, <a href="#ref-shine" role="doc-biblioref">[13]</a>, <a href="#ref-dnd" role="doc-biblioref">[14]</a>, <a href="#ref-stage" role="doc-biblioref">[15]</a>, <a href="#ref-overridegap" role="doc-biblioref">[16]</a></span>, while weight autoencoders need thousands of saved checkpoints <span class="citation" data-cites="sane peebles2022gpt nino theta c2w wslsurvey"><a href="#ref-sane" role="doc-biblioref">[17]</a>, <a href="#ref-peebles2022gpt" role="doc-biblioref">[18]</a>, <a href="#ref-nino" role="doc-biblioref">[19]</a>, <a href="#ref-theta" role="doc-biblioref">[20]</a>, <a href="#ref-c2w" role="doc-biblioref">[21]</a>, <a href="#ref-wslsurvey" role="doc-biblioref">[22]</a></span> and face neuron-permutation symmetries <span class="citation" data-cites="lim2024gmn kalogeropoulos2024scalegmn jepawg wsr"><a href="#ref-lim2024gmn" role="doc-biblioref">[23]</a>, <a href="#ref-kalogeropoulos2024scalegmn" role="doc-biblioref">[24]</a>, <a href="#ref-jepawg" role="doc-biblioref">[25]</a>, <a href="#ref-wsr" role="doc-biblioref">[26]</a></span>.</li>
 </ol>
-<p>We bridge few-shot weight generation and iterative reasoning through <strong>zero-host looped weight synthesis</strong>. A feed-forward weight generator, which we call <strong><code>HyperCompiler</code></strong>, reads a handful of input-output examples in one unlooped forward pass. From those examples alone, <code>HyperCompiler</code> emits every single parameter of a standalone looped Transformer <span class="citation" data-cites="saunshi2025looped geiping2025huginn"><a href="#ref-saunshi2025looped" role="doc-biblioref">[27]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[28]</a></span>. The synthesized specialist holds zero frozen host weights and requires zero pre-trained checkpoints during meta-training. Instead, it routes token states across a four-lane residual highway <span class="citation" data-cites="zhu2025hc zeitoun2026hyperloop"><a href="#ref-zhu2025hc" role="doc-biblioref">[29]</a>, <a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[30]</a></span> that iterates freely at test time. Once compiled in milliseconds, the specialist scales loop depth to larger boards without re-reading the examples.</p>
-<p>Table 1 compares zero-host looped synthesis against prior weight generators, constructive circuit compilers, and multi-grid in-context loops <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[31]</a></span>.</p>
+<p>We address these limits by generating a standalone looped Transformer directly from examples. In one forward pass, our weight generator <code>HyperCompiler</code> maps example pairs to every weight of a looped target <code>StandaloneHC4Loop</code> <span class="citation" data-cites="saunshi2025looped geiping2025huginn"><a href="#ref-saunshi2025looped" role="doc-biblioref">[27]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[28]</a></span>. With no frozen weights or saved checkpoints, it repeats four parallel residual streams <span class="citation" data-cites="zhu2025hc zeitoun2026hyperloop"><a href="#ref-zhu2025hc" role="doc-biblioref">[29]</a>, <a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[30]</a></span> across extra passes as test grids grow.</p>
+<p>Table 1 compares this setup against prior weight generators, hand-coded loops, and multi-grid in-context models <span class="citation" data-cites="vakde2026mdlarc"><a href="#ref-vakde2026mdlarc" role="doc-biblioref">[31]</a></span>.</p>
 <table class="caption-top table">
-<caption><strong>Table 1.</strong> Positioning zero-host looped weight synthesis against prior weight-generation and iterative reasoning paradigms.</caption>
+<caption><strong>Table 1.</strong> Comparing standalone looped weight generation against prior weight generators and iterative reasoning methods.</caption>
 <thead>
 <tr class="header">
-<th>Paradigm</th>
+<th>Approach</th>
 <th>Representative Work</th>
-<th>Frozen Host</th>
-<th>Saved Zoo</th>
-<th>Synthesis Time</th>
-<th>Rule Input</th>
-<th>Depth Scaling</th>
+<th>Frozen Backbone</th>
+<th>Saved Checkpoints</th>
+<th>Adaptation Time</th>
+<th>Task Input</th>
+<th>Test-Time Depth</th>
 </tr>
 </thead>
 <tbody>
@@ -484,8 +484,8 @@ div.csl-indent {
 <td>Fixed small loop cap</td>
 </tr>
 <tr class="even">
-<td><strong>Zero-host looped synthesis</strong></td>
-<td><strong>HyperCompiler to HC4Loop</strong></td>
+<td><strong>Standalone looped generation</strong></td>
+<td><strong>HyperCompiler + StandaloneHC4Loop</strong></td>
 <td><strong>None</strong></td>
 <td><strong>None</strong></td>
 <td><strong>Under 3 ms</strong></td>
@@ -495,31 +495,29 @@ div.csl-indent {
 </tbody>
 </table>
 </section>
-<section id="the-compiled-specialist-fourteen-synthesized-tensors" class="level2">
-<h2 class="anchored" data-anchor-id="the-compiled-specialist-fourteen-synthesized-tensors">The Compiled Specialist: Fourteen Synthesized Tensors</h2>
-<p>Synthesizing a complete recurrent network from scratch fails when the target circuit drifts across passes or bloats the generator. Naive designs stack extra fast-weight memory tables, duplicate spatial convolutions, separate shape heads, and heavy unshared readout layers. Pruning those extras down to <strong>fourteen essential weight tensors</strong> cuts recurrent activation memory by two thirds. That pruning also raises accuracy on held-out tasks and larger test grids. We call this stateless target <strong><code>StandaloneHC4Loop</code></strong>, named after its four-lane residual highway <code>HC4</code>. Every weight of <code>StandaloneHC4Loop</code> is generated fresh per task with zero internal trainable parameters.</p>
-<p>Three mechanisms keep this fourteen-tensor circuit expressive and numerically stable across deep test-time rollouts:</p>
+<section id="target-network-fourteen-weight-tensors" class="level2">
+<h2 class="anchored" data-anchor-id="target-network-fourteen-weight-tensors">Target Network: Fourteen Weight Tensors</h2>
+<p>The target network uses only <strong>fourteen bias-free weight tensors</strong>, omitting fast-weight tables and extra heads. This minimal layout cuts loop memory by two thirds and raises held-out accuracy. Three design choices keep the generated network stable across deep test-time rollouts:</p>
 <ul>
-<li><strong>Four-lane residual highway with input re-anchoring.</strong> Single-vector loops overwrite input clues with intermediate scratch work <span class="citation" data-cites="huang2026doneright1 feng2026recurloop dory2 elr"><a href="#ref-huang2026doneright1" role="doc-biblioref">[32]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[33]</a>, <a href="#ref-dory2" role="doc-biblioref">[34]</a>, <a href="#ref-elr" role="doc-biblioref">[35]</a></span>. Carrying four lanes per token <span class="citation" data-cites="zhu2025hc deepseek2025mhc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[2]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[29]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[36]</a></span> re-anchors input tokens and three-by-three neighbors on lane zero while three scratch lanes evolve freely <span class="citation" data-cites="wang2025hrm jolicoeur2025trm"><a href="#ref-wang2025hrm" role="doc-biblioref">[37]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[38]</a></span>.</li>
-<li><strong>Budget-independent log-pass clock and bounded activations.</strong> Feeding pass ratios tied to a fixed loop budget changes early-pass inputs whenever larger grids run more passes <span class="citation" data-cites="dory2 li2026infiloop"><a href="#ref-dory2" role="doc-biblioref">[34]</a>, <a href="#ref-li2026infiloop" role="doc-biblioref">[39]</a></span>. A logarithmic pass clock gives every pass a consistent step signal, while query-key normalization and bounded gates keep activations flat.</li>
-<li><strong>Power-of-two pass supervision and zero-parameter halting.</strong> Supervising predictions at power-of-two passes while teaching early passes to match deeper passes sends short gradients into the compiler <span class="citation" data-cites="huang2026doneright2 movahedi2026fprm"><a href="#ref-huang2026doneright2" role="doc-biblioref">[40]</a>, <a href="#ref-movahedi2026fprm" role="doc-biblioref">[41]</a></span>. Training on output tokens avoids neuron-order ambiguity, and halting once token probabilities settle adds zero extra parameters <span class="citation" data-cites="zhu2026doloops"><a href="#ref-zhu2026doloops" role="doc-biblioref">[42]</a></span>.</li>
+<li><strong>Four parallel residual streams.</strong> Single-vector loops overwrite input tokens with intermediate features <span class="citation" data-cites="huang2026doneright1 feng2026recurloop dory2 elr"><a href="#ref-huang2026doneright1" role="doc-biblioref">[32]</a>, <a href="#ref-feng2026recurloop" role="doc-biblioref">[33]</a>, <a href="#ref-dory2" role="doc-biblioref">[34]</a>, <a href="#ref-elr" role="doc-biblioref">[35]</a></span>. Running four streams <span class="citation" data-cites="zhu2025hc deepseek2025mhc zorlu2026corecognition"><a href="#ref-zorlu2026corecognition" role="doc-biblioref">[2]</a>, <a href="#ref-zhu2025hc" role="doc-biblioref">[29]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[36]</a></span> keeps input tokens and local <code>3x3</code> neighbors on stream zero while streams one to three hold intermediate scratch states across passes <span class="citation" data-cites="wang2025hrm jolicoeur2025trm"><a href="#ref-wang2025hrm" role="doc-biblioref">[37]</a>, <a href="#ref-jolicoeur2025trm" role="doc-biblioref">[38]</a></span>.</li>
+<li><strong>Log2 pass index and bounded activations.</strong> Passing <code>log2</code> of the pass index tells the network which pass it is on without tying early passes to a fixed loop limit <span class="citation" data-cites="dory2 li2026infiloop"><a href="#ref-dory2" role="doc-biblioref">[34]</a>, <a href="#ref-li2026infiloop" role="doc-biblioref">[39]</a></span>. Query-key normalization and bounded gates keep activations flat at high depth.</li>
+<li><strong>Log-spaced pass losses and simple halting.</strong> Supervising output predictions directly at log-spaced passes avoids weight-permutation symmetry and keeps gradient paths short <span class="citation" data-cites="huang2026doneright2 movahedi2026fprm"><a href="#ref-huang2026doneright2" role="doc-biblioref">[40]</a>, <a href="#ref-movahedi2026fprm" role="doc-biblioref">[41]</a></span>. Halting once output probabilities settle adds zero extra parameters <span class="citation" data-cites="zhu2026doloops"><a href="#ref-zhu2026doloops" role="doc-biblioref">[42]</a></span>.</li>
 </ul>
-<p>The fourteen emitted tensors divide cleanly into five roles. Four prelude tensors embed grid tokens, set sixteen off-grid workspace registers, filter three-by-three neighbors, and project the log-pass clock. Four shared attention matrices run two-dimensional rotary self-attention on every pass, and two shared MLP matrices update each cell. At readout, one shared matrix maps averaged lanes to token logits while border padding frames variable output sizes.</p>
-<p>Around every attention and MLP sublayer, three tiny <code>HC4</code> router tensors control traffic across the four lanes. A read vector pools the four normalized lanes into a single sublayer input. A signed four-by-four matrix mixes the skip lanes directly so features can copy or cancel across passes. A bounded write gate then distributes the sublayer update back across all four lanes, making separate fast-weight tables unnecessary.</p>
-<p>Table 2 lists the three specialist sizes, <code>Tier-S</code>, <code>Tier-M</code>, and <code>Tier-L</code>, alongside their paired <code>HyperCompiler</code> models.</p>
+<p>Every weight of the target network is generated per task, with zero parameters stored inside the loop module. Input tensors embed grid tokens, sixteen workspace registers, local <code>3x3</code> neighbors, and the <code>log2</code> pass index before shared rotary attention and SwiGLU blocks. Around each sublayer, three small routing tensors pool the four streams, mix them through a <code>4x4</code> matrix, and gate updates back. Averaging the four streams into one readout head predicts grid tokens, using border padding to frame variable output sizes.</p>
+<p>Table 2 lists the three target network sizes alongside their paired weight generators.</p>
 <table class="caption-top table">
-<caption><strong>Table 2.</strong> Parameter counts across standalone fourteen-tensor looped specialists and paired bias-free compilers.</caption>
+<caption><strong>Table 2.</strong> Parameter counts for fourteen-tensor target networks and paired weight generators.</caption>
 <thead>
 <tr class="header">
-<th>Specialist Tier</th>
+<th>Target Tier</th>
 <th style="text-align: right;">Core Width</th>
 <th style="text-align: right;">Shared Layers</th>
 <th style="text-align: right;">Heads</th>
 <th style="text-align: right;">SwiGLU Width</th>
-<th style="text-align: right;">Emitted Tensors</th>
-<th style="text-align: right;">Specialist Params</th>
-<th style="text-align: right;">Paired Compiler</th>
-<th style="text-align: right;">Trunk Share</th>
+<th style="text-align: right;">Weight Tensors</th>
+<th style="text-align: right;">Target Params</th>
+<th style="text-align: right;">Generator Params</th>
+<th style="text-align: right;">Generator Trunk</th>
 </tr>
 </thead>
 <tbody>
@@ -559,28 +557,27 @@ div.csl-indent {
 </tbody>
 </table>
 </section>
-<section id="why-naive-zero-host-hypernetworks-collapse-and-how-to-fix-them" class="level2">
-<h2 class="anchored" data-anchor-id="why-naive-zero-host-hypernetworks-collapse-and-how-to-fix-them">Why Naive Zero-Host Hypernetworks Collapse, and How to Fix Them</h2>
-<p>Training a hypernetwork to emit every weight of a zero-host network exposes an immediate optimization trap. Under standard hypernetwork designs, meta-training loss drops quickly for a few hundred steps and then stalls permanently in complete <strong>mode collapse</strong>. The compiler ignores the examples and emits nearly identical weights for every task, predicting average background colors everywhere.</p>
-<p>A controlled five-arm factorial ablation across spatial shifts, color permutations, and iterative flood-fill waves isolates two independent bottlenecks:</p>
+<section id="preventing-collapse-in-weight-generation" class="level2">
+<h2 class="anchored" data-anchor-id="preventing-collapse-in-weight-generation">Preventing Collapse in Weight Generation</h2>
+<p>Generating every weight of a network from scratch hits an immediate optimization trap. Standard hypernetworks lower loss briefly and then stall in <strong>mode collapse</strong>. They ignore the examples and emit nearly identical weights that predict average background colors.</p>
+<p>A five-way ablation across spatial shifts, color permutations, and flood-fill waves isolates two independent causes:</p>
 <ul>
-<li><strong>Blindness to cell transitions in additive encoders.</strong> Summing separate input and output embeddings hides spatial shifts and color swaps that preserve overall token counts. Looking up each aligned input-output cell pair directly before local convolutions captures spatial transitions.</li>
-<li><strong>Shortcuts through shared base weights and biases.</strong> Adding a shared base matrix or decoder bias lets every task fall back on one constant circuit. Early updates fit those shared constants to average token frequencies before the encoder learns to separate different rules.</li>
+<li><strong>Additive encoders miss cell transitions.</strong> Summing separate input and output embeddings hides shifts and color swaps. Embedding aligned input-output cell pairs together captures local transitions.</li>
+<li><strong>Shared base weights and biases create shortcuts.</strong> Any shared base matrix or decoder bias lets early updates fit average token frequencies before the encoder separates different rules.</li>
 </ul>
-<p>Removing both bottlenecks produces a clean, scale-invariant weight compiler. Inside <code>HyperCompiler</code>, each aligned input-output pair passes through the joint cell-pair lookup and a three-by-three convolution. A two-dimensional rotary Transformer trunk then encodes each example pair on its own. Mean-and-max pooling merges those pair features without concatenating grids, guaranteeing exact invariance to example order. Cross-attention then summarizes the pooled representation into a fixed bank of rule slots.</p>
-<p>Before weight decoding, parameter-free RMS normalization fixes the norm of every rule slot. Each target matrix is then formed by combining learned basis matrices with bias-free linear projections of those slots. Because RMS normalization cancels positive rescaling, the emitted weights stay identical even if pre-norm slot magnitudes jump ten-fold. Dropping a separate color-histogram network halves compiler size and puts most parameters inside the shared relational trunk.</p>
-<p>Table 3 compares the five compiler ablations against a wider fixed-depth target on the same tasks.</p>
+<p>Inside <code>HyperCompiler</code>, each aligned input-output pair passes through a joint cell-pair embedding, a <code>3x3</code> convolution, and a shared rotary Transformer. Mean and max pooling merges pair features regardless of example order, and cross-attention summarizes them into fixed rule slots. Before decoding, RMSNorm without learned scale or shift normalizes each slot so generated weights stay invariant to slot scale. Each target matrix combines learned basis matrices with bias-free linear projections of those normalized slots. Factoring large matrices through low-rank slot projections keeps most generator parameters inside the shared Transformer trunk.</p>
+<p>Table 3 reports generated-weight cosine distance across rules and accuracy on seen and larger grids across these ablations.</p>
 <table class="caption-top table">
 <caption><strong>Table 3.</strong> Ablation of pair encoding and bias-free weight decoding across spatial and wave rules.</caption>
 <thead>
 <tr class="header">
-<th>Synthesis Variant</th>
-<th>Support Encoder</th>
-<th>Base Weight and Bias</th>
+<th>Generator Variant</th>
+<th>Example Encoder</th>
+<th>Weight Decoder</th>
 <th>Target Depth</th>
-<th style="text-align: right;">Rule Separation</th>
-<th style="text-align: right;">ID Accuracy</th>
-<th style="text-align: right;">OOD Accuracy</th>
+<th style="text-align: right;">Weight Separation</th>
+<th style="text-align: right;">Seen Grids</th>
+<th style="text-align: right;">Larger Grids</th>
 </tr>
 </thead>
 <tbody>
@@ -630,7 +627,7 @@ div.csl-indent {
 <td style="text-align: right;"><code>58.8%</code></td>
 </tr>
 <tr class="even">
-<td><strong>HyperCompiler to HC4Loop</strong></td>
+<td><strong>HyperCompiler + StandaloneHC4Loop</strong></td>
 <td><strong>Joint pair plus 3x3 stem</strong></td>
 <td><strong>Strictly bias-free</strong></td>
 <td><strong>1 layer looped</strong></td>
@@ -640,7 +637,7 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-<p>The self-contained PyTorch implementation below defines the fourteen-tensor schema, the parameter-free <code>StandaloneHC4Loop</code> executor, and the bias-free full-rank decoder. Inline shape annotations trace how each episode compiles and runs a four-lane specialist circuit.</p>
+<p>The PyTorch module below defines the fourteen-tensor schema, the standalone four-stream looped target network, and the bias-free weight decoder.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> math</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> dataclasses <span class="im">import</span> dataclass</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> typing <span class="im">import</span> Dict, Tuple</span>
@@ -784,26 +781,26 @@ div.csl-indent {
 <span id="cb1-141"><a href="#cb1-141" aria-hidden="true" tabindex="-1"></a>        W[name] <span class="op">=</span> mat.squeeze(<span class="dv">1</span>) <span class="cf">if</span> <span class="bu">len</span>(schema[name]) <span class="op">==</span> <span class="dv">2</span> <span class="cf">else</span> mat</span>
 <span id="cb1-142"><a href="#cb1-142" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> W</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
-<section id="why-compile-weights-instead-of-looping-in-context" class="level2">
-<h2 class="anchored" data-anchor-id="why-compile-weights-instead-of-looping-in-context">Why Compile Weights Instead of Looping In-Context?</h2>
-<p>Every weight-generation proposal must answer a direct architectural baseline question. Why use <code>HyperCompiler</code> to emit a small specialist instead of feeding all demonstration and query grids into one large model? Specifically, a matched-parameter <strong>looped in-context learning</strong> Transformer can attend across all example and test grids on every pass. Together with a matched-parameter fixed-depth hypernetwork target, looped in-context learning serves as our primary baseline at every scale.</p>
-<p>Analytical FLOP accounting and compositional experiments identify three regimes where compiling standalone looped weights outperforms in-context looping:</p>
+<section id="generating-weights-vs.-looping-in-context" class="level2">
+<h2 class="anchored" data-anchor-id="generating-weights-vs.-looping-in-context">Generating Weights vs.&nbsp;Looping In-Context</h2>
+<p>Why generate a small target network instead of feeding all example and test grids into one large looped Transformer? Our primary baseline is a matched <strong>looped in-context learning</strong> model attending across all grids on every pass, alongside a fixed-depth hypernetwork.</p>
+<p>FLOP accounting and composition tests identify three regimes where generating standalone looped weights outperforms in-context looping:</p>
 <ul>
-<li><strong>Over one-hundred-fold less compute on a single query.</strong> <code>HyperCompiler</code> encodes each example pair once without looping, whereas in-context models iterate a large trunk across every grid.</li>
-<li><strong>Training on small examples, executing on large grids.</strong> Concatenating many boards blows up quadratic attention memory and dilutes focus across grids. A circuit compiled from small examples runs cleanly on much larger test mazes.</li>
-<li><strong>Stronger rule composition and fast test-time tuning.</strong> On unseen two-step compositions, the looped specialist more than doubles the accuracy of a wider fixed-depth target. Tuning rule slots for ten gradient steps also costs over five hundred times less than full in-context backpropagation.</li>
+<li><strong>Over one-hundred-fold lower single-query compute.</strong> The generator encodes each example pair once without looping, whereas in-context models run quadratic attention across all grids on every pass.</li>
+<li><strong>Small training examples, large test grids.</strong> Concatenating boards inflates attention memory and dilutes focus, whereas a network generated from small examples runs cleanly on large test grids.</li>
+<li><strong>Stronger rule composition and cheap adaptation.</strong> The looped target more than doubles a wider fixed-depth target on unseen two-step compositions. Ten gradient steps on rule slots also cost over five hundred times less than in-context backpropagation.</li>
 </ul>
-<p>Single-query efficiency favors compilation even when a rule is used only once. In-context looping runs quadratic attention across all example grids on every pass through a large trunk. By contrast, <code>HyperCompiler</code> encodes each pair once and emits a much smaller specialist that loops only on the test grid. For hard puzzles, we freeze <code>HyperCompiler</code> and tune only the compact rule slots on the given examples. Slot updates refine the emitted circuit smoothly without overfitting raw weights.</p>
-<p>Table 4 compares exact inference compute and peak attention memory between matched looped in-context learning and our mid-scale compiled specialist.</p>
+<p>When zero-shot weights miss a hard puzzle, we freeze the generator and tune only the rule slots on the given example pairs. Optimizing within this low-dimensional slot space refines the generated network smoothly without overfitting raw weights to a few examples.</p>
+<p>Table 4 compares inference compute and peak attention memory between matched looped in-context learning and our mid-sized generated network.</p>
 <table class="caption-top table">
-<caption><strong>Table 4.</strong> Exact inference compute and peak attention-matrix footprint comparing matched looped in-context learning against compiled mid-scale specialists.</caption>
+<caption><strong>Table 4.</strong> Inference compute and peak attention memory for matched looped in-context learning versus mid-sized generated networks.</caption>
 <thead>
 <tr class="header">
 <th>Evaluation Workload</th>
 <th style="text-align: right;">ICL Sequence</th>
-<th style="text-align: right;">Specialist Sequence</th>
+<th style="text-align: right;">Target Sequence</th>
 <th style="text-align: right;">Looped ICL Compute</th>
-<th style="text-align: right;">Compiled Compute</th>
+<th style="text-align: right;">Generator + Loop</th>
 <th style="text-align: right;">Compute Speedup</th>
 <th style="text-align: right;">Attention Memory</th>
 </tr>
@@ -857,12 +854,11 @@ div.csl-indent {
 </tbody>
 </table>
 </section>
-<section id="decontaminated-procedural-pretraining-and-falsification-roadmap" class="level2">
-<h2 class="anchored" data-anchor-id="decontaminated-procedural-pretraining-and-falsification-roadmap">Decontaminated Procedural Pretraining and Falsification Roadmap</h2>
-<p>Generalizing to unseen tasks without task identifiers requires pretraining across diverse algorithmic mechanisms rather than memorizing fixed puzzle templates. Our procedural generator spans four domains: cellular waves, training-split <strong><code>Re-ARC</code></strong> grid programs <span class="citation" data-cites="hodel2024rearc"><a href="#ref-hodel2024rearc" role="doc-biblioref">[43]</a></span>, <strong><code>CLRS</code></strong> graph wavefronts <span class="citation" data-cites="velickovic2022clrs"><a href="#ref-velickovic2022clrs" role="doc-biblioref">[44]</a></span>, and Latin-square constraint boards. Every training batch pairs standard tasks with <strong>Contrastive Rule Twins</strong> that apply two distinct hidden rules to identical input boards. That pairing blocks shortcuts based on input appearance alone and forces the compiler to read input-output transitions.</p>
-<p>We exclude all evaluation puzzle generators from pretraining to prevent benchmark leakage. Held-out evaluation tests unseen rule families on <strong><code>ARC-1D</code></strong> compositions <span class="citation" data-cites="xu2024arc1d arc1d"><a href="#ref-arc1d" role="doc-biblioref">[4]</a>, <a href="#ref-xu2024arc1d" role="doc-biblioref">[45]</a></span>, <strong><code>MINI-ARC</code></strong> <span class="citation" data-cites="kim2022miniarc"><a href="#ref-kim2022miniarc" role="doc-biblioref">[46]</a></span>, <strong><code>ConceptARC</code></strong> <span class="citation" data-cites="moskvichev2023conceptarc"><a href="#ref-moskvichev2023conceptarc" role="doc-biblioref">[47]</a></span>, and public <strong><code>ARC-AGI-1</code></strong> tasks <span class="citation" data-cites="chollet2019arc liao2025compressarc"><a href="#ref-chollet2019arc" role="doc-biblioref">[48]</a>, <a href="#ref-liao2025compressarc" role="doc-biblioref">[49]</a></span>. Out-of-distribution depth scaling is tested separately on larger <strong><code>Maze</code></strong> and <strong><code>CLRS</code></strong> graphs <span class="citation" data-cites="wang2025hrm loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[8]</a>, <a href="#ref-wang2025hrm" role="doc-biblioref">[37]</a></span>. Every benchmark compares zero-shot compilation and slot tuning against matched in-context loops, fixed-depth hypernetworks, and per-task scratch training.</p>
-<p>Pruning histogram heads and extra fast-weight tables makes full pretraining practical on one GPU. Two-dimensional compiler matrices use <strong><code>Muon</code></strong> <span class="citation" data-cites="jordan2024muon liu2025muonscalable"><a href="#ref-jordan2024muon" role="doc-biblioref">[50]</a>, <a href="#ref-liu2025muonscalable" role="doc-biblioref">[51]</a></span> while embeddings and one-dimensional gates use <strong><code>AdamW</code></strong>. Activation checkpointing across loop segments keeps memory low during deep unrolled training.</p>
-<p>Table 5 specifies the three-stage compute budget alongside explicit go-or-no-go falsification gates at every milestone.</p>
+<section id="staged-pretraining-plan-benchmarks-and-compute" class="level2">
+<h2 class="anchored" data-anchor-id="staged-pretraining-plan-benchmarks-and-compute">Staged Pretraining Plan, Benchmarks, and Compute</h2>
+<p>Generalizing without task labels requires pretraining across varied algorithmic rules rather than fixed templates. Our procedural data generator covers cellular waves, training-split <strong><code>Re-ARC</code></strong> programs <span class="citation" data-cites="hodel2024rearc"><a href="#ref-hodel2024rearc" role="doc-biblioref">[43]</a></span>, <strong><code>CLRS</code></strong> graph wavefronts <span class="citation" data-cites="velickovic2022clrs"><a href="#ref-velickovic2022clrs" role="doc-biblioref">[44]</a></span>, and Latin-square constraint grids. Each batch includes paired tasks that apply two different rules to the same input grid, forcing the generator to read input-output transitions.</p>
+<p>All evaluation benchmarks are excluded from pretraining. Held-out evaluation covers <strong><code>ARC-1D</code></strong> compositions <span class="citation" data-cites="xu2024arc1d arc1d"><a href="#ref-arc1d" role="doc-biblioref">[4]</a>, <a href="#ref-xu2024arc1d" role="doc-biblioref">[45]</a></span>, <strong><code>MINI-ARC</code></strong> <span class="citation" data-cites="kim2022miniarc"><a href="#ref-kim2022miniarc" role="doc-biblioref">[46]</a></span>, <strong><code>ConceptARC</code></strong> <span class="citation" data-cites="moskvichev2023conceptarc"><a href="#ref-moskvichev2023conceptarc" role="doc-biblioref">[47]</a></span>, and public <strong><code>ARC-AGI-1</code></strong> tasks <span class="citation" data-cites="chollet2019arc liao2025compressarc"><a href="#ref-chollet2019arc" role="doc-biblioref">[48]</a>, <a href="#ref-liao2025compressarc" role="doc-biblioref">[49]</a></span>. Depth extrapolation is tested separately on larger <strong><code>Maze</code></strong> and <strong><code>CLRS</code></strong> graphs <span class="citation" data-cites="wang2025hrm loopedwsp"><a href="#ref-loopedwsp" role="doc-biblioref">[8]</a>, <a href="#ref-wang2025hrm" role="doc-biblioref">[37]</a></span>. Each stage compares zero-shot generation and slot tuning against matched in-context loops, fixed-depth hypernetworks, and per-task training from scratch.</p>
+<p>Two-dimensional generator matrices use <strong><code>Muon</code></strong> <span class="citation" data-cites="jordan2024muon liu2025muonscalable"><a href="#ref-jordan2024muon" role="doc-biblioref">[50]</a>, <a href="#ref-liu2025muonscalable" role="doc-biblioref">[51]</a></span>, embeddings and vector parameters use <strong><code>AdamW</code></strong>, and loop checkpointing fits training on one GPU. Table 5 lists single-GPU compute budgets and falsification gates across all three training stages.</p>
 <table class="caption-top table">
 <caption><strong>Table 5.</strong> Verified compute, peak memory, and falsification gates on a single 80 GB A100 GPU.</caption>
 <thead>
@@ -870,7 +866,7 @@ div.csl-indent {
 <th>Stage</th>
 <th style="text-align: right;">A100 Time</th>
 <th style="text-align: right;">Peak VRAM</th>
-<th>Specialist / Compiler</th>
+<th>Target / Generator</th>
 <th>Procedural Corpus</th>
 <th>Falsification Gate</th>
 </tr>
@@ -902,15 +898,15 @@ div.csl-indent {
 </tr>
 </tbody>
 </table>
-<section id="future-direction-tokenizing-looped-weights-for-reading-and-surgical-editing" class="level3">
-<h3 class="anchored" data-anchor-id="future-direction-tokenizing-looped-weights-for-reading-and-surgical-editing">Future Direction: Tokenizing Looped Weights for Reading and Surgical Editing</h3>
-<p>Compiling standalone looped weights from examples builds the <strong>write</strong> side of zero-host weight-space programming. Because <code>StandaloneHC4Loop</code> fits iterative reasoning inside well under one million parameters, the entire circuit stays compact. Its fourteen tensors can therefore be tokenized directly as a sequence alongside grid examples and code specifications.</p>
-<p>Reading <span class="citation" data-cites="wo l2l w2t"><a href="#ref-wo" role="doc-biblioref">[52]</a>, <a href="#ref-l2l" role="doc-biblioref">[53]</a>, <a href="#ref-w2t" role="doc-biblioref">[54]</a></span> or editing <span class="citation" data-cites="altum"><a href="#ref-altum" role="doc-biblioref">[10]</a></span> checkpoints trained from scratch is harder because equivalent networks do not share one coordinate system. Different random seeds rotate hidden vectors and reorder attention heads without changing the network output <span class="citation" data-cites="wslsurvey weightclip jepawg"><a href="#ref-wslsurvey" role="doc-biblioref">[22]</a>, <a href="#ref-jepawg" role="doc-biblioref">[25]</a>, <a href="#ref-weightclip" role="doc-biblioref">[55]</a></span>. We can remove that ambiguity analytically with zero extra parameters before reading or editing weights. Fixed token embeddings anchor the residual basis, while singular-value decomposition orders each attention head into a standard frame.</p>
+<section id="next-step-reading-and-editing-weights" class="level3">
+<h3 class="anchored" data-anchor-id="next-step-reading-and-editing-weights">Next Step: Reading and Editing Weights</h3>
+<p>Generating a looped network from examples solves the <strong>write</strong> direction of weight-space modeling. Because the fourteen-tensor target network stays under one million parameters, its weights can be tokenized directly alongside examples and code.</p>
+<p>Reading <span class="citation" data-cites="wo l2l w2t"><a href="#ref-wo" role="doc-biblioref">[52]</a>, <a href="#ref-l2l" role="doc-biblioref">[53]</a>, <a href="#ref-w2t" role="doc-biblioref">[54]</a></span> or editing <span class="citation" data-cites="altum"><a href="#ref-altum" role="doc-biblioref">[10]</a></span> checkpoints trained from scratch is harder. Random seeds rotate hidden vectors and permute attention heads without changing outputs <span class="citation" data-cites="wslsurvey weightclip jepawg"><a href="#ref-wslsurvey" role="doc-biblioref">[22]</a>, <a href="#ref-jepawg" role="doc-biblioref">[25]</a>, <a href="#ref-weightclip" role="doc-biblioref">[55]</a></span>. Fixing token embeddings anchors the residual space, while SVD puts each attention head in a standard basis with zero extra parameters.</p>
 </section>
 </section>
 <section id="appendix-reproducibility-hyperparameters" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-reproducibility-hyperparameters">Appendix: Reproducibility Hyperparameters</h2>
-<p>Table 6 lists model sizes, optimizer settings, task batch layouts, supervised loop passes, and precision details across all three stages. Normalization runs in 32-bit float around bfloat16 matrix multiplies to keep activations stable across deep loops.</p>
+<p>Table 6 lists dimensions, optimizers, batch layouts, and supervised passes across all three stages. Normalization runs in float32 around bfloat16 matrix multiplies for deep-loop stability.</p>
 <table class="caption-top table">
 <caption><strong>Table 6.</strong> Reproducibility hyperparameters across Stages 1 through 3.</caption>
 <thead>
@@ -923,25 +919,25 @@ div.csl-indent {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Specialist width and layers</td>
+<td>Target width and layers</td>
 <td><code>64</code> width, <code>1</code> layer</td>
 <td><code>112</code> width, <code>2</code> layers</td>
 <td><code>192</code> width, <code>2</code> layers</td>
 </tr>
 <tr class="even">
-<td>Registers and HC4 lanes</td>
-<td><code>16</code> registers, <code>4</code> lanes</td>
-<td><code>16</code> registers, <code>4</code> lanes</td>
-<td><code>16</code> registers, <code>4</code> lanes</td>
+<td>Registers and residual streams</td>
+<td><code>16</code> registers, <code>4</code> streams</td>
+<td><code>16</code> registers, <code>4</code> streams</td>
+<td><code>16</code> registers, <code>4</code> streams</td>
 </tr>
 <tr class="odd">
-<td>Compiler width and rule slots</td>
+<td>Generator width and rule slots</td>
 <td><code>256</code> width, <code>48</code> slots</td>
 <td><code>384</code> width, <code>64</code> slots</td>
 <td><code>512</code> width, <code>96</code> slots</td>
 </tr>
 <tr class="even">
-<td>Compiler pair and slot depth</td>
+<td>Generator pair and slot depth</td>
 <td><code>3</code> pair + <code>3</code> slot layers</td>
 <td><code>4</code> pair + <code>4</code> slot layers</td>
 <td><code>4</code> pair + <code>4</code> slot layers</td>
