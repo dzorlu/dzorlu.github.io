@@ -1,0 +1,1527 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.8.24">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="author" content="Deniz Zorlu">
+<meta name="dcterms.date" content="2026-12-28">
+<meta name="description" content="Replacing mean-centered rewards with parameter-free sorted-rung advantages prevents both single-agent shortcut collapse and multi-agent leaderboard herding during test-time discovery.">
+
+<title>Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Solo and Swarm Discovery – Tinkerings</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+/* CSS for citations */
+div.csl-bib-body { }
+div.csl-entry {
+  clear: both;
+  margin-bottom: 0em;
+}
+.hanging-indent div.csl-entry {
+  margin-left:2em;
+  text-indent:-2em;
+}
+div.csl-left-margin {
+  min-width:2em;
+  float:left;
+}
+div.csl-right-inline {
+  margin-left:2em;
+  padding-left:1em;
+}
+div.csl-indent {
+  margin-left: 2em;
+}</style>
+
+
+<script src="../../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../../">
+<script src="../../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../../site_libs/quarto-html/axe/axe-check.js" type="module"></script>
+<script src="../../site_libs/quarto-html/popper.min.js"></script>
+<script src="../../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-dark-9bfef6884d5a63ac6d2c01552b86677d.css" rel="stylesheet" class="quarto-color-scheme quarto-color-alternate" id="quarto-text-highlighting-styles">
+<link href="../../site_libs/quarto-html/quarto-syntax-highlighting-ba1660c15a418d22b3f3da2c272b5d97.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
+<script src="../../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../../site_libs/bootstrap/bootstrap-636e9c0bdf5d23dbc3865d814c0736fe.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../site_libs/bootstrap/bootstrap-dark-cc5841efc81d221de86e492a07b07e90.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../../site_libs/bootstrap/bootstrap-636e9c0bdf5d23dbc3865d814c0736fe.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<script>
+// Default the colour scheme to the OS preference on first visit; Quarto's toggle stores the choice under this key.
+(function () { try {
+  if (localStorage.getItem('quarto-color-scheme') == null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    localStorage.setItem('quarto-color-scheme', 'alternate');
+} catch (e) {} })();
+</script>
+
+
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body class="floating nav-fixed quarto-light"><script id="quarto-html-before-body" type="application/javascript">
+    const toggleBodyColorMode = (bsSheetEl) => {
+      const mode = bsSheetEl.getAttribute("data-mode");
+      const bodyEl = window.document.querySelector("body");
+      if (mode === "dark") {
+        bodyEl.classList.add("quarto-dark");
+        bodyEl.classList.remove("quarto-light");
+      } else {
+        bodyEl.classList.add("quarto-light");
+        bodyEl.classList.remove("quarto-dark");
+      }
+    }
+    const toggleBodyColorPrimary = () => {
+      const bsSheetEl = window.document.querySelector("link#quarto-bootstrap:not([rel=disabled-stylesheet])");
+      if (bsSheetEl) {
+        toggleBodyColorMode(bsSheetEl);
+      }
+    }
+    const setColorSchemeToggle = (alternate) => {
+      const toggles = window.document.querySelectorAll('.quarto-color-scheme-toggle');
+      for (let i=0; i < toggles.length; i++) {
+        const toggle = toggles[i];
+        if (toggle) {
+          if (alternate) {
+            toggle.classList.add("alternate");
+          } else {
+            toggle.classList.remove("alternate");
+          }
+        }
+      }
+    };
+    const toggleColorMode = (alternate) => {
+      // Switch the stylesheets
+      const primaryStylesheets = window.document.querySelectorAll('link.quarto-color-scheme:not(.quarto-color-alternate)');
+      const alternateStylesheets = window.document.querySelectorAll('link.quarto-color-scheme.quarto-color-alternate');
+      manageTransitions('#quarto-margin-sidebar .nav-link', false);
+      if (alternate) {
+        // note: dark is layered on light, we don't disable primary!
+        enableStylesheet(alternateStylesheets);
+        for (const sheetNode of alternateStylesheets) {
+          if (sheetNode.id === "quarto-bootstrap") {
+            toggleBodyColorMode(sheetNode);
+          }
+        }
+      } else {
+        disableStylesheet(alternateStylesheets);
+        enableStylesheet(primaryStylesheets)
+        toggleBodyColorPrimary();
+      }
+      manageTransitions('#quarto-margin-sidebar .nav-link', true);
+      // Switch the toggles
+      setColorSchemeToggle(alternate)
+      // Hack to workaround the fact that safari doesn't
+      // properly recolor the scrollbar when toggling (#1455)
+      if (navigator.userAgent.indexOf('Safari') > 0 && navigator.userAgent.indexOf('Chrome') == -1) {
+        manageTransitions("body", false);
+        window.scrollTo(0, 1);
+        setTimeout(() => {
+          window.scrollTo(0, 0);
+          manageTransitions("body", true);
+        }, 40);
+      }
+    }
+    const disableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        stylesheet.rel = 'disabled-stylesheet';
+      }
+    }
+    const enableStylesheet = (stylesheets) => {
+      for (let i=0; i < stylesheets.length; i++) {
+        const stylesheet = stylesheets[i];
+        if(stylesheet.rel !== 'stylesheet') { // for Chrome, which will still FOUC without this check
+          stylesheet.rel = 'stylesheet';
+        }
+      }
+    }
+    const manageTransitions = (selector, allowTransitions) => {
+      const els = window.document.querySelectorAll(selector);
+      for (let i=0; i < els.length; i++) {
+        const el = els[i];
+        if (allowTransitions) {
+          el.classList.remove('notransition');
+        } else {
+          el.classList.add('notransition');
+        }
+      }
+    }
+    const isFileUrl = () => {
+      return window.location.protocol === 'file:';
+    }
+    const hasAlternateSentinel = () => {
+      let styleSentinel = getColorSchemeSentinel();
+      if (styleSentinel !== null) {
+        return styleSentinel === "alternate";
+      } else {
+        return false;
+      }
+    }
+    const setStyleSentinel = (alternate) => {
+      const value = alternate ? "alternate" : "default";
+      if (!isFileUrl()) {
+        window.localStorage.setItem("quarto-color-scheme", value);
+      } else {
+        localAlternateSentinel = value;
+      }
+    }
+    const getColorSchemeSentinel = () => {
+      if (!isFileUrl()) {
+        const storageValue = window.localStorage.getItem("quarto-color-scheme");
+        return storageValue != null ? storageValue : localAlternateSentinel;
+      } else {
+        return localAlternateSentinel;
+      }
+    }
+    const toggleGiscusIfUsed = (isAlternate, darkModeDefault) => {
+      const baseTheme = document.querySelector('#giscus-base-theme')?.value ?? 'light';
+      const alternateTheme = document.querySelector('#giscus-alt-theme')?.value ?? 'dark';
+      let newTheme = '';
+      if(authorPrefersDark) {
+        newTheme = isAlternate ? baseTheme : alternateTheme;
+      } else {
+        newTheme = isAlternate ? alternateTheme : baseTheme;
+      }
+      const changeGiscusTheme = () => {
+        // From: https://github.com/giscus/giscus/issues/336
+        const sendMessage = (message) => {
+          const iframe = document.querySelector('iframe.giscus-frame');
+          if (!iframe) return;
+          iframe.contentWindow.postMessage({ giscus: message }, 'https://giscus.app');
+        }
+        sendMessage({
+          setConfig: {
+            theme: newTheme
+          }
+        });
+      }
+      const isGiscussLoaded = window.document.querySelector('iframe.giscus-frame') !== null;
+      if (isGiscussLoaded) {
+        changeGiscusTheme();
+      }
+    };
+    const authorPrefersDark = false;
+    const darkModeDefault = authorPrefersDark;
+      document.querySelector('link#quarto-text-highlighting-styles.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+      document.querySelector('link#quarto-bootstrap.quarto-color-scheme-extra').rel = 'disabled-stylesheet';
+    let localAlternateSentinel = darkModeDefault ? 'alternate' : 'default';
+    // Dark / light mode switch
+    window.quartoToggleColorScheme = () => {
+      // Read the current dark / light value
+      let toAlternate = !hasAlternateSentinel();
+      toggleColorMode(toAlternate);
+      setStyleSentinel(toAlternate);
+      toggleGiscusIfUsed(toAlternate, darkModeDefault);
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Switch to dark mode if need be
+    if (hasAlternateSentinel()) {
+      toggleColorMode(true);
+    } else {
+      toggleColorMode(false);
+    }
+  </script>
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a href="../../index.html" class="navbar-brand navbar-brand-logo">
+    </a>
+    <a class="navbar-brand" href="../../index.html">
+    <span class="navbar-title">Tinkerings</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../../drafts.html"> 
+<span class="menu-text">Drafts</span></a>
+  </li>  
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu"> <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+  <a href="" class="quarto-color-scheme-toggle quarto-navigation-tool  px-1" onclick="window.quartoToggleColorScheme(); return false;" title="Toggle dark mode"><i class="bi"></i></a>
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation floating overflow-auto">
+    <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Contents</h2>
+   
+  <ul>
+  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
+  <li><a href="#related-work-and-the-shared-failure-mode" id="toc-related-work-and-the-shared-failure-mode" class="nav-link" data-scroll-target="#related-work-and-the-shared-failure-mode">1. Related Work and the Shared Failure Mode</a>
+  <ul class="collapse">
+  <li><a href="#frozen-program-search-and-skeptic-controls" id="toc-frozen-program-search-and-skeptic-controls" class="nav-link" data-scroll-target="#frozen-program-search-and-skeptic-controls">1.1 Frozen Program Search and Skeptic Controls</a></li>
+  <li><a href="#discovery-swarms-and-leaderboard-herding" id="toc-discovery-swarms-and-leaderboard-herding" class="nav-link" data-scroll-target="#discovery-swarms-and-leaderboard-herding">1.2 Discovery Swarms and Leaderboard Herding</a></li>
+  <li><a href="#test-time-training-and-upper-tail-reinforcement-learning" id="toc-test-time-training-and-upper-tail-reinforcement-learning" class="nav-link" data-scroll-target="#test-time-training-and-upper-tail-reinforcement-learning">1.3 Test-Time Training and Upper-Tail Reinforcement Learning</a></li>
+  </ul></li>
+  <li><a href="#method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" id="toc-method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" class="nav-link" data-scroll-target="#method-parameter-free-tail-ttt-for-solo-and-swarm-discovery">2. Method: Parameter-Free Tail-TTT for Solo and Swarm Discovery</a>
+  <ul class="collapse">
+  <li><a href="#one-bug-behind-solo-collapse-and-swarm-herding" id="toc-one-bug-behind-solo-collapse-and-swarm-herding" class="nav-link" data-scroll-target="#one-bug-behind-solo-collapse-and-swarm-herding">2.1 One Bug Behind Solo Collapse and Swarm Herding</a></li>
+  <li><a href="#single-agent-tail-ttt-via-sorted-score-rungs" id="toc-single-agent-tail-ttt-via-sorted-score-rungs" class="nav-link" data-scroll-target="#single-agent-tail-ttt-via-sorted-score-rungs">2.2 Single-Agent Tail-TTT via Sorted Score Rungs</a></li>
+  <li><a href="#swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" id="toc-swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" class="nav-link" data-scroll-target="#swarm-tail-ttt-and-forward-reverse-tail-shapley-credit">2.3 Swarm Tail-TTT and Forward-Reverse Tail-Shapley Credit</a></li>
+  </ul></li>
+  <li><a href="#proposed-equal-budget-experiment-design" id="toc-proposed-equal-budget-experiment-design" class="nav-link" data-scroll-target="#proposed-equal-budget-experiment-design">3. Proposed Equal-Budget Experiment Design</a>
+  <ul class="collapse">
+  <li><a href="#strict-equal-budget-factorial-schema" id="toc-strict-equal-budget-factorial-schema" class="nav-link" data-scroll-target="#strict-equal-budget-factorial-schema">3.1 Strict Equal-Budget Factorial Schema</a></li>
+  <li><a href="#three-deterministic-verifier-suites" id="toc-three-deterministic-verifier-suites" class="nav-link" data-scroll-target="#three-deterministic-verifier-suites">3.2 Three Deterministic Verifier Suites</a></li>
+  <li><a href="#four-mechanistic-diagnostics-across-adaptation-waves" id="toc-four-mechanistic-diagnostics-across-adaptation-waves" class="nav-link" data-scroll-target="#four-mechanistic-diagnostics-across-adaptation-waves">3.3 Four Mechanistic Diagnostics Across Adaptation Waves</a></li>
+  </ul></li>
+  <li><a href="#appendix-reproducibility-protocol" id="toc-appendix-reproducibility-protocol" class="nav-link" data-scroll-target="#appendix-reproducibility-protocol">Appendix: Reproducibility Protocol</a></li>
+  </ul>
+</nav>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Solo and Swarm Discovery</h1>
+  <div class="quarto-categories">
+    <div class="quarto-category">draft</div>
+    <div class="quarto-category">rl</div>
+    <div class="quarto-category">test-time-training</div>
+    <div class="quarto-category">discovery</div>
+    <div class="quarto-category">multi-agent</div>
+  </div>
+  </div>
+
+<div>
+  <div class="description">
+    Replacing mean-centered rewards with parameter-free sorted-rung advantages prevents both single-agent shortcut collapse and multi-agent leaderboard herding during test-time discovery.
+  </div>
+</div>
+
+
+<div class="quarto-title-meta">
+
+    <div>
+    <div class="quarto-title-meta-heading">Author</div>
+    <div class="quarto-title-meta-contents">
+             <p>Deniz Zorlu </p>
+          </div>
+  </div>
+    
+    <div>
+    <div class="quarto-title-meta-heading">Published</div>
+    <div class="quarto-title-meta-contents">
+      <p class="date">December 28, 2026</p>
+    </div>
+  </div>
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="abstract-box">
+<p><span class="abstract-label">Abstract</span> Scientific and algorithmic discovery cares about the best solution found within a fixed evaluation budget, not the average rollout score. Standard test-time reinforcement learning optimizes mean group reward, which reinforces safe baseline copies and wipes out risky high-upside rewrites. In multi-agent swarms, the exact same mean-reward objective causes leaderboard herding when peers copy the current best solution and all score above average together. Single-agent test-time discovery already attacks mean collapse via adaptive entropic tilting, yet it still requires a target divergence knob and lacks multi-agent credit assignment. Moreover, its temperature bisection hits a hard cap whenever copy-cats tie at the top. We propose replacing both mean-centered and entropic-tilted weights with the parameter-free sorted-rung estimator of tail-likelihood reinforcement learning. Dividing each upward score jump by its survivor share suppresses crowded plateaus, preserves stepping-stone credit, and pairs naturally with counterfactual Shapley credit for shared peer notes. We outline a strict equal-budget factorial benchmark across open mathematical constructions, C++ runtime optimization, and symbolic law discovery.</p>
+</div>
+<section id="introduction" class="level2">
+<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
+<p>Open-ended discovery has a simple goal. Given a fixed budget of verifier calls on a new problem, we only keep the single highest-scoring program, proof construction, or physical law. Raising the average rollout score is useless if the upper tail stays flat.</p>
+<p>Three fast-moving lines of work have attacked this problem from separate angles, yet each hits a sharp limit:</p>
+<ol type="1">
+<li><strong>Frozen evolutionary search stalls under token parity.</strong> Harnesses from FunSearch <span class="citation" data-cites="romeraparedes2024funsearch"><a href="#ref-romeraparedes2024funsearch" role="doc-biblioref">[1]</a></span> and AlphaEvolve <span class="citation" data-cites="novikov2025alphaevolve"><a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a></span> to OpenEvolve <span class="citation" data-cites="sharma2025openevolve"><a href="#ref-sharma2025openevolve" role="doc-biblioref">[3]</a></span>, DuoDiscover <span class="citation" data-cites="agarwal2026duodiscover"><a href="#ref-agarwal2026duodiscover" role="doc-biblioref">[4]</a></span>, and Autoresearch <span class="citation" data-cites="jiang2026autoresearch1"><a href="#ref-jiang2026autoresearch1" role="doc-biblioref">[5]</a></span> mutate archives without updating weights. Equal-budget audits show no fixed harness wins <span class="citation" data-cites="gupta2026noharness oved2026illusion"><a href="#ref-gupta2026noharness" role="doc-biblioref">[6]</a>, <a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>, and plain sampling often matches heavy evolution <span class="citation" data-cites="dong2026independent xu2026worthtokens"><a href="#ref-dong2026independent" role="doc-biblioref">[8]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>.</li>
+<li><strong>Discovery swarms herd onto early leads.</strong> Shared workspaces in CORAL <span class="citation" data-cites="qu2026coral"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a></span>, EinsteinArena <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>, The Station <span class="citation" data-cites="chung2026station"><a href="#ref-chung2026station" role="doc-biblioref">[12]</a></span>, and SwarmEvolve <span class="citation" data-cites="jiang2026swarmevolve"><a href="#ref-jiang2026swarmevolve" role="doc-biblioref">[13]</a></span> let peers extend each other’s work <span class="citation" data-cites="park2026teamk xing2026age"><a href="#ref-park2026teamk" role="doc-biblioref">[14]</a>, <a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span>. Yet open leaderboards trigger rapid single-lineage herding, and over ninety percent of late gains fail on held-out checks <span class="citation" data-cites="cao2026fullvisibility huang2026evaluator"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a>, <a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>.</li>
+<li><strong>Upper-tail test-time training still uses divergence knobs or solo trees.</strong> TTT-Discover <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> already targets the upper tail via KL-bisected entropic tilting, alongside recent switch, bonus, and smooth-max variants <span class="citation" data-cites="yan2026pacevolvepp riaz2026ugttt tang2026meld"><a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a>, <a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a>, <a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span>. Yet KL tilting hits a hard cap on top ties and remains strictly single-agent.</li>
+</ol>
+<p>Our core observation is that single-agent shortcut collapse and multi-agent leaderboard herding are <strong>the exact same mean-reward bug</strong>. Whenever an optimizer rewards every rollout above the batch average, safe copies of a working program beat failed rewrites and earn positive gradient. Replacing group-mean advantages with parameter-free sorted tail rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span> fixes both solo collapse and swarm herding in seven lines of PyTorch.</p>
+<p>Figure 1 illustrates how dividing sorted score rungs by crowd size turns copy-cat herding into an automatic repulsive signal.</p>
+<style>
+.ttt-fig1 {
+  --tf-bg: #fcfcfb;
+  --tf-panel: #f4f3ee;
+  --tf-card: #ffffff;
+  --tf-ink: #1d1d1b;
+  --tf-muted: #5f5e5a;
+  --tf-line: #d8d6ce;
+
+  --tf-warn: #b45309;
+  --tf-warn-bg: #fef3c7;
+  --tf-warn-border: #f59e0b;
+
+  --tf-bad: #b91c1c;
+  --tf-bad-bg: #fee2e2;
+  --tf-bad-border: #f87171;
+
+  --tf-good: #0f766e;
+  --tf-good-bg: #ccfbf1;
+  --tf-good-border: #2dd4bf;
+
+  --tf-blue: #0369a1;
+  --tf-blue-bg: #e0f2fe;
+  --tf-blue-border: #7dd3fc;
+
+  margin: 1.4rem 0 1.8rem;
+  border: 1px solid var(--tf-line);
+  border-radius: 12px;
+  background: var(--tf-bg);
+  padding: 16px 18px 14px;
+  color: var(--tf-ink);
+}
+body.quarto-dark .ttt-fig1 {
+  --tf-bg: #181816;
+  --tf-panel: #20201d;
+  --tf-card: #272723;
+  --tf-ink: #eceae4;
+  --tf-muted: #a3a199;
+  --tf-line: #363630;
+
+  --tf-warn: #fbbf24;
+  --tf-warn-bg: rgba(251, 191, 36, 0.14);
+  --tf-warn-border: rgba(251, 191, 36, 0.48);
+
+  --tf-bad: #f87171;
+  --tf-bad-bg: rgba(248, 113, 113, 0.14);
+  --tf-bad-border: rgba(248, 113, 113, 0.48);
+
+  --tf-good: #2dd4bf;
+  --tf-good-bg: rgba(45, 212, 191, 0.15);
+  --tf-good-border: rgba(45, 212, 191, 0.50);
+
+  --tf-blue: #38bdf8;
+  --tf-blue-bg: rgba(56, 189, 248, 0.14);
+  --tf-blue-border: rgba(56, 189, 248, 0.48);
+}
+.ttt-fig1-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--tf-line);
+  margin-bottom: 12px;
+  font-size: 0.80rem;
+  color: var(--tf-muted);
+}
+.ttt-fig1-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--tf-ink);
+}
+.ttt-fig1-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.ttt-fig1-svg-wrap {
+  background: var(--tf-panel);
+  border: 1px solid var(--tf-line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  overflow-x: auto;
+}
+.ttt-fig1 svg {
+  width: 100%;
+  min-width: 800px;
+  height: auto;
+  display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.ttt-fig1 .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.ttt-fig1-caption {
+  margin-top: 11px;
+  font-size: 0.84rem;
+  color: var(--tf-muted);
+  line-height: 1.48;
+}
+.ttt-fig1-caption strong {
+  color: var(--tf-ink);
+}
+</style>
+
+<div class="ttt-fig1">
+  <div class="ttt-fig1-legend">
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-warn)"></span>Mean RL rewards crowded copy-cats (+0.10 each)</span>
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-bad)"></span>Tail-TTT divides crowded rung by survivor share (-0.40 each)</span>
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-good)"></span>Lone frontier jump keeps full top rung (+2.80, 0 temperature knobs)</span>
+  </div>
+
+  <div class="ttt-fig1-svg-wrap">
+    <svg viewbox="0 0 960 398" aria-label="Figure 1: Mean RL rewards crowded copy-cats above the group mean, causing leaderboard herding. Swarm Tail-TTT divides each sorted score rung by how many rollouts cleared it, turning crowded plateaus negative and reinforcing lone frontier breakthroughs.">
+      <defs>
+        <marker id="tf-arr-warn" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="6" markerheight="6" orient="auto">
+          <path d="M0,1.5 L9,5 L0,8.5 Z" fill="var(--tf-warn)"></path>
+        </marker>
+        <marker id="tf-arr-good" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="6" markerheight="6" orient="auto">
+          <path d="M0,1.5 L9,5 L0,8.5 Z" fill="var(--tf-good)"></path>
+        </marker>
+        <marker id="tf-arr-blue" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="6" markerheight="6" orient="auto">
+          <path d="M0,1.5 L9,5 L0,8.5 Z" fill="var(--tf-blue)"></path>
+        </marker>
+      </defs>
+
+      <!-- ==================== LEFT PANEL: MEAN RL & LEADERBOARD HERDING ==================== -->
+      <rect x="12" y="10" width="458" height="378" rx="10" fill="var(--tf-card)" stroke="var(--tf-line)" stroke-width="1.2"></rect>
+      <text x="28" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-warn)">PANEL A · MEAN RL &amp; LEADERBOARD HERDING</text>
+      <text x="28" y="49" font-size="10.2" fill="var(--tf-muted)">Advantage = <tspan class="mono" font-weight="600" fill="var(--tf-ink)">r - mean(r)</tspan> across 4 peer rollouts (group mean = <tspan class="mono" font-weight="600">1.10</tspan>)</text>
+
+      <!-- Row 4 (Top): Frontier jump 2.0 -->
+      <rect x="28" y="66" width="246" height="48" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
+      <text x="40" y="86" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 4 · Risky algorithm rewrite</text>
+      <text x="40" y="103" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 2.00  (new frontier)</text>
+      <rect x="286" y="72" width="166" height="36" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.4"></rect>
+      <text x="369" y="94" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-good)">adv = +0.90</text>
+
+      <!-- Row 3: Copy-cat B 1.2 -->
+      <rect x="28" y="124" width="246" height="48" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
+      <text x="40" y="144" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 3 · Copy-cat of board leader</text>
+      <text x="40" y="161" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 1.20  (tiny tweak)</text>
+      <rect x="286" y="130" width="166" height="36" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.6"></rect>
+      <text x="369" y="152" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-warn)">adv = +0.10 (rewarded!)</text>
+
+      <!-- Row 2: Copy-cat A 1.2 -->
+      <rect x="28" y="182" width="246" height="48" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
+      <text x="40" y="202" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 2 · Copy-cat of board leader</text>
+      <text x="40" y="219" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 1.20  (safe shortcut)</text>
+      <rect x="286" y="188" width="166" height="36" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.6"></rect>
+      <text x="369" y="210" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-warn)">adv = +0.10 (rewarded!)</text>
+
+      <!-- Row 1 (Bottom): Crash 0.0 -->
+      <rect x="28" y="240" width="246" height="48" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
+      <text x="40" y="260" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 1 · Broken risky attempt</text>
+      <text x="40" y="277" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 0.00  (verifier fail)</text>
+      <rect x="286" y="246" width="166" height="36" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.3"></rect>
+      <text x="369" y="268" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-bad)">adv = -1.10</text>
+
+      <!-- Outcome Box Left -->
+      <rect x="28" y="304" width="424" height="68" rx="8" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
+      <text x="240" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-warn)">Same Bug in Solo RL and Full-Visibility Swarms</text>
+      <text x="240" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Copying the current leader beats failed rewrites, so every copy-cat gets</text>
+      <text x="240" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">positive gradient and pulls all branches onto one safe local plateau.</text>
+
+      <!-- ==================== RIGHT PANEL: SWARM TAIL-TTT ==================== -->
+      <rect x="490" y="10" width="458" height="378" rx="10" fill="var(--tf-card)" stroke="var(--tf-line)" stroke-width="1.2"></rect>
+      <text x="506" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-good)">PANEL B · SWARM TAIL-TTT: DIVIDE RUNGS BY SURVIVOR SHARE</text>
+      <text x="506" y="49" font-size="10.2" fill="var(--tf-muted)">Sorted rung utility <tspan class="mono" font-weight="600" fill="var(--tf-ink)">4 · Σ(Δr ÷ survivors)</tspan>, centered (<tspan class="mono" font-weight="600">mean u = 2.00</tspan>, 0 knobs)</text>
+
+      <!-- Rung 2 (Top): 1.20 -> 2.00 (1/4 survive) -->
+      <rect x="506" y="66" width="242" height="58" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.6"></rect>
+      <text x="518" y="86" font-size="10.6" font-weight="700" fill="var(--tf-good)">Top Rung · 1.20 → 2.00  (1/4 survive)</text>
+      <text x="518" y="103" font-size="9.4" class="mono" fill="var(--tf-ink)">Peer 4 gets 1.60 + 0.80×4 = 4.80</text>
+      <text x="518" y="117" font-size="9.1" fill="var(--tf-muted)">100% of frontier jump goes to lone solver</text>
+      <rect x="760" y="77" width="172" height="36" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.8"></rect>
+      <text x="846" y="99" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-good)">adv = +2.80 (amplified)</text>
+
+      <!-- Rung 1 (Middle): 0.00 -> 1.20 (3/4 survive) -->
+      <rect x="506" y="136" width="242" height="84" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.5"></rect>
+      <text x="518" y="157" font-size="10.6" font-weight="700" fill="var(--tf-bad)">Crowded Rung · 0.00 → 1.20  (3/4 survive)</text>
+      <text x="518" y="175" font-size="9.4" class="mono" fill="var(--tf-ink)">Peers 2 &amp; 3 each get 1.20×(4/3) = 1.60</text>
+      <text x="518" y="192" font-size="9.2" fill="var(--tf-ink)">Centered: <tspan class="mono" font-weight="700">1.60 - 2.00 = -0.40</tspan></text>
+      <text x="518" y="208" font-size="9.1" fill="var(--tf-muted)">More copy-cats → smaller share → negative!</text>
+      <rect x="760" y="159" width="172" height="38" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.6"></rect>
+      <text x="846" y="182" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-bad)">adv = -0.40 (repelled!)</text>
+
+      <!-- Rung 0 (Bottom): Crash 0.00 -->
+      <rect x="506" y="232" width="242" height="56" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
+      <text x="518" y="253" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Base Rung · r = 0.00  (Peer 1)</text>
+      <text x="518" y="271" font-size="9.4" class="mono" fill="var(--tf-muted)">u = 0.00 → centered: 0.00 - 2.00 = -2.00</text>
+      <rect x="760" y="242" width="172" height="36" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)" stroke-width="1.3"></rect>
+      <text x="846" y="264" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-muted)">adv = -2.00</text>
+
+      <!-- Outcome Box Right: Anti-Herding + Tail-Shapley -->
+      <rect x="506" y="304" width="426" height="68" rx="8" fill="var(--tf-blue-bg)" stroke="var(--tf-blue-border)" stroke-width="1.4"></rect>
+      <text x="719" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-blue)">Automatic Anti-Herding + Tail-Shapley Note Credit</text>
+      <text x="719" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Crowding a shared leader divides its rung and flips copy-cat advantage</text>
+      <text x="719" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">negative, while forward-reverse Tail-Shapley credits notes that lift top rungs.</text>
+    </svg>
+  </div>
+
+  <div class="ttt-fig1-caption">
+    <strong>Figure 1.</strong> <strong>Mean-reward collapse and swarm herding share one cause and one parameter-free fix.</strong> <strong>(Panel A)</strong> On four peer rollouts with verified scores <code>[0.00, 1.20, 1.20, 2.00]</code>, standard mean-centered reinforcement learning rewards both copy-cats at <code>1.20</code> with positive <code>+0.10</code> advantage because they beat the <code>1.10</code> group mean. <strong>(Panel B)</strong> Scaling each sorted rung jump by inverse survival share divides the crowded <code>0.00 → 1.20</code> step across three of four rollouts and flips both copy-cats to <code>-0.40</code>, while the lone <code>2.00</code> breakthrough keeps the entire top step and earns <code>+2.80</code> without temperature tuning or hand-coded graph friction.
+  </div>
+</div>
+
+</section>
+<section id="related-work-and-the-shared-failure-mode" class="level2">
+<h2 class="anchored" data-anchor-id="related-work-and-the-shared-failure-mode">1. Related Work and the Shared Failure Mode</h2>
+<section id="frozen-program-search-and-skeptic-controls" class="level3">
+<h3 class="anchored" data-anchor-id="frozen-program-search-and-skeptic-controls">1.1 Frozen Program Search and Skeptic Controls</h3>
+<p>Evolutionary code search pairs a frozen generator with an executable verifier <span class="citation" data-cites="romeraparedes2024funsearch novikov2025alphaevolve sharma2025openevolve"><a href="#ref-romeraparedes2024funsearch" role="doc-biblioref">[1]</a>, <a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-sharma2025openevolve" role="doc-biblioref">[3]</a></span>. Recent extensions co-evolve fast proxy evaluators alongside candidates <span class="citation" data-cites="agarwal2026duodiscover"><a href="#ref-agarwal2026duodiscover" role="doc-biblioref">[4]</a></span>, model autonomous research dynamics <span class="citation" data-cites="jiang2026autoresearch1"><a href="#ref-jiang2026autoresearch1" role="doc-biblioref">[5]</a></span>, or frame parent reuse as submodular batch allocation to cut structural redundancy <span class="citation" data-cites="peng2026allocate"><a href="#ref-peng2026allocate" role="doc-biblioref">[23]</a></span>.</p>
+<p>Recent equal-budget studies expose how easily frozen search stalls. Fixed evolutionary recipes fail to generalize across domains <span class="citation" data-cites="gupta2026noharness"><a href="#ref-gupta2026noharness" role="doc-biblioref">[6]</a></span>, while shifting budget between seed width and iteration depth reverses method rankings <span class="citation" data-cites="oved2026illusion"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>. Under fair token accounting, plain parallel sampling or lightweight local edits frequently beat complex archive management <span class="citation" data-cites="dong2026independent xu2026worthtokens"><a href="#ref-dong2026independent" role="doc-biblioref">[8]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>. Worse, rich diagnostic feedback narrows exploration onto one local idea <span class="citation" data-cites="zhang2026feedback"><a href="#ref-zhang2026feedback" role="doc-biblioref">[24]</a></span>, and long search horizons exploit improper benchmark scores <span class="citation" data-cites="huang2026evaluator"><a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>.</p>
+</section>
+<section id="discovery-swarms-and-leaderboard-herding" class="level3">
+<h3 class="anchored" data-anchor-id="discovery-swarms-and-leaderboard-herding">1.2 Discovery Swarms and Leaderboard Herding</h3>
+<p>Multi-agent discovery systems try to widen exploration by running parallel researchers over a shared repository. CORAL coordinates asynchronous workers through persistent memory <span class="citation" data-cites="qu2026coral"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a></span>, EinsteinArena aggregates wild agent submissions <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>, and The Station lets independent agents publish machine-checked mathematical results <span class="citation" data-cites="chung2026station"><a href="#ref-chung2026station" role="doc-biblioref">[12]</a></span>. Unstructured file sharing compounds breakthroughs across peers <span class="citation" data-cites="park2026teamk"><a href="#ref-park2026teamk" role="doc-biblioref">[14]</a></span>, while SwarmEvolve <span class="citation" data-cites="jiang2026swarmevolve"><a href="#ref-jiang2026swarmevolve" role="doc-biblioref">[13]</a></span> and Agentic Group Evolution <span class="citation" data-cites="xing2026age"><a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span> evolve populations through collective peer checks.</p>
+<p>Open sharing creates an immediate diversity trap. Cao et al. <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span> show that full leaderboard visibility collapses agents onto one incumbent lineage twice as fast as sparse graphs. Once local grader exploits spread, over ninety percent of late leaderboard gains fail on held-out tests <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>. Current frozen swarms fight herding with hand-built friction such as sparse three-neighbor graphs <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>, blind peer-review vetoes <span class="citation" data-cites="xing2026age"><a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span>, or mixed model vendors <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>.</p>
+</section>
+<section id="test-time-training-and-upper-tail-reinforcement-learning" class="level3">
+<h3 class="anchored" data-anchor-id="test-time-training-and-upper-tail-reinforcement-learning">1.3 Test-Time Training and Upper-Tail Reinforcement Learning</h3>
+<p>Test-time training updates lightweight policy weights directly on a single target problem. TTT-Discover <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> attacks solo mean collapse by pairing a PUCT tree with KL-bisected entropic tilting. On every batch, bisection solves for an inverse temperature matching a target divergence against uniform weights. ThetaEvolve scales open-model test-time learning on open math bounds <span class="citation" data-cites="wang2026thetaevolve"><a href="#ref-wang2026thetaevolve" role="doc-biblioref">[25]</a></span>, while PACEvolve++ switches from mean rewards early to best-of-sample rewards late <span class="citation" data-cites="yan2026pacevolvepp"><a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a></span>. Other single-agent variants train tree-search or guidance policies <span class="citation" data-cites="juneja2026arts jiang2026thoughtspace"><a href="#ref-juneja2026arts" role="doc-biblioref">[26]</a>, <a href="#ref-jiang2026thoughtspace" role="doc-biblioref">[27]</a></span>, optimize the harness <span class="citation" data-cites="ma2026harnessttt"><a href="#ref-ma2026harnessttt" role="doc-biblioref">[28]</a></span>, compare weights against context <span class="citation" data-cites="mirtaheri2026whereadapt"><a href="#ref-mirtaheri2026whereadapt" role="doc-biblioref">[29]</a></span>, or learn from failures alone <span class="citation" data-cites="wang2026failures"><a href="#ref-wang2026failures" role="doc-biblioref">[30]</a></span>. Multi-adapter systems either maintain five adapters with token-disagreement bonuses in UG-TTT <span class="citation" data-cites="riaz2026ugttt"><a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a></span> or alternate coordinator and scientist adapters under a smooth log-sum-exp objective in MELD <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span>.</p>
+<p>While TTT-Discover and TailRL <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span> share the exact same goal of escaping expected-reward policy gradients <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[32]</a></span>, their estimators behave differently under crowding and team sharing. Pass-at-k policy optimization <span class="citation" data-cites="walder2025pkpo"><a href="#ref-walder2025pkpo" role="doc-biblioref">[33]</a></span> and Maximum Likelihood Reinforcement Learning <span class="citation" data-cites="tajwar2026maxrl"><a href="#ref-tajwar2026maxrl" role="doc-biblioref">[34]</a></span> derive direct multi-sample gradients, and RuleForge credits reusable heuristic libraries via verifiable Shapley gains <span class="citation" data-cites="punjwani2026ruleforge"><a href="#ref-punjwani2026ruleforge" role="doc-biblioref">[35]</a></span>. Building on these results, Tail-Likelihood Reinforcement Learning integrates inverse tail probabilities across every reward threshold via one parameter-free sorted-rung rule <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>.</p>
+<p>Table 1 contrasts existing frozen and test-time discovery families against our proposed parameter-free setup:</p>
+<table class="caption-top table">
+<caption>Comparison of open-ended discovery paradigms across weight adaptation, peer sharing, and upper-tail credit.</caption>
+<thead>
+<tr class="header">
+<th>Discovery Family</th>
+<th>Representative Works</th>
+<th>Weight Updates</th>
+<th>Peer Sharing</th>
+<th>Tail Objective</th>
+<th>Extra Knobs</th>
+<th>Primary Bottleneck</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Frozen Search</td>
+<td>AlphaEvolve, LC-DFT <span class="citation" data-cites="novikov2025alphaevolve peng2026allocate"><a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-peng2026allocate" role="doc-biblioref">[23]</a></span></td>
+<td>None</td>
+<td>Elite archive</td>
+<td>Heuristic rank</td>
+<td>Archive ratios</td>
+<td>Stalls without tail motif <span class="citation" data-cites="xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span></td>
+</tr>
+<tr class="even">
+<td>Frozen Swarms</td>
+<td>CORAL, <code>Team@k</code>, Group Evolution <span class="citation" data-cites="qu2026coral park2026teamk xing2026age"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a>, <a href="#ref-park2026teamk" role="doc-biblioref">[14]</a>, <a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span></td>
+<td>None</td>
+<td>Shared board</td>
+<td>None</td>
+<td>Graph rules</td>
+<td>Single-lineage herding <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span></td>
+</tr>
+<tr class="odd">
+<td>Solo Discovery TTT</td>
+<td>TTT-Discover, PACEvolve++ <span class="citation" data-cites="yuksekgonul2026tttdiscover yan2026pacevolvepp"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a>, <a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a></span></td>
+<td>Single LoRA</td>
+<td>Solo tree</td>
+<td>KL tilt or switch</td>
+<td>Target KL, cap</td>
+<td>Top-tie cliff and solo tree</td>
+</tr>
+<tr class="even">
+<td>Multi-Adapter TTT</td>
+<td>UG-TTT, MELD <span class="citation" data-cites="riaz2026ugttt tang2026meld"><a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a>, <a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span></td>
+<td>Three to five LoRAs</td>
+<td>Ensemble or tree</td>
+<td>Bonus or LogSumExp</td>
+<td>Temperature tau</td>
+<td>Uniform team credit</td>
+</tr>
+<tr class="odd">
+<td>Swarm Tail-TTT</td>
+<td>Proposed here</td>
+<td>Shared LoRA</td>
+<td>Verified board</td>
+<td>Sorted rungs, Shapley</td>
+<td>Zero</td>
+<td>Tested under budget parity</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" class="level2">
+<h2 class="anchored" data-anchor-id="method-parameter-free-tail-ttt-for-solo-and-swarm-discovery">2. Method: Parameter-Free Tail-TTT for Solo and Swarm Discovery</h2>
+<section id="one-bug-behind-solo-collapse-and-swarm-herding" class="level3">
+<h3 class="anchored" data-anchor-id="one-bug-behind-solo-collapse-and-swarm-herding">2.1 One Bug Behind Solo Collapse and Swarm Herding</h3>
+<p>Consider optimizing a slow program where copying the input yields unit speedup, risky rewrites often fail compilation at zero score, and a rare rewrite doubles speed. Under group-mean or leave-one-out baselines <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[32]</a></span>, failed rewrites pull the batch average below unit score. Every safe copy or minor constant tweak then beats the mean, earns positive gradient, and takes over the policy.</p>
+<p>Multi-agent herding on an open leaderboard <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span> is the exact same failure across teammates. When three peers copy the current board leader and make minor edits, all three beat the batch average and get reinforced together. Fixed-temperature log-sum-exp objectives <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span> still require reward-scale tuning, while even KL-bisected entropic tilting <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> faces two structural limits. Fixing a target divergence focuses weight on roughly a constant batch fraction regardless of rollout width. Worse, when copy-cats tie at the top score and achievable divergence drops below target, bisection slams inverse temperature into its cap and zeroes out stepping-stones.</p>
+</section>
+<section id="single-agent-tail-ttt-via-sorted-score-rungs" class="level3">
+<h3 class="anchored" data-anchor-id="single-agent-tail-ttt-via-sorted-score-rungs">2.2 Single-Agent Tail-TTT via Sorted Score Rungs</h3>
+<p>Single-agent <strong>Tail-TTT</strong> tests a direct parameter-free alternative to entropic tilting inside the same task-local PUCT and LoRA loop <span class="citation" data-cites="yuksekgonul2026tttdiscover ramasubramanian2026tailrl"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a>, <a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>. Within each test-time batch, we sort the verified candidate scores in ascending order and decompose each score into upward jumps between consecutive rungs. Each jump is scaled by inverse survival fraction, meaning batch size divided by how many rollouts cleared that rung, then summed cumulatively and centered:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> tail_rung_advantages(scores):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># scores: [N] nonnegative verified rewards in [0, R_max] (TailRL Eq. 27, 0 knobs)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    vals, order <span class="op">=</span> torch.sort(scores)                                  <span class="co"># [N] ascending</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    r_prev <span class="op">=</span> torch.cat([vals.new_zeros(<span class="dv">1</span>), vals[:<span class="op">-</span><span class="dv">1</span>]])                <span class="co"># [N] prepend r_(0) = 0</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    survivors <span class="op">=</span> torch.arange(scores.numel(), <span class="dv">0</span>, <span class="op">-</span><span class="dv">1</span>, device<span class="op">=</span>scores.device)</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    u_sorted <span class="op">=</span> scores.numel() <span class="op">*</span> ((vals <span class="op">-</span> r_prev) <span class="op">/</span> survivors).cumsum(<span class="dv">0</span>)  <span class="co"># [N] jump / tail_prob</span></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    u <span class="op">=</span> torch.empty_like(u_sorted).scatter_(<span class="dv">0</span>, order, u_sorted)       <span class="co"># restore batch order</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> u, u <span class="op">-</span> u.mean()                                            <span class="co"># [N] utility (mean=R_max), adv</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The sorted-rung update differs cleanly from both mean baselines and KL-bisected entropic tilting:</p>
+<ul>
+<li><strong>No target-KL knob or top-tie cliff.</strong> When copy-cats crowd a plateau, dividing by survivor count automatically shrinks their share without slamming into a maximum temperature cap or zeroing out intermediate stepping-stone jumps.</li>
+<li><strong>Automatic sharpening and linear composability.</strong> Integrating inverse tail probability yields an unbiased harmonic mixture of best-of-sample gradients across all horizons up to batch width <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>, while keeping utilities additive for downstream Shapley credit.</li>
+</ul>
+</section>
+<section id="swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" class="level3">
+<h3 class="anchored" data-anchor-id="swarm-tail-ttt-and-forward-reverse-tail-shapley-credit">2.3 Swarm Tail-TTT and Forward-Reverse Tail-Shapley Credit</h3>
+<p><strong>Swarm Tail-TTT</strong> runs four parallel peer branches over sequential waves inside the exact same total verifier budget as a solo run. After each wave, every peer posts its top verified program and a short mechanistic note to a shared board for the next wave.</p>
+<p>Two zero-knob rules prevent herding and credit genuinely useful notes:</p>
+<ul>
+<li><strong>Wave-pool rung division.</strong> After each wave, we compute sorted rungs across the flattened pool of all four peers. Peers copying the board leader collide on one rung, split its jump, and turn negative.</li>
+<li><strong>Zero-verifier Tail-Shapley note credit.</strong> Upstream notes should earn credit only when they lift downstream frontier jumps <span class="citation" data-cites="punjwani2026ruleforge"><a href="#ref-punjwani2026ruleforge" role="doc-biblioref">[35]</a></span>. Using one random note permutation and its reverse, we reweight wave utilities with self-normalized importance ratios across teacher-forced note subsets at zero extra verifier cost:</li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> swarm_tail_credit(scores, logp_coalitions, perm):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># scores: [M, G] wave rewards; logp_coalitions: [2, M+1, M*G] fwd/rev prefix log-probs</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    u_pool, wave_adv <span class="op">=</span> tail_rung_advantages(scores.reshape(<span class="op">-</span><span class="dv">1</span>))       <span class="co"># [M*G] joint wave rungs</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    weights <span class="op">=</span> torch.softmax(logp_coalitions <span class="op">-</span> logp_coalitions[:, <span class="op">-</span><span class="dv">1</span>:], dim<span class="op">=-</span><span class="dv">1</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    v_tail <span class="op">=</span> (weights <span class="op">*</span> u_pool).<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">1</span>)                           <span class="co"># [2, M+1] coalition value</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    deltas <span class="op">=</span> v_tail[:, <span class="dv">1</span>:] <span class="op">-</span> v_tail[:, :<span class="op">-</span><span class="dv">1</span>]                           <span class="co"># [2, M] marginal rung lift</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    note_adv <span class="op">=</span> scores.new_zeros(scores.size(<span class="dv">0</span>))</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    note_adv[perm] <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> (deltas[<span class="dv">0</span>] <span class="op">+</span> deltas[<span class="dv">1</span>].flip(<span class="dv">0</span>))            <span class="co"># antithetic Shapley lift</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> wave_adv.view_as(scores), note_adv <span class="op">-</span> note_adv.mean()       <span class="co"># [M, G], [M]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+</section>
+<section id="proposed-equal-budget-experiment-design" class="level2">
+<h2 class="anchored" data-anchor-id="proposed-equal-budget-experiment-design">3. Proposed Equal-Budget Experiment Design</h2>
+<section id="strict-equal-budget-factorial-schema" class="level3">
+<h3 class="anchored" data-anchor-id="strict-equal-budget-factorial-schema">3.1 Strict Equal-Budget Factorial Schema</h3>
+<p>Recent audits show that discovery comparisons require strict parity in verifier queries and generated tokens <span class="citation" data-cites="oved2026illusion xu2026worthtokens"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>. Every arm below uses the exact same call and token budget per unseen problem, resetting all LoRA weights to zero between tasks.</p>
+<p>Table 2 lays out the frozen anchor and our six-arm factorial crossing two topologies with three policy objectives:</p>
+<table class="caption-top table">
+<caption>Controlled equal-budget factorial design isolating search topology, upper-tail reward shaping, and counterfactual note credit.</caption>
+<thead>
+<tr class="header">
+<th>Experiment Arm</th>
+<th>Search Topology</th>
+<th>Policy Objective</th>
+<th>Upstream Note Credit</th>
+<th>Extra Knobs</th>
+<th>Core Question Isolated</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Frozen Anchor</td>
+<td>Solo sequential refinement</td>
+<td>None</td>
+<td>None</td>
+<td>Zero</td>
+<td>Token-fair non-parametric baseline <span class="citation" data-cites="xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span></td>
+</tr>
+<tr class="even">
+<td>Solo Mean-TTT</td>
+<td>Solo PUCT reuse tree</td>
+<td>Group-mean GRPO <span class="citation" data-cites="shao2024deepseekmath"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a></span></td>
+<td>None</td>
+<td>Zero</td>
+<td>Does mean reward collapse onto safe edits</td>
+</tr>
+<tr class="odd">
+<td>Solo Entropic-TTT</td>
+<td>Solo PUCT reuse tree</td>
+<td>KL-bisected entropic tilt <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span></td>
+<td>None</td>
+<td>Target KL and beta cap</td>
+<td>Upper-tail solo baseline with adaptive beta bisection</td>
+</tr>
+<tr class="even">
+<td>Solo Tail-TTT</td>
+<td>Solo PUCT reuse tree</td>
+<td>Sorted tail rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span></td>
+<td>None</td>
+<td>Zero</td>
+<td>Head-to-head sorted rungs versus KL-bisected tilt</td>
+</tr>
+<tr class="odd">
+<td>Swarm Mean-TTT</td>
+<td>Four-peer verified log</td>
+<td>Wave-pool GRPO</td>
+<td>Uniform team mean</td>
+<td>Zero</td>
+<td>Reproducing full-visibility swarm herding <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span></td>
+</tr>
+<tr class="even">
+<td>Swarm LogSumExp-TTT</td>
+<td>Four-peer verified log</td>
+<td>Smooth LogSumExp <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span></td>
+<td>Uniform fork delta</td>
+<td>Temperature tau</td>
+<td>Does smooth max stop herding without Shapley credit</td>
+</tr>
+<tr class="odd">
+<td>Swarm Tail-TTT</td>
+<td>Four-peer verified log</td>
+<td>Wave-pool sorted rungs</td>
+<td>Forward-reverse Tail-Shapley</td>
+<td>Zero</td>
+<td>End-to-end anti-herding and equal-budget frontier gain</td>
+</tr>
+</tbody>
+</table>
+<p>Comparing rows in Table 2 directly tests three falsifiable claims:</p>
+<ul>
+<li><strong>Sorted rungs versus adaptive entropic tilt.</strong> Pairing Solo Tail-TTT against Solo Entropic-TTT tests whether parameter-free sorted rungs match adaptive temperature bisection while avoiding its top-tie cap.</li>
+<li><strong>Mean reward drives leaderboard herding.</strong> Pairing Swarm Mean-TTT against Solo Mean-TTT tests whether full board visibility accelerates copy-cat collapse under identical verifier budgets.</li>
+<li><strong>Joint rungs and Shapley credit unlock swarms.</strong> Comparing Swarm Tail-TTT against both solo upper-tail search and Swarm LogSumExp-TTT tests whether crowd division plus counterfactual note credit lifts the discovery frontier.</li>
+</ul>
+</section>
+<section id="three-deterministic-verifier-suites" class="level3">
+<h3 class="anchored" data-anchor-id="three-deterministic-verifier-suites">3.2 Three Deterministic Verifier Suites</h3>
+<p>To prevent reward hacking against noisy language-model judges <span class="citation" data-cites="huang2026evaluator"><a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>, every benchmark uses a fast, deterministic executable verifier. Table 3 summarizes the three evaluation suites and the local-optimum traps each one creates:</p>
+<table class="caption-top table">
+<caption>Three deterministic discovery suites selected to expose safe shortcut plateaus versus rare structural breakthroughs.</caption>
+<thead>
+<tr class="header">
+<th>Benchmark Suite</th>
+<th>Representative Problems</th>
+<th>Deterministic Signal</th>
+<th>Mean-RL Shortcut Trap</th>
+<th>Upper-Tail Breakthrough</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Open Math Bounds <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span></td>
+<td>Erdos Overlap, Autocorrelation, Heilbronn, Packing</td>
+<td>Python bound in unit interval</td>
+<td>Coordinate jitter on seed</td>
+<td>Structural symmetry jump</td>
+</tr>
+<tr class="even">
+<td>PIE Code Speedup <span class="citation" data-cites="shypula2024pie"><a href="#ref-shypula2024pie" role="doc-biblioref">[36]</a></span></td>
+<td>Slow C++ competitive programming solutions</td>
+<td>Simulator runtime ratio</td>
+<td>Copying input for unit score</td>
+<td>Asymptotic algorithm rewrite</td>
+</tr>
+<tr class="odd">
+<td>LLM-SRBench Laws <span class="citation" data-cites="shojaee2025llmsrbench"><a href="#ref-shojaee2025llmsrbench" role="doc-biblioref">[37]</a></span></td>
+<td>Out-of-distribution physical and chemical dynamics</td>
+<td>Normalized fit accuracy</td>
+<td>Low-degree polynomial fit</td>
+<td>Exact nonlinear physical law</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="four-mechanistic-diagnostics-across-adaptation-waves" class="level3">
+<h3 class="anchored" data-anchor-id="four-mechanistic-diagnostics-across-adaptation-waves">3.3 Four Mechanistic Diagnostics Across Adaptation Waves</h3>
+<p>Reporting only the final maximum score hides whether an algorithm genuinely explored or got lucky early <span class="citation" data-cites="oved2026illusion"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>. We log four mechanistic traces at every adaptation wave:</p>
+<ol type="1">
+<li><strong>Anytime Best-of-Budget frontier.</strong> Track the highest verified score reached at quarter, half, and full evaluation budget to separate early hill-climbing from late structural jumps.</li>
+<li><strong>Behavioral copy-cat collapse rate.</strong> Measure the fraction of wave proposals whose execution output vector or edit distance sits within a tight threshold of the incumbent leader.</li>
+<li><strong>Policy entropy and lineage survival.</strong> Record token generation entropy alongside the count of distinct ancestor roots surviving on the active frontier to measure resistance to single-lineage takeover <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>.</li>
+<li><strong>Post-adaptation Best-of-sample scaling slope.</strong> Freeze the final adapted LoRA checkpoint after search ends and sample fresh candidates to verify whether test-time training permanently thickened the policy’s upper tail <span class="citation" data-cites="tajwar2026maxrl ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a>, <a href="#ref-tajwar2026maxrl" role="doc-biblioref">[34]</a></span>.</li>
+</ol>
+</section>
+</section>
+<section id="appendix-reproducibility-protocol" class="level2">
+<h2 class="anchored" data-anchor-id="appendix-reproducibility-protocol">Appendix: Reproducibility Protocol</h2>
+<p>Table A1 lists the fixed equal-budget protocol shared across all seven arms so zero task-specific tuning enters any parameter-free run:</p>
+<table class="caption-top table">
+<caption>Fixed equal-budget execution protocol for all solo and multi-agent discovery experiments.</caption>
+<thead>
+<tr class="header">
+<th>Protocol Setting</th>
+<th>Proposed Value</th>
+<th>Arms Covered</th>
+<th>Experimental Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Base Open Model</td>
+<td>Qwen3-8B and Qwen3-14B</td>
+<td>All seven arms</td>
+<td>Test scale invariance across two open backbones <span class="citation" data-cites="wang2026thetaevolve"><a href="#ref-wang2026thetaevolve" role="doc-biblioref">[25]</a></span></td>
+</tr>
+<tr class="even">
+<td>Total Verifier Budget</td>
+<td>256 evaluations per problem</td>
+<td>All seven arms</td>
+<td>Strict evaluation parity across solo and four-peer runs</td>
+</tr>
+<tr class="odd">
+<td>Solo Batch Schedule</td>
+<td>16 waves of 16 rollouts</td>
+<td>All solo arms</td>
+<td>Matches total evaluations of four-peer swarm</td>
+</tr>
+<tr class="even">
+<td>Swarm Wave Schedule</td>
+<td>16 waves of 4 peers by 4 rollouts</td>
+<td>All swarm arms</td>
+<td>Matches solo wave width and total call budget</td>
+</tr>
+<tr class="odd">
+<td>Independent Seeds</td>
+<td>5 seeds per problem</td>
+<td>All seven arms</td>
+<td>Paired bootstrap confidence intervals with full weight reset</td>
+</tr>
+<tr class="even">
+<td>Adapter Configuration</td>
+<td>Rank-32 LoRA on attention and MLP</td>
+<td>All six TTT arms</td>
+<td>Reset strictly to zero before every unseen problem</td>
+</tr>
+<tr class="odd">
+<td>Optimizer Step</td>
+<td>AdamW at 5e-5 learning rate</td>
+<td>All six TTT arms</td>
+<td>One clipped policy-gradient step per completed wave</td>
+</tr>
+<tr class="even">
+<td>Shapley Coalition Cost</td>
+<td>1 forward and 1 reverse permutation</td>
+<td>Swarm Tail-TTT</td>
+<td>Seven teacher-forced prefill masks and zero extra verifier calls</td>
+</tr>
+</tbody>
+</table>
+
+
+
+</section>
+
+<div id="quarto-appendix" class="default"><section class="quarto-appendix-contents" role="doc-bibliography" id="quarto-bibliography"><h2 class="anchored quarto-appendix-heading">References</h2><div id="refs" class="references csl-bib-body" data-entry-spacing="0" role="list">
+<div id="ref-romeraparedes2024funsearch" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[1] </div><div class="csl-right-inline">B. Romera-Paredes <em>et al.</em>, <span>“Mathematical discoveries from program search with large language models,”</span> <em>Nature</em>, vol. 625, pp. 468–475, 2024, Available: <a href="https://www.nature.com/articles/s41586-023-06924-6">https://www.nature.com/articles/s41586-023-06924-6</a></div>
+</div>
+<div id="ref-novikov2025alphaevolve" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[2] </div><div class="csl-right-inline">A. Novikov <em>et al.</em>, <span>“<span>AlphaEvolve</span>: A coding agent for scientific and algorithmic discovery,”</span> <em>arXiv preprint arXiv:2506.13131</em>, 2025, Available: <a href="https://arxiv.org/abs/2506.13131">https://arxiv.org/abs/2506.13131</a></div>
+</div>
+<div id="ref-sharma2025openevolve" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[3] </div><div class="csl-right-inline">A. Sharma, <span>“<span>OpenEvolve</span>: An open-source evolutionary coding agent for scientific and algorithmic discovery.”</span> GitHub Repository, 2025. Available: <a href="https://github.com/codelion/openevolve">https://github.com/codelion/openevolve</a></div>
+</div>
+<div id="ref-agarwal2026duodiscover" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[4] </div><div class="csl-right-inline">S. Agarwal <em>et al.</em>, <span>“<span>DuoDiscover</span>: Scaling autonomous discovery beyond the evaluation bottleneck,”</span> <em>arXiv preprint arXiv:2610.17184</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.17184">https://arxiv.org/abs/2610.17184</a></div>
+</div>
+<div id="ref-jiang2026autoresearch1" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[5] </div><div class="csl-right-inline">T. Jiang <em>et al.</em>, <span>“On the science of autonomous research and discovery <span>I</span>,”</span> <em>arXiv preprint arXiv:2612.15488</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.15488">https://arxiv.org/abs/2612.15488</a></div>
+</div>
+<div id="ref-gupta2026noharness" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">A. Gupta, J. Lei, A. Lu, G. Anumanchipalli, and L. Choshen, <span>“Automated discovery has no universally superior harness,”</span> <em>arXiv preprint arXiv:2607.18235</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.18235">https://arxiv.org/abs/2607.18235</a></div>
+</div>
+<div id="ref-oved2026illusion" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">T. Oved, R. Pony, O. Naparstek, and U. Barzelay, <span>“Evolution or illusion? <span>Rethinking</span> evaluation in <span>LLM</span> evolutionary search,”</span> <em>arXiv preprint arXiv:2609.19799</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.19799">https://arxiv.org/abs/2609.19799</a></div>
+</div>
+<div id="ref-dong2026independent" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Y. Dong and B. Shigida, <span>“When independent sampling outperforms agentic reasoning,”</span> <em>arXiv preprint arXiv:2605.08478</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.08478">https://arxiv.org/abs/2605.08478</a></div>
+</div>
+<div id="ref-xu2026worthtokens" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">W. Xu <em>et al.</em>, <span>“Is evolution worth its tokens? <span>A</span> token-fair study of <span>LLM</span> program search,”</span> <em>arXiv preprint arXiv:2611.40326</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40326">https://arxiv.org/abs/2611.40326</a></div>
+</div>
+<div id="ref-qu2026coral" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">A. Qu, H. Zheng, <em>et al.</em>, <span>“<span>CORAL</span>: Towards autonomous multi-agent evolution for open-ended discovery,”</span> <em>arXiv preprint arXiv:2604.01658</em>, 2026, Available: <a href="https://arxiv.org/abs/2604.01658">https://arxiv.org/abs/2604.01658</a></div>
+</div>
+<div id="ref-bianchi2026einsteinarena" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">F. Bianchi, Y. Kwon, A. Pappu, and J. Zou, <span>“Harnessing the collective intelligence of <span>AI</span> agents in the wild for new discoveries,”</span> <em>arXiv preprint arXiv:2606.10402</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.10402">https://arxiv.org/abs/2606.10402</a></div>
+</div>
+<div id="ref-chung2026station" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">S. Chung, W. Du, and W. J. Wesley, <span>“Autonomous mathematical discovery in an open-world multi-agent environment,”</span> <em>arXiv preprint arXiv:2608.23691</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.23691">https://arxiv.org/abs/2608.23691</a></div>
+</div>
+<div id="ref-jiang2026swarmevolve" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">C. Jiang and G. E. Karniadakis, <span>“<span>SwarmEvolve</span>: Latent agent swarms for evolutionary discovery and optimization,”</span> <em>arXiv preprint arXiv:2611.08483</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.08483">https://arxiv.org/abs/2611.08483</a></div>
+</div>
+<div id="ref-park2026teamk" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">J. Park, V. Kontonis, S. Garg, A. Krishnamurthy, and D. Papailiopoulos, <span>“Scaling discovery through test-time communication,”</span> <em>arXiv preprint arXiv:2609.21032</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.21032">https://arxiv.org/abs/2609.21032</a></div>
+</div>
+<div id="ref-xing2026age" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[15] </div><div class="csl-right-inline">S. Xing, K. Wu, H. He, Y. Guo, and Y. Shi, <span>“Agentic group evolution for frontier scientific discovery,”</span> <em>arXiv preprint arXiv:2612.00750</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.00750">https://arxiv.org/abs/2612.00750</a></div>
+</div>
+<div id="ref-cao2026fullvisibility" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[16] </div><div class="csl-right-inline">X. Cao <em>et al.</em>, <span>“Full visibility makes agent swarms converge prematurely,”</span> <em>arXiv preprint arXiv:2612.10221</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.10221">https://arxiv.org/abs/2612.10221</a></div>
+</div>
+<div id="ref-huang2026evaluator" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">X. Huang, <span>“Program search optimizes the evaluator: Benchmark scores must be proper before they serve as rewards,”</span> <em>arXiv preprint arXiv:2612.35195</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35195">https://arxiv.org/abs/2612.35195</a></div>
+</div>
+<div id="ref-yuksekgonul2026tttdiscover" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">M. Yuksekgonul <em>et al.</em>, <span>“Learning to discover at test time,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2601.16175">https://arxiv.org/abs/2601.16175</a></div>
+</div>
+<div id="ref-yan2026pacevolvepp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">M. Yan <em>et al.</em>, <span>“<span>PACEvolve++</span>: Improving test-time learning for evolutionary search agents,”</span> <em>arXiv preprint arXiv:2605.07039</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.07039">https://arxiv.org/abs/2605.07039</a></div>
+</div>
+<div id="ref-riaz2026ugttt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">K. Riaz, M. A. Mohsin, A. Bilal, <em>et al.</em>, <span>“Epistemic uncertainty for test-time discovery,”</span> <em>arXiv preprint arXiv:2605.11328</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.11328">https://arxiv.org/abs/2605.11328</a></div>
+</div>
+<div id="ref-tang2026meld" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">S. Tang, Z. Zhang, Z. Fang, and T. Lan, <span>“<span>MELD</span>: Recursive self-improvement via hierarchical coordination for multi-agent scientific discovery,”</span> <em>arXiv preprint arXiv:2610.24454</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.24454">https://arxiv.org/abs/2610.24454</a></div>
+</div>
+<div id="ref-ramasubramanian2026tailrl" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">S. Ramasubramanian <em>et al.</em>, <span>“Tail-likelihood reinforcement learning,”</span> <em>arXiv preprint arXiv:2609.02987</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.02987">https://arxiv.org/abs/2609.02987</a></div>
+</div>
+<div id="ref-peng2026allocate" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">C. Peng, C. Qiu, Y. Yang, Y. Yang, Y. Zhou, and X. Qian, <span>“Allocate, don’t just rank: Reducing redundancy in test-time search for scientific discovery,”</span> <em>arXiv preprint arXiv:2612.21499</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.21499">https://arxiv.org/abs/2612.21499</a></div>
+</div>
+<div id="ref-zhang2026feedback" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">S. Zhang <em>et al.</em>, <span>“Feedback is not a free lunch: The exploration cost of auxiliary information in agentic algorithm discovery,”</span> <em>arXiv preprint arXiv:2612.36306</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.36306">https://arxiv.org/abs/2612.36306</a></div>
+</div>
+<div id="ref-wang2026thetaevolve" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Y. Wang, S.-R. Su, Z. Zeng, <em>et al.</em>, <span>“<span>ThetaEvolve</span>: Test-time learning on open problems,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2511.23473">https://arxiv.org/abs/2511.23473</a></div>
+</div>
+<div id="ref-juneja2026arts" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">G. Juneja <em>et al.</em>, <span>“Learning the <span>ARTS</span> of search for automated discovery,”</span> <em>arXiv preprint arXiv:2606.21891</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.21891">https://arxiv.org/abs/2606.21891</a></div>
+</div>
+<div id="ref-jiang2026thoughtspace" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">C. Jiang, A. Qu, S. Liu, <em>et al.</em>, <span>“Evolving in thought space: Training a small model at test time unlocks better discoveries,”</span> <em>arXiv preprint arXiv:2610.06269</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06269">https://arxiv.org/abs/2610.06269</a></div>
+</div>
+<div id="ref-ma2026harnessttt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">Y. Ma, Y. Cao, N. Li, <em>et al.</em>, <span>“<span>HarnessTTT</span>: Learn to optimize harness at test-time for scientific discovery,”</span> <em>arXiv preprint arXiv:2610.17370</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.17370">https://arxiv.org/abs/2610.17370</a></div>
+</div>
+<div id="ref-mirtaheri2026whereadapt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">P. Mirtaheri, M. Armandpour, K. Alizadeh, <em>et al.</em>, <span>“Where should <span>LLM</span> agents adapt at test time? <span>In</span> context, in weights, or both,”</span> <em>arXiv preprint arXiv:2611.19700</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19700">https://arxiv.org/abs/2611.19700</a></div>
+</div>
+<div id="ref-wang2026failures" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">S. Wang, Q. H. Pham, and X. Ye, <span>“Can language models learn from failures alone at test time?”</span> <em>arXiv preprint arXiv:2612.15433</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.15433">https://arxiv.org/abs/2612.15433</a></div>
+</div>
+<div id="ref-shao2024deepseekmath" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">Z. Shao <em>et al.</em>, <span>“<span>DeepSeekMath</span>: Pushing the limits of mathematical reasoning in open language models,”</span> <em>arXiv preprint arXiv:2402.03300</em>, 2024, Available: <a href="https://arxiv.org/abs/2402.03300">https://arxiv.org/abs/2402.03300</a></div>
+</div>
+<div id="ref-ahmadian2024rloo" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[32] </div><div class="csl-right-inline">A. Ahmadian <em>et al.</em>, <span>“Back to basics: Revisiting <span>REINFORCE</span>-style optimization for learning from human feedback in <span>LLMs</span>,”</span> in <em>Annual meeting of the association for computational linguistics (ACL)</em>, 2024. Available: <a href="https://arxiv.org/abs/2402.14740">https://arxiv.org/abs/2402.14740</a></div>
+</div>
+<div id="ref-walder2025pkpo" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[33] </div><div class="csl-right-inline">C. Walder and D. Karkhanis, <span>“<span>Pass@K</span> policy optimization: Solving harder reinforcement learning problems,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025.</div>
+</div>
+<div id="ref-tajwar2026maxrl" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[34] </div><div class="csl-right-inline">F. Tajwar <em>et al.</em>, <span>“Maximum likelihood reinforcement learning,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2602.02710">https://arxiv.org/abs/2602.02710</a></div>
+</div>
+<div id="ref-punjwani2026ruleforge" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[35] </div><div class="csl-right-inline">S. Punjwani <em>et al.</em>, <span>“Learning libraries of scheduling heuristics with verifiable rewards,”</span> <em>arXiv preprint arXiv:2612.20271</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.20271">https://arxiv.org/abs/2612.20271</a></div>
+</div>
+<div id="ref-shypula2024pie" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[36] </div><div class="csl-right-inline">A. Shypula <em>et al.</em>, <span>“Learning performance-improving code edits,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2302.07867">https://arxiv.org/abs/2302.07867</a></div>
+</div>
+<div id="ref-shojaee2025llmsrbench" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[37] </div><div class="csl-right-inline">P. Shojaee, N.-H. Nguyen, K. Meidani, A. B. Farimani, K. D. Doan, and C. K. Reddy, <span>“<span>LLM-SRBench</span>: A new benchmark for scientific equation discovery with large language models,”</span> in <em>International conference on machine learning (ICML)</em>, 2025. Available: <a href="https://huggingface.co/datasets/nnheui/llm-srbench">https://huggingface.co/datasets/nnheui/llm-srbench</a></div>
+</div>
+</div></section></div></main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    // Ensure there is a toggle, if there isn't float one in the top right
+    if (window.document.querySelector('.quarto-color-scheme-toggle') === null) {
+      const a = window.document.createElement('a');
+      a.classList.add('top-right');
+      a.classList.add('quarto-color-scheme-toggle');
+      a.href = "";
+      a.onclick = function() { try { window.quartoToggleColorScheme(); } catch {} return false; };
+      const i = window.document.createElement("i");
+      i.classList.add('bi');
+      a.appendChild(i);
+      window.document.body.appendChild(a);
+    }
+    setColorSchemeToggle(hasAlternateSentinel())
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp("https:\/\/tinkerings\.dev");
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>Tinkerings</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/dzorlu">
+      <i class="bi bi-github" role="img" aria-label="GitHub">
+</i> 
+    </a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>
