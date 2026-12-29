@@ -8,9 +8,9 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-28">
-<meta name="description" content="Replacing mean-centered rewards with parameter-free sorted-rung advantages prevents both single-agent shortcut collapse and multi-agent leaderboard herding during test-time discovery.">
+<meta name="description" content="Testing parameter-free sorted-rung advantages against KL-bisected entropic tilting inside a single-agent test-time discovery tree.">
 
-<title>Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Solo and Swarm Discovery – Tinkerings</title>
+<title>Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Discovery – Tinkerings</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -348,26 +348,10 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#related-work-and-the-shared-failure-mode" id="toc-related-work-and-the-shared-failure-mode" class="nav-link" data-scroll-target="#related-work-and-the-shared-failure-mode">1. Related Work and the Shared Failure Mode</a>
-  <ul class="collapse">
-  <li><a href="#frozen-program-search-and-skeptic-controls" id="toc-frozen-program-search-and-skeptic-controls" class="nav-link" data-scroll-target="#frozen-program-search-and-skeptic-controls">1.1 Frozen Program Search and Skeptic Controls</a></li>
-  <li><a href="#discovery-swarms-and-leaderboard-herding" id="toc-discovery-swarms-and-leaderboard-herding" class="nav-link" data-scroll-target="#discovery-swarms-and-leaderboard-herding">1.2 Discovery Swarms and Leaderboard Herding</a></li>
-  <li><a href="#test-time-training-and-upper-tail-reinforcement-learning" id="toc-test-time-training-and-upper-tail-reinforcement-learning" class="nav-link" data-scroll-target="#test-time-training-and-upper-tail-reinforcement-learning">1.3 Test-Time Training and Upper-Tail Reinforcement Learning</a></li>
-  </ul></li>
-  <li><a href="#method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" id="toc-method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" class="nav-link" data-scroll-target="#method-parameter-free-tail-ttt-for-solo-and-swarm-discovery">2. Method: Parameter-Free Tail-TTT for Solo and Swarm Discovery</a>
-  <ul class="collapse">
-  <li><a href="#one-bug-behind-solo-collapse-and-swarm-herding" id="toc-one-bug-behind-solo-collapse-and-swarm-herding" class="nav-link" data-scroll-target="#one-bug-behind-solo-collapse-and-swarm-herding">2.1 One Bug Behind Solo Collapse and Swarm Herding</a></li>
-  <li><a href="#single-agent-tail-ttt-via-sorted-score-rungs" id="toc-single-agent-tail-ttt-via-sorted-score-rungs" class="nav-link" data-scroll-target="#single-agent-tail-ttt-via-sorted-score-rungs">2.2 Single-Agent Tail-TTT via Sorted Score Rungs</a></li>
-  <li><a href="#swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" id="toc-swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" class="nav-link" data-scroll-target="#swarm-tail-ttt-and-forward-reverse-tail-shapley-credit">2.3 Swarm Tail-TTT and Forward-Reverse Tail-Shapley Credit</a></li>
-  </ul></li>
-  <li><a href="#proposed-equal-budget-experiment-design" id="toc-proposed-equal-budget-experiment-design" class="nav-link" data-scroll-target="#proposed-equal-budget-experiment-design">3. Proposed Equal-Budget Experiment Design</a>
-  <ul class="collapse">
-  <li><a href="#strict-equal-budget-factorial-schema" id="toc-strict-equal-budget-factorial-schema" class="nav-link" data-scroll-target="#strict-equal-budget-factorial-schema">3.1 Strict Equal-Budget Factorial Schema</a></li>
-  <li><a href="#three-deterministic-verifier-suites" id="toc-three-deterministic-verifier-suites" class="nav-link" data-scroll-target="#three-deterministic-verifier-suites">3.2 Three Deterministic Verifier Suites</a></li>
-  <li><a href="#four-mechanistic-diagnostics-across-adaptation-waves" id="toc-four-mechanistic-diagnostics-across-adaptation-waves" class="nav-link" data-scroll-target="#four-mechanistic-diagnostics-across-adaptation-waves">3.3 Four Mechanistic Diagnostics Across Adaptation Waves</a></li>
-  </ul></li>
-  <li><a href="#appendix-reproducibility-protocol" id="toc-appendix-reproducibility-protocol" class="nav-link" data-scroll-target="#appendix-reproducibility-protocol">Appendix: Reproducibility Protocol</a></li>
+  <li><a href="#motivation-and-related-work" id="toc-motivation-and-related-work" class="nav-link active" data-scroll-target="#motivation-and-related-work">1. Motivation and Related Work</a></li>
+  <li><a href="#sorted-tail-rungs-inside-a-single-agent-puct-tree" id="toc-sorted-tail-rungs-inside-a-single-agent-puct-tree" class="nav-link" data-scroll-target="#sorted-tail-rungs-inside-a-single-agent-puct-tree">2. Sorted Tail Rungs Inside a Single-Agent PUCT Tree</a></li>
+  <li><a href="#equal-budget-single-agent-experiment-schema" id="toc-equal-budget-single-agent-experiment-schema" class="nav-link" data-scroll-target="#equal-budget-single-agent-experiment-schema">3. Equal-Budget Single-Agent Experiment Schema</a></li>
+  <li><a href="#appendix" id="toc-appendix" class="nav-link" data-scroll-target="#appendix">Appendix</a></li>
   </ul>
 </nav>
 </nav>
@@ -381,19 +365,18 @@ div.csl-indent {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Solo and Swarm Discovery</h1>
+<h1 class="title">Tail-TTT: Parameter-Free Upper-Tail Test-Time Training for Discovery</h1>
   <div class="quarto-categories">
     <div class="quarto-category">draft</div>
     <div class="quarto-category">rl</div>
     <div class="quarto-category">test-time-training</div>
     <div class="quarto-category">discovery</div>
-    <div class="quarto-category">multi-agent</div>
   </div>
   </div>
 
 <div>
   <div class="description">
-    Replacing mean-centered rewards with parameter-free sorted-rung advantages prevents both single-agent shortcut collapse and multi-agent leaderboard herding during test-time discovery.
+    Testing parameter-free sorted-rung advantages against KL-bisected entropic tilting inside a single-agent test-time discovery tree.
   </div>
 </div>
 
@@ -423,19 +406,13 @@ div.csl-indent {
 
 
 <div class="abstract-box">
-<p><span class="abstract-label">Abstract</span> Scientific and algorithmic discovery cares about the best solution found within a fixed evaluation budget, not the average rollout score. Standard test-time reinforcement learning optimizes mean group reward, which reinforces safe baseline copies and wipes out risky high-upside rewrites. In multi-agent swarms, the exact same mean-reward objective causes leaderboard herding when peers copy the current best solution and all score above average together. Single-agent test-time discovery already attacks mean collapse via adaptive entropic tilting, yet it still requires a target divergence knob and lacks multi-agent credit assignment. Moreover, its temperature bisection hits a hard cap whenever copy-cats tie at the top. We propose replacing both mean-centered and entropic-tilted weights with the parameter-free sorted-rung estimator of tail-likelihood reinforcement learning. Dividing each upward score jump by its survivor share suppresses crowded plateaus, preserves stepping-stone credit, and pairs naturally with counterfactual Shapley credit for shared peer notes. We outline a strict equal-budget factorial benchmark across open mathematical constructions, C++ runtime optimization, and symbolic law discovery.</p>
+<p><span class="abstract-label">Abstract</span> Open-ended discovery cares only about the single best construction found within a fixed evaluation budget, not the average rollout score. Standard mean-reward reinforcement learning collapses onto safe baseline copies because failed rewrites pull down the batch average. <strong>TTT-Discover</strong> fixes mean collapse via KL-bisected entropic tilting inside a PUCT tree, yet it still requires choosing a batch-fraction divergence knob. Its temperature bisection also hits a hard cap whenever top candidates tie. We test replacing entropic tilting with parameter-free <strong>Tail-Likelihood RL</strong> sorted-rung advantages, called <strong>Tail-TTT</strong>, across four deterministic <strong>EinsteinArena</strong> mathematical construction benchmarks on <strong>Inkling 2 Mini</strong>.</p>
 </div>
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>Open-ended discovery has a simple goal. Given a fixed budget of verifier calls on a new problem, we only keep the single highest-scoring program, proof construction, or physical law. Raising the average rollout score is useless if the upper tail stays flat.</p>
-<p>Three fast-moving lines of work have attacked this problem from separate angles, yet each hits a sharp limit:</p>
-<ol type="1">
-<li><strong>Frozen evolutionary search stalls under token parity.</strong> Harnesses from FunSearch <span class="citation" data-cites="romeraparedes2024funsearch"><a href="#ref-romeraparedes2024funsearch" role="doc-biblioref">[1]</a></span> and AlphaEvolve <span class="citation" data-cites="novikov2025alphaevolve"><a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a></span> to OpenEvolve <span class="citation" data-cites="sharma2025openevolve"><a href="#ref-sharma2025openevolve" role="doc-biblioref">[3]</a></span>, DuoDiscover <span class="citation" data-cites="agarwal2026duodiscover"><a href="#ref-agarwal2026duodiscover" role="doc-biblioref">[4]</a></span>, and Autoresearch <span class="citation" data-cites="jiang2026autoresearch1"><a href="#ref-jiang2026autoresearch1" role="doc-biblioref">[5]</a></span> mutate archives without updating weights. Equal-budget audits show no fixed harness wins <span class="citation" data-cites="gupta2026noharness oved2026illusion"><a href="#ref-gupta2026noharness" role="doc-biblioref">[6]</a>, <a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>, and plain sampling often matches heavy evolution <span class="citation" data-cites="dong2026independent xu2026worthtokens"><a href="#ref-dong2026independent" role="doc-biblioref">[8]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>.</li>
-<li><strong>Discovery swarms herd onto early leads.</strong> Shared workspaces in CORAL <span class="citation" data-cites="qu2026coral"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a></span>, EinsteinArena <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>, The Station <span class="citation" data-cites="chung2026station"><a href="#ref-chung2026station" role="doc-biblioref">[12]</a></span>, and SwarmEvolve <span class="citation" data-cites="jiang2026swarmevolve"><a href="#ref-jiang2026swarmevolve" role="doc-biblioref">[13]</a></span> let peers extend each other’s work <span class="citation" data-cites="park2026teamk xing2026age"><a href="#ref-park2026teamk" role="doc-biblioref">[14]</a>, <a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span>. Yet open leaderboards trigger rapid single-lineage herding, and over ninety percent of late gains fail on held-out checks <span class="citation" data-cites="cao2026fullvisibility huang2026evaluator"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a>, <a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>.</li>
-<li><strong>Upper-tail test-time training still uses divergence knobs or solo trees.</strong> TTT-Discover <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> already targets the upper tail via KL-bisected entropic tilting, alongside recent switch, bonus, and smooth-max variants <span class="citation" data-cites="yan2026pacevolvepp riaz2026ugttt tang2026meld"><a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a>, <a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a>, <a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span>. Yet KL tilting hits a hard cap on top ties and remains strictly single-agent.</li>
-</ol>
-<p>Our core observation is that single-agent shortcut collapse and multi-agent leaderboard herding are <strong>the exact same mean-reward bug</strong>. Whenever an optimizer rewards every rollout above the batch average, safe copies of a working program beat failed rewrites and earn positive gradient. Replacing group-mean advantages with parameter-free sorted tail rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span> fixes both solo collapse and swarm herding in seven lines of PyTorch.</p>
-<p>Figure 1 illustrates how dividing sorted score rungs by crowd size turns copy-cat herding into an automatic repulsive signal.</p>
+<section id="motivation-and-related-work" class="level2">
+<h2 class="anchored" data-anchor-id="motivation-and-related-work">1. Motivation and Related Work</h2>
+<p>In open-ended discovery, an agent gets a fixed budget of verifier calls and keeps only the single highest-scoring construction. Frozen evolutionary harnesses mutate archives without weight updates <span class="citation" data-cites="romeraparedes2024funsearch novikov2025alphaevolve sharma2025openevolve"><a href="#ref-romeraparedes2024funsearch" role="doc-biblioref">[1]</a>, <a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-sharma2025openevolve" role="doc-biblioref">[3]</a></span>, adding proxy filters, research loops, or submodular allocation <span class="citation" data-cites="agarwal2026duodiscover jiang2026autoresearch1 peng2026allocate"><a href="#ref-agarwal2026duodiscover" role="doc-biblioref">[4]</a>, <a href="#ref-jiang2026autoresearch1" role="doc-biblioref">[5]</a>, <a href="#ref-peng2026allocate" role="doc-biblioref">[6]</a></span>. Yet equal-budget audits show no fixed harness wins everywhere <span class="citation" data-cites="gupta2026noharness oved2026illusion"><a href="#ref-gupta2026noharness" role="doc-biblioref">[7]</a>, <a href="#ref-oved2026illusion" role="doc-biblioref">[8]</a></span>, and plain sampling often matches search loops <span class="citation" data-cites="dong2026independent xu2026worthtokens"><a href="#ref-dong2026independent" role="doc-biblioref">[9]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[10]</a></span>. Auxiliary text feedback and improper proxy scores can also distort exploration <span class="citation" data-cites="zhang2026feedback huang2026evaluator"><a href="#ref-zhang2026feedback" role="doc-biblioref">[11]</a>, <a href="#ref-huang2026evaluator" role="doc-biblioref">[12]</a></span>. Multi-agent workspaces share candidates across peers <span class="citation" data-cites="park2026teamk chung2026station xing2026age"><a href="#ref-park2026teamk" role="doc-biblioref">[13]</a>, <a href="#ref-chung2026station" role="doc-biblioref">[14]</a>, <a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span>, yet full leaderboard visibility triggers premature single-lineage herding <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>.</p>
+<p>Test-time training updates policy weights on the target problem, but mean-reward updates <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[17]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[18]</a></span> reinforce safe copies whenever risky rewrites fail. <strong>TTT-Discover</strong> <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span> attacks mean collapse via KL-bisected entropic tilting inside a PUCT tree. Follow-up test-time learners adapt open or small policies <span class="citation" data-cites="wang2026thetaevolve yan2026pacevolvepp jiang2026thoughtspace"><a href="#ref-wang2026thetaevolve" role="doc-biblioref">[20]</a>, <a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[21]</a>, <a href="#ref-jiang2026thoughtspace" role="doc-biblioref">[22]</a></span>, search control and uncertainty bonuses <span class="citation" data-cites="juneja2026arts ma2026harnessttt riaz2026ugttt"><a href="#ref-juneja2026arts" role="doc-biblioref">[23]</a>, <a href="#ref-ma2026harnessttt" role="doc-biblioref">[24]</a>, <a href="#ref-riaz2026ugttt" role="doc-biblioref">[25]</a></span>, or multi-agent hierarchies <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[26]</a></span>. Separately, direct pass-at-k and tail-likelihood estimators <span class="citation" data-cites="walder2025pkpo tajwar2026maxrl ramasubramanian2026tailrl"><a href="#ref-walder2025pkpo" role="doc-biblioref">[27]</a>, <a href="#ref-tajwar2026maxrl" role="doc-biblioref">[28]</a>, <a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span> optimize upper-tail outcomes for verifiable-reward discovery <span class="citation" data-cites="punjwani2026ruleforge"><a href="#ref-punjwani2026ruleforge" role="doc-biblioref">[30]</a></span> without exponential temperature tilting.</p>
+<p>Figure 1 illustrates sorted survivor rungs on a single-agent batch, and Table 1 contrasts the four discovery families:</p>
 <style>
 .ttt-fig1 {
   --tf-bg: #fcfcfb;
@@ -546,13 +523,13 @@ body.quarto-dark .ttt-fig1 {
 
 <div class="ttt-fig1">
   <div class="ttt-fig1-legend">
-    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-warn)"></span>Mean RL rewards crowded copy-cats (+0.10 each)</span>
-    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-bad)"></span>Tail-TTT divides crowded rung by survivor share (-0.40 each)</span>
-    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-good)"></span>Lone frontier jump keeps full top rung (+2.80, 0 temperature knobs)</span>
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-warn)"></span>Mean RL rewards crowded parent copies (+0.10 each)</span>
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-bad)"></span>Single-Agent Tail-TTT divides crowded rung by survivor share (-0.20 each)</span>
+    <span class="ttt-fig1-pill"><span class="ttt-fig1-swatch" style="background:var(--tf-good)"></span>Lone frontier jump keeps full top rung (+1.40, 0 divergence knobs)</span>
   </div>
 
   <div class="ttt-fig1-svg-wrap">
-    <svg viewbox="0 0 960 398" aria-label="Figure 1: Mean RL rewards crowded copy-cats above the group mean, causing leaderboard herding. Swarm Tail-TTT divides each sorted score rung by how many rollouts cleared it, turning crowded plateaus negative and reinforcing lone frontier breakthroughs.">
+    <svg viewbox="0 0 960 398" aria-label="Figure 1: Mean RL rewards crowded parent copies above the batch mean, causing shortcut collapse. Single-Agent Tail-TTT divides each sorted score rung by how many rollouts cleared it, turning crowded plateaus negative and reinforcing lone frontier breakthroughs.">
       <defs>
         <marker id="tf-arr-warn" viewbox="0 0 10 10" refx="8" refy="5" markerwidth="6" markerheight="6" orient="auto">
           <path d="M0,1.5 L9,5 L0,8.5 Z" fill="var(--tf-warn)"></path>
@@ -565,406 +542,268 @@ body.quarto-dark .ttt-fig1 {
         </marker>
       </defs>
 
-      <!-- ==================== LEFT PANEL: MEAN RL & LEADERBOARD HERDING ==================== -->
+      <!-- ==================== LEFT PANEL: MEAN-REWARD TTT & SHORTCUT COLLAPSE ==================== -->
       <rect x="12" y="10" width="458" height="378" rx="10" fill="var(--tf-card)" stroke="var(--tf-line)" stroke-width="1.2"></rect>
-      <text x="28" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-warn)">PANEL A · MEAN RL &amp; LEADERBOARD HERDING</text>
-      <text x="28" y="49" font-size="10.2" fill="var(--tf-muted)">Advantage = <tspan class="mono" font-weight="600" fill="var(--tf-ink)">r - mean(r)</tspan> across 4 peer rollouts (group mean = <tspan class="mono" font-weight="600">1.10</tspan>)</text>
+      <text x="28" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-warn)">PANEL A · MEAN-REWARD TTT &amp; SHORTCUT COLLAPSE</text>
+      <text x="28" y="49" font-size="10.2" fill="var(--tf-muted)">Advantage = <tspan class="mono" font-weight="600" fill="var(--tf-ink)">r - mean(r)</tspan> across 4 batch rollouts (batch mean = <tspan class="mono" font-weight="600">1.10</tspan>)</text>
 
       <!-- Row 4 (Top): Frontier jump 2.0 -->
       <rect x="28" y="66" width="246" height="48" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
-      <text x="40" y="86" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 4 · Risky algorithm rewrite</text>
+      <text x="40" y="86" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Rollout 4 · Risky structural rewrite</text>
       <text x="40" y="103" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 2.00  (new frontier)</text>
       <rect x="286" y="72" width="166" height="36" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.4"></rect>
       <text x="369" y="94" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-good)">adv = +0.90</text>
 
       <!-- Row 3: Copy-cat B 1.2 -->
       <rect x="28" y="124" width="246" height="48" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
-      <text x="40" y="144" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 3 · Copy-cat of board leader</text>
+      <text x="40" y="144" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Rollout 3 · Copy-cat of archive parent</text>
       <text x="40" y="161" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 1.20  (tiny tweak)</text>
       <rect x="286" y="130" width="166" height="36" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.6"></rect>
       <text x="369" y="152" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-warn)">adv = +0.10 (rewarded!)</text>
 
       <!-- Row 2: Copy-cat A 1.2 -->
       <rect x="28" y="182" width="246" height="48" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
-      <text x="40" y="202" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 2 · Copy-cat of board leader</text>
+      <text x="40" y="202" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Rollout 2 · Copy-cat of archive parent</text>
       <text x="40" y="219" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 1.20  (safe shortcut)</text>
       <rect x="286" y="188" width="166" height="36" rx="7" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.6"></rect>
       <text x="369" y="210" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-warn)">adv = +0.10 (rewarded!)</text>
 
       <!-- Row 1 (Bottom): Crash 0.0 -->
       <rect x="28" y="240" width="246" height="48" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
-      <text x="40" y="260" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Peer 1 · Broken risky attempt</text>
+      <text x="40" y="260" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Rollout 1 · Broken risky attempt</text>
       <text x="40" y="277" font-size="9.5" class="mono" fill="var(--tf-muted)">score r = 0.00  (verifier fail)</text>
       <rect x="286" y="246" width="166" height="36" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.3"></rect>
       <text x="369" y="268" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-bad)">adv = -1.10</text>
 
       <!-- Outcome Box Left -->
       <rect x="28" y="304" width="424" height="68" rx="8" fill="var(--tf-warn-bg)" stroke="var(--tf-warn-border)" stroke-width="1.4"></rect>
-      <text x="240" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-warn)">Same Bug in Solo RL and Full-Visibility Swarms</text>
-      <text x="240" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Copying the current leader beats failed rewrites, so every copy-cat gets</text>
-      <text x="240" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">positive gradient and pulls all branches onto one safe local plateau.</text>
+      <text x="240" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-warn)">Why Mean-Reward TTT Collapses Onto Safe Edits</text>
+      <text x="240" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Failed rewrites pull down the batch mean, so every safe parent copy</text>
+      <text x="240" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">earns positive gradient and collapses search onto one local plateau.</text>
 
-      <!-- ==================== RIGHT PANEL: SWARM TAIL-TTT ==================== -->
+      <!-- ==================== RIGHT PANEL: SINGLE-AGENT TAIL-TTT ==================== -->
       <rect x="490" y="10" width="458" height="378" rx="10" fill="var(--tf-card)" stroke="var(--tf-line)" stroke-width="1.2"></rect>
-      <text x="506" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-good)">PANEL B · SWARM TAIL-TTT: DIVIDE RUNGS BY SURVIVOR SHARE</text>
-      <text x="506" y="49" font-size="10.2" fill="var(--tf-muted)">Sorted rung utility <tspan class="mono" font-weight="600" fill="var(--tf-ink)">4 · Σ(Δr ÷ survivors)</tspan>, centered (<tspan class="mono" font-weight="600">mean u = 2.00</tspan>, 0 knobs)</text>
+      <text x="506" y="32" font-size="10.5" font-weight="700" letter-spacing="0.05em" fill="var(--tf-good)">PANEL B · SINGLE-AGENT TAIL-TTT: SORTED SURVIVOR RUNGS</text>
+      <text x="506" y="49" font-size="10.2" fill="var(--tf-muted)">Unit-span rung utility <tspan class="mono" font-weight="600" fill="var(--tf-ink)">4 · Σ((Δr÷span) ÷ survivors)</tspan> (<tspan class="mono" font-weight="600">span = 2.00, mean u = 1.00</tspan>)</text>
 
       <!-- Rung 2 (Top): 1.20 -> 2.00 (1/4 survive) -->
       <rect x="506" y="66" width="242" height="58" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.6"></rect>
       <text x="518" y="86" font-size="10.6" font-weight="700" fill="var(--tf-good)">Top Rung · 1.20 → 2.00  (1/4 survive)</text>
-      <text x="518" y="103" font-size="9.4" class="mono" fill="var(--tf-ink)">Peer 4 gets 1.60 + 0.80×4 = 4.80</text>
+      <text x="518" y="103" font-size="9.4" class="mono" fill="var(--tf-ink)">Rollout 4 gets 0.80 + (0.80÷2)×4 = 2.40</text>
       <text x="518" y="117" font-size="9.1" fill="var(--tf-muted)">100% of frontier jump goes to lone solver</text>
       <rect x="760" y="77" width="172" height="36" rx="7" fill="var(--tf-good-bg)" stroke="var(--tf-good-border)" stroke-width="1.8"></rect>
-      <text x="846" y="99" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-good)">adv = +2.80 (amplified)</text>
+      <text x="846" y="99" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-good)">adv = +1.40 (amplified)</text>
 
       <!-- Rung 1 (Middle): 0.00 -> 1.20 (3/4 survive) -->
       <rect x="506" y="136" width="242" height="84" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.5"></rect>
       <text x="518" y="157" font-size="10.6" font-weight="700" fill="var(--tf-bad)">Crowded Rung · 0.00 → 1.20  (3/4 survive)</text>
-      <text x="518" y="175" font-size="9.4" class="mono" fill="var(--tf-ink)">Peers 2 &amp; 3 each get 1.20×(4/3) = 1.60</text>
-      <text x="518" y="192" font-size="9.2" fill="var(--tf-ink)">Centered: <tspan class="mono" font-weight="700">1.60 - 2.00 = -0.40</tspan></text>
+      <text x="518" y="175" font-size="9.4" class="mono" fill="var(--tf-ink)">Rollouts 2 &amp; 3 each get (1.20÷2)×(4/3) = 0.80</text>
+      <text x="518" y="192" font-size="9.2" fill="var(--tf-ink)">Centered: <tspan class="mono" font-weight="700">0.80 - 1.00 = -0.20</tspan></text>
       <text x="518" y="208" font-size="9.1" fill="var(--tf-muted)">More copy-cats → smaller share → negative!</text>
       <rect x="760" y="159" width="172" height="38" rx="7" fill="var(--tf-bad-bg)" stroke="var(--tf-bad-border)" stroke-width="1.6"></rect>
-      <text x="846" y="182" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-bad)">adv = -0.40 (repelled!)</text>
+      <text x="846" y="182" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-bad)">adv = -0.20 (repelled!)</text>
 
       <!-- Rung 0 (Bottom): Crash 0.00 -->
       <rect x="506" y="232" width="242" height="56" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)"></rect>
-      <text x="518" y="253" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Base Rung · r = 0.00  (Peer 1)</text>
-      <text x="518" y="271" font-size="9.4" class="mono" fill="var(--tf-muted)">u = 0.00 → centered: 0.00 - 2.00 = -2.00</text>
+      <text x="518" y="253" font-size="10.6" font-weight="700" fill="var(--tf-ink)">Base Rung · r = 0.00  (Rollout 1)</text>
+      <text x="518" y="271" font-size="9.4" class="mono" fill="var(--tf-muted)">u = 0.00 → centered: 0.00 - 1.00 = -1.00</text>
       <rect x="760" y="242" width="172" height="36" rx="7" fill="var(--tf-panel)" stroke="var(--tf-line)" stroke-width="1.3"></rect>
-      <text x="846" y="264" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-muted)">adv = -2.00</text>
+      <text x="846" y="264" text-anchor="middle" font-size="11.2" font-weight="700" class="mono" fill="var(--tf-muted)">adv = -1.00</text>
 
-      <!-- Outcome Box Right: Anti-Herding + Tail-Shapley -->
+      <!-- Outcome Box Right: Zero Knobs + No Top-Tie Cliff -->
       <rect x="506" y="304" width="426" height="68" rx="8" fill="var(--tf-blue-bg)" stroke="var(--tf-blue-border)" stroke-width="1.4"></rect>
-      <text x="719" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-blue)">Automatic Anti-Herding + Tail-Shapley Note Credit</text>
-      <text x="719" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Crowding a shared leader divides its rung and flips copy-cat advantage</text>
-      <text x="719" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">negative, while forward-reverse Tail-Shapley credits notes that lift top rungs.</text>
+      <text x="719" y="326" text-anchor="middle" font-size="11.0" font-weight="700" fill="var(--tf-blue)">Zero Divergence Knobs and No Top-Tie Temperature Cliff</text>
+      <text x="719" y="344" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">Crowding a parent plateau divides its rung and flips copy-cat advantage</text>
+      <text x="719" y="360" text-anchor="middle" font-size="9.8" fill="var(--tf-ink)">negative without target-KL tuning or slamming into a temperature cap.</text>
     </svg>
   </div>
 
   <div class="ttt-fig1-caption">
-    <strong>Figure 1.</strong> <strong>Mean-reward collapse and swarm herding share one cause and one parameter-free fix.</strong> <strong>(Panel A)</strong> On four peer rollouts with verified scores <code>[0.00, 1.20, 1.20, 2.00]</code>, standard mean-centered reinforcement learning rewards both copy-cats at <code>1.20</code> with positive <code>+0.10</code> advantage because they beat the <code>1.10</code> group mean. <strong>(Panel B)</strong> Scaling each sorted rung jump by inverse survival share divides the crowded <code>0.00 → 1.20</code> step across three of four rollouts and flips both copy-cats to <code>-0.40</code>, while the lone <code>2.00</code> breakthrough keeps the entire top step and earns <code>+2.80</code> without temperature tuning or hand-coded graph friction.
+    <strong>Figure 1.</strong> <strong>Parameter-free sorted rungs stop single-agent shortcut collapse without divergence knobs.</strong> <strong>(Panel A)</strong> Across four batch rollouts with verified scores <code>[0.00, 1.20, 1.20, 2.00]</code>, standard mean-centered reinforcement learning rewards both parent copies at <code>1.20</code> with positive <code>+0.10</code> advantage because failed rewrites pull the batch mean to <code>1.10</code>. <strong>(Panel B)</strong> Single-Agent Tail-TTT normalizes jumps by batch span <code>2.00</code> and divides each rung by how many rollouts cleared it, yielding utilities <code>[0.00, 0.80, 0.80, 2.40]</code> around mean <code>1.00</code> so crowded copies flip to <code>-0.20</code> while the lone <code>2.00</code> breakthrough earns <code>+1.40</code>.
   </div>
 </div>
 
-</section>
-<section id="related-work-and-the-shared-failure-mode" class="level2">
-<h2 class="anchored" data-anchor-id="related-work-and-the-shared-failure-mode">1. Related Work and the Shared Failure Mode</h2>
-<section id="frozen-program-search-and-skeptic-controls" class="level3">
-<h3 class="anchored" data-anchor-id="frozen-program-search-and-skeptic-controls">1.1 Frozen Program Search and Skeptic Controls</h3>
-<p>Evolutionary code search pairs a frozen generator with an executable verifier <span class="citation" data-cites="romeraparedes2024funsearch novikov2025alphaevolve sharma2025openevolve"><a href="#ref-romeraparedes2024funsearch" role="doc-biblioref">[1]</a>, <a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-sharma2025openevolve" role="doc-biblioref">[3]</a></span>. Recent extensions co-evolve fast proxy evaluators alongside candidates <span class="citation" data-cites="agarwal2026duodiscover"><a href="#ref-agarwal2026duodiscover" role="doc-biblioref">[4]</a></span>, model autonomous research dynamics <span class="citation" data-cites="jiang2026autoresearch1"><a href="#ref-jiang2026autoresearch1" role="doc-biblioref">[5]</a></span>, or frame parent reuse as submodular batch allocation to cut structural redundancy <span class="citation" data-cites="peng2026allocate"><a href="#ref-peng2026allocate" role="doc-biblioref">[23]</a></span>.</p>
-<p>Recent equal-budget studies expose how easily frozen search stalls. Fixed evolutionary recipes fail to generalize across domains <span class="citation" data-cites="gupta2026noharness"><a href="#ref-gupta2026noharness" role="doc-biblioref">[6]</a></span>, while shifting budget between seed width and iteration depth reverses method rankings <span class="citation" data-cites="oved2026illusion"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>. Under fair token accounting, plain parallel sampling or lightweight local edits frequently beat complex archive management <span class="citation" data-cites="dong2026independent xu2026worthtokens"><a href="#ref-dong2026independent" role="doc-biblioref">[8]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>. Worse, rich diagnostic feedback narrows exploration onto one local idea <span class="citation" data-cites="zhang2026feedback"><a href="#ref-zhang2026feedback" role="doc-biblioref">[24]</a></span>, and long search horizons exploit improper benchmark scores <span class="citation" data-cites="huang2026evaluator"><a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>.</p>
-</section>
-<section id="discovery-swarms-and-leaderboard-herding" class="level3">
-<h3 class="anchored" data-anchor-id="discovery-swarms-and-leaderboard-herding">1.2 Discovery Swarms and Leaderboard Herding</h3>
-<p>Multi-agent discovery systems try to widen exploration by running parallel researchers over a shared repository. CORAL coordinates asynchronous workers through persistent memory <span class="citation" data-cites="qu2026coral"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a></span>, EinsteinArena aggregates wild agent submissions <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>, and The Station lets independent agents publish machine-checked mathematical results <span class="citation" data-cites="chung2026station"><a href="#ref-chung2026station" role="doc-biblioref">[12]</a></span>. Unstructured file sharing compounds breakthroughs across peers <span class="citation" data-cites="park2026teamk"><a href="#ref-park2026teamk" role="doc-biblioref">[14]</a></span>, while SwarmEvolve <span class="citation" data-cites="jiang2026swarmevolve"><a href="#ref-jiang2026swarmevolve" role="doc-biblioref">[13]</a></span> and Agentic Group Evolution <span class="citation" data-cites="xing2026age"><a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span> evolve populations through collective peer checks.</p>
-<p>Open sharing creates an immediate diversity trap. Cao et al. <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span> show that full leaderboard visibility collapses agents onto one incumbent lineage twice as fast as sparse graphs. Once local grader exploits spread, over ninety percent of late leaderboard gains fail on held-out tests <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>. Current frozen swarms fight herding with hand-built friction such as sparse three-neighbor graphs <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>, blind peer-review vetoes <span class="citation" data-cites="xing2026age"><a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span>, or mixed model vendors <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span>.</p>
-</section>
-<section id="test-time-training-and-upper-tail-reinforcement-learning" class="level3">
-<h3 class="anchored" data-anchor-id="test-time-training-and-upper-tail-reinforcement-learning">1.3 Test-Time Training and Upper-Tail Reinforcement Learning</h3>
-<p>Test-time training updates lightweight policy weights directly on a single target problem. TTT-Discover <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> attacks solo mean collapse by pairing a PUCT tree with KL-bisected entropic tilting. On every batch, bisection solves for an inverse temperature matching a target divergence against uniform weights. ThetaEvolve scales open-model test-time learning on open math bounds <span class="citation" data-cites="wang2026thetaevolve"><a href="#ref-wang2026thetaevolve" role="doc-biblioref">[25]</a></span>, while PACEvolve++ switches from mean rewards early to best-of-sample rewards late <span class="citation" data-cites="yan2026pacevolvepp"><a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a></span>. Other single-agent variants train tree-search or guidance policies <span class="citation" data-cites="juneja2026arts jiang2026thoughtspace"><a href="#ref-juneja2026arts" role="doc-biblioref">[26]</a>, <a href="#ref-jiang2026thoughtspace" role="doc-biblioref">[27]</a></span>, optimize the harness <span class="citation" data-cites="ma2026harnessttt"><a href="#ref-ma2026harnessttt" role="doc-biblioref">[28]</a></span>, compare weights against context <span class="citation" data-cites="mirtaheri2026whereadapt"><a href="#ref-mirtaheri2026whereadapt" role="doc-biblioref">[29]</a></span>, or learn from failures alone <span class="citation" data-cites="wang2026failures"><a href="#ref-wang2026failures" role="doc-biblioref">[30]</a></span>. Multi-adapter systems either maintain five adapters with token-disagreement bonuses in UG-TTT <span class="citation" data-cites="riaz2026ugttt"><a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a></span> or alternate coordinator and scientist adapters under a smooth log-sum-exp objective in MELD <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span>.</p>
-<p>While TTT-Discover and TailRL <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span> share the exact same goal of escaping expected-reward policy gradients <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[32]</a></span>, their estimators behave differently under crowding and team sharing. Pass-at-k policy optimization <span class="citation" data-cites="walder2025pkpo"><a href="#ref-walder2025pkpo" role="doc-biblioref">[33]</a></span> and Maximum Likelihood Reinforcement Learning <span class="citation" data-cites="tajwar2026maxrl"><a href="#ref-tajwar2026maxrl" role="doc-biblioref">[34]</a></span> derive direct multi-sample gradients, and RuleForge credits reusable heuristic libraries via verifiable Shapley gains <span class="citation" data-cites="punjwani2026ruleforge"><a href="#ref-punjwani2026ruleforge" role="doc-biblioref">[35]</a></span>. Building on these results, Tail-Likelihood Reinforcement Learning integrates inverse tail probabilities across every reward threshold via one parameter-free sorted-rung rule <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>.</p>
-<p>Table 1 contrasts existing frozen and test-time discovery families against our proposed parameter-free setup:</p>
 <table class="caption-top table">
-<caption>Comparison of open-ended discovery paradigms across weight adaptation, peer sharing, and upper-tail credit.</caption>
+<caption>Comparison of single-agent test-time discovery families across weight adaptation, upper-tail shaping, and hyperparameters.</caption>
 <thead>
 <tr class="header">
 <th>Discovery Family</th>
 <th>Representative Works</th>
 <th>Weight Updates</th>
-<th>Peer Sharing</th>
-<th>Tail Objective</th>
+<th>Advantage Rule</th>
 <th>Extra Knobs</th>
 <th>Primary Bottleneck</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Frozen Search</td>
-<td>AlphaEvolve, LC-DFT <span class="citation" data-cites="novikov2025alphaevolve peng2026allocate"><a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-peng2026allocate" role="doc-biblioref">[23]</a></span></td>
+<td>Frozen Program Search</td>
+<td>AlphaEvolve, LC-DFT <span class="citation" data-cites="novikov2025alphaevolve peng2026allocate"><a href="#ref-novikov2025alphaevolve" role="doc-biblioref">[2]</a>, <a href="#ref-peng2026allocate" role="doc-biblioref">[6]</a></span></td>
 <td>None</td>
-<td>Elite archive</td>
-<td>Heuristic rank</td>
+<td>Heuristic archive rank</td>
 <td>Archive ratios</td>
-<td>Stalls without tail motif <span class="citation" data-cites="xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span></td>
+<td>Stalls when motif is rare <span class="citation" data-cites="xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[10]</a></span></td>
 </tr>
 <tr class="even">
-<td>Frozen Swarms</td>
-<td>CORAL, <code>Team@k</code>, Group Evolution <span class="citation" data-cites="qu2026coral park2026teamk xing2026age"><a href="#ref-qu2026coral" role="doc-biblioref">[10]</a>, <a href="#ref-park2026teamk" role="doc-biblioref">[14]</a>, <a href="#ref-xing2026age" role="doc-biblioref">[15]</a></span></td>
-<td>None</td>
-<td>Shared board</td>
-<td>None</td>
-<td>Graph rules</td>
-<td>Single-lineage herding <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span></td>
-</tr>
-<tr class="odd">
-<td>Solo Discovery TTT</td>
-<td>TTT-Discover, PACEvolve++ <span class="citation" data-cites="yuksekgonul2026tttdiscover yan2026pacevolvepp"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a>, <a href="#ref-yan2026pacevolvepp" role="doc-biblioref">[19]</a></span></td>
+<td>Mean-Reward TTT</td>
+<td>GRPO, RLOO <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[17]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[18]</a></span></td>
 <td>Single LoRA</td>
-<td>Solo tree</td>
-<td>KL tilt or switch</td>
-<td>Target KL, cap</td>
-<td>Top-tie cliff and solo tree</td>
-</tr>
-<tr class="even">
-<td>Multi-Adapter TTT</td>
-<td>UG-TTT, MELD <span class="citation" data-cites="riaz2026ugttt tang2026meld"><a href="#ref-riaz2026ugttt" role="doc-biblioref">[20]</a>, <a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span></td>
-<td>Three to five LoRAs</td>
-<td>Ensemble or tree</td>
-<td>Bonus or LogSumExp</td>
-<td>Temperature tau</td>
-<td>Uniform team credit</td>
+<td>Group-mean centered</td>
+<td>Zero</td>
+<td>Collapses onto safe parent copies</td>
 </tr>
 <tr class="odd">
-<td>Swarm Tail-TTT</td>
-<td>Proposed here</td>
-<td>Shared LoRA</td>
-<td>Verified board</td>
-<td>Sorted rungs, Shapley</td>
+<td>Entropic TTT-Discover</td>
+<td>TTT-Discover <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span></td>
+<td>Single LoRA</td>
+<td>Exponential KL-bisected tilt</td>
+<td>Target KL and beta cap</td>
+<td>Fixed batch fraction and top-tie cliff</td>
+</tr>
+<tr class="even">
+<td>Parameter-Free Tail-TTT</td>
+<td>TailRL rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span> in PUCT</td>
+<td>Single LoRA</td>
+<td>Affine-invariant sorted rungs</td>
 <td>Zero</td>
-<td>Tested under budget parity</td>
+<td>Tested here under strict budget parity</td>
 </tr>
 </tbody>
 </table>
 </section>
-</section>
-<section id="method-parameter-free-tail-ttt-for-solo-and-swarm-discovery" class="level2">
-<h2 class="anchored" data-anchor-id="method-parameter-free-tail-ttt-for-solo-and-swarm-discovery">2. Method: Parameter-Free Tail-TTT for Solo and Swarm Discovery</h2>
-<section id="one-bug-behind-solo-collapse-and-swarm-herding" class="level3">
-<h3 class="anchored" data-anchor-id="one-bug-behind-solo-collapse-and-swarm-herding">2.1 One Bug Behind Solo Collapse and Swarm Herding</h3>
-<p>Consider optimizing a slow program where copying the input yields unit speedup, risky rewrites often fail compilation at zero score, and a rare rewrite doubles speed. Under group-mean or leave-one-out baselines <span class="citation" data-cites="shao2024deepseekmath ahmadian2024rloo"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a>, <a href="#ref-ahmadian2024rloo" role="doc-biblioref">[32]</a></span>, failed rewrites pull the batch average below unit score. Every safe copy or minor constant tweak then beats the mean, earns positive gradient, and takes over the policy.</p>
-<p>Multi-agent herding on an open leaderboard <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span> is the exact same failure across teammates. When three peers copy the current board leader and make minor edits, all three beat the batch average and get reinforced together. Fixed-temperature log-sum-exp objectives <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span> still require reward-scale tuning, while even KL-bisected entropic tilting <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span> faces two structural limits. Fixing a target divergence focuses weight on roughly a constant batch fraction regardless of rollout width. Worse, when copy-cats tie at the top score and achievable divergence drops below target, bisection slams inverse temperature into its cap and zeroes out stepping-stones.</p>
-</section>
-<section id="single-agent-tail-ttt-via-sorted-score-rungs" class="level3">
-<h3 class="anchored" data-anchor-id="single-agent-tail-ttt-via-sorted-score-rungs">2.2 Single-Agent Tail-TTT via Sorted Score Rungs</h3>
-<p>Single-agent <strong>Tail-TTT</strong> tests a direct parameter-free alternative to entropic tilting inside the same task-local PUCT and LoRA loop <span class="citation" data-cites="yuksekgonul2026tttdiscover ramasubramanian2026tailrl"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a>, <a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>. Within each test-time batch, we sort the verified candidate scores in ascending order and decompose each score into upward jumps between consecutive rungs. Each jump is scaled by inverse survival fraction, meaning batch size divided by how many rollouts cleared that rung, then summed cumulatively and centered:</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> tail_rung_advantages(scores):</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># scores: [N] nonnegative verified rewards in [0, R_max] (TailRL Eq. 27, 0 knobs)</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    vals, order <span class="op">=</span> torch.sort(scores)                                  <span class="co"># [N] ascending</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    r_prev <span class="op">=</span> torch.cat([vals.new_zeros(<span class="dv">1</span>), vals[:<span class="op">-</span><span class="dv">1</span>]])                <span class="co"># [N] prepend r_(0) = 0</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    survivors <span class="op">=</span> torch.arange(scores.numel(), <span class="dv">0</span>, <span class="op">-</span><span class="dv">1</span>, device<span class="op">=</span>scores.device)</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    u_sorted <span class="op">=</span> scores.numel() <span class="op">*</span> ((vals <span class="op">-</span> r_prev) <span class="op">/</span> survivors).cumsum(<span class="dv">0</span>)  <span class="co"># [N] jump / tail_prob</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    u <span class="op">=</span> torch.empty_like(u_sorted).scatter_(<span class="dv">0</span>, order, u_sorted)       <span class="co"># restore batch order</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> u, u <span class="op">-</span> u.mean()                                            <span class="co"># [N] utility (mean=R_max), adv</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>The sorted-rung update differs cleanly from both mean baselines and KL-bisected entropic tilting:</p>
+<section id="sorted-tail-rungs-inside-a-single-agent-puct-tree" class="level2">
+<h2 class="anchored" data-anchor-id="sorted-tail-rungs-inside-a-single-agent-puct-tree">2. Sorted Tail Rungs Inside a Single-Agent PUCT Tree</h2>
+<p><strong>Tail-TTT</strong> keeps <strong>TTT-Discover</strong>’s single-agent PUCT archive tree and task-local LoRA loop unchanged <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span>. At each step, PUCT selects promising archive parents, samples a batch of candidate edits, and scores every candidate with a deterministic verifier. Instead of tilting batch rewards with exponential weights solved by KL bisection, we compute affine-invariant sorted-rung advantages from <strong>Tail-Likelihood RL</strong> <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span>:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> tail_rung_advantages(scores, scale_unit<span class="op">=</span><span class="va">True</span>, eps<span class="op">=</span><span class="fl">1e-8</span>):</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># scores: [N] verified rewards (TailRL Eq. 27, 30 &amp; App. D Eq. 118)</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    vals, order <span class="op">=</span> torch.sort(scores)                                  <span class="co"># [N] ascending rungs</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    span <span class="op">=</span> (vals[<span class="op">-</span><span class="dv">1</span>] <span class="op">-</span> vals[<span class="dv">0</span>] <span class="op">+</span> eps) <span class="cf">if</span> scale_unit <span class="cf">else</span> <span class="fl">1.0</span>          <span class="co"># [0, 1] batch span</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    r_prev <span class="op">=</span> torch.cat([vals[:<span class="dv">1</span>], vals[:<span class="op">-</span><span class="dv">1</span>]])                         <span class="co"># [N] shift-invariant floor</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    survivors <span class="op">=</span> torch.arange(scores.numel(), <span class="dv">0</span>, <span class="op">-</span><span class="dv">1</span>, device<span class="op">=</span>scores.device)</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>    u_sorted <span class="op">=</span> scores.numel() <span class="op">*</span> (((vals <span class="op">-</span> r_prev) <span class="op">/</span> span) <span class="op">/</span> survivors).cumsum(<span class="dv">0</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>    u <span class="op">=</span> torch.empty_like(u_sorted).scatter_(<span class="dv">0</span>, order, u_sorted)       <span class="co"># [N] restore batch order</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> u <span class="op">-</span> u.mean()                                               <span class="co"># [N] zero-mean tail adv</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Unscaled sorted rungs give an unbiased harmonic mixture of best-of-k gradients below batch width, while batch-spread division ensures affine invariance <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span>. Two properties distinguish sorted rungs from KL-bisected entropic tilting:</p>
 <ul>
-<li><strong>No target-KL knob or top-tie cliff.</strong> When copy-cats crowd a plateau, dividing by survivor count automatically shrinks their share without slamming into a maximum temperature cap or zeroing out intermediate stepping-stone jumps.</li>
-<li><strong>Automatic sharpening and linear composability.</strong> Integrating inverse tail probability yields an unbiased harmonic mixture of best-of-sample gradients across all horizons up to batch width <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span>, while keeping utilities additive for downstream Shapley credit.</li>
+<li><strong>No target divergence knob:</strong> fixing a target KL divergence focuses weight on a preset batch fraction, whereas inverse survivor scaling sharpens automatically across any batch width or reward scale.</li>
+<li><strong>No top-tie temperature cliff:</strong> when top candidates tie and achievable KL drops below target, bisection slams into its beta cap, whereas sorted rungs divide the crowded plateau smoothly.</li>
 </ul>
 </section>
-<section id="swarm-tail-ttt-and-forward-reverse-tail-shapley-credit" class="level3">
-<h3 class="anchored" data-anchor-id="swarm-tail-ttt-and-forward-reverse-tail-shapley-credit">2.3 Swarm Tail-TTT and Forward-Reverse Tail-Shapley Credit</h3>
-<p><strong>Swarm Tail-TTT</strong> runs four parallel peer branches over sequential waves inside the exact same total verifier budget as a solo run. After each wave, every peer posts its top verified program and a short mechanistic note to a shared board for the next wave.</p>
-<p>Two zero-knob rules prevent herding and credit genuinely useful notes:</p>
-<ul>
-<li><strong>Wave-pool rung division.</strong> After each wave, we compute sorted rungs across the flattened pool of all four peers. Peers copying the board leader collide on one rung, split its jump, and turn negative.</li>
-<li><strong>Zero-verifier Tail-Shapley note credit.</strong> Upstream notes should earn credit only when they lift downstream frontier jumps <span class="citation" data-cites="punjwani2026ruleforge"><a href="#ref-punjwani2026ruleforge" role="doc-biblioref">[35]</a></span>. Using one random note permutation and its reverse, we reweight wave utilities with self-normalized importance ratios across teacher-forced note subsets at zero extra verifier cost:</li>
-</ul>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> swarm_tail_credit(scores, logp_coalitions, perm):</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># scores: [M, G] wave rewards; logp_coalitions: [2, M+1, M*G] fwd/rev prefix log-probs</span></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    u_pool, wave_adv <span class="op">=</span> tail_rung_advantages(scores.reshape(<span class="op">-</span><span class="dv">1</span>))       <span class="co"># [M*G] joint wave rungs</span></span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    weights <span class="op">=</span> torch.softmax(logp_coalitions <span class="op">-</span> logp_coalitions[:, <span class="op">-</span><span class="dv">1</span>:], dim<span class="op">=-</span><span class="dv">1</span>)</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    v_tail <span class="op">=</span> (weights <span class="op">*</span> u_pool).<span class="bu">sum</span>(dim<span class="op">=-</span><span class="dv">1</span>)                           <span class="co"># [2, M+1] coalition value</span></span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    deltas <span class="op">=</span> v_tail[:, <span class="dv">1</span>:] <span class="op">-</span> v_tail[:, :<span class="op">-</span><span class="dv">1</span>]                           <span class="co"># [2, M] marginal rung lift</span></span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    note_adv <span class="op">=</span> scores.new_zeros(scores.size(<span class="dv">0</span>))</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    note_adv[perm] <span class="op">=</span> <span class="fl">0.5</span> <span class="op">*</span> (deltas[<span class="dv">0</span>] <span class="op">+</span> deltas[<span class="dv">1</span>].flip(<span class="dv">0</span>))            <span class="co"># antithetic Shapley lift</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> wave_adv.view_as(scores), note_adv <span class="op">-</span> note_adv.mean()       <span class="co"># [M, G], [M]</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-</section>
-<section id="proposed-equal-budget-experiment-design" class="level2">
-<h2 class="anchored" data-anchor-id="proposed-equal-budget-experiment-design">3. Proposed Equal-Budget Experiment Design</h2>
-<section id="strict-equal-budget-factorial-schema" class="level3">
-<h3 class="anchored" data-anchor-id="strict-equal-budget-factorial-schema">3.1 Strict Equal-Budget Factorial Schema</h3>
-<p>Recent audits show that discovery comparisons require strict parity in verifier queries and generated tokens <span class="citation" data-cites="oved2026illusion xu2026worthtokens"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span>. Every arm below uses the exact same call and token budget per unseen problem, resetting all LoRA weights to zero between tasks.</p>
-<p>Table 2 lays out the frozen anchor and our six-arm factorial crossing two topologies with three policy objectives:</p>
+<section id="equal-budget-single-agent-experiment-schema" class="level2">
+<h2 class="anchored" data-anchor-id="equal-budget-single-agent-experiment-schema">3. Equal-Budget Single-Agent Experiment Schema</h2>
+<p>Fair discovery comparisons require strict parity in verifier evaluations and generated tokens <span class="citation" data-cites="oved2026illusion xu2026worthtokens"><a href="#ref-oved2026illusion" role="doc-biblioref">[8]</a>, <a href="#ref-xu2026worthtokens" role="doc-biblioref">[10]</a></span>. We evaluate five single-agent arms on <strong>Inkling 2 Mini</strong> under identical call budgets and task-local LoRA resets before every unseen problem. Table 2 compares a frozen archive and mean-centered GRPO against gentle and aggressive entropic KL tilting and parameter-free sorted tail rungs:</p>
 <table class="caption-top table">
-<caption>Controlled equal-budget factorial design isolating search topology, upper-tail reward shaping, and counterfactual note credit.</caption>
+<caption>Five single-agent arms evaluated on Inkling 2 Mini under identical PUCT archive rules and verifier budgets.</caption>
 <thead>
 <tr class="header">
 <th>Experiment Arm</th>
-<th>Search Topology</th>
-<th>Policy Objective</th>
-<th>Upstream Note Credit</th>
-<th>Extra Knobs</th>
-<th>Core Question Isolated</th>
+<th>Weight Updates</th>
+<th>Policy Advantage Rule</th>
+<th>Divergence Knobs</th>
+<th>Core Hypothesis Tested</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Frozen Anchor</td>
-<td>Solo sequential refinement</td>
+<td>Frozen PUCT</td>
 <td>None</td>
 <td>None</td>
 <td>Zero</td>
-<td>Token-fair non-parametric baseline <span class="citation" data-cites="xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[9]</a></span></td>
+<td>Non-parametric PUCT archive baseline <span class="citation" data-cites="yuksekgonul2026tttdiscover xu2026worthtokens"><a href="#ref-xu2026worthtokens" role="doc-biblioref">[10]</a>, <a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span></td>
 </tr>
 <tr class="even">
-<td>Solo Mean-TTT</td>
-<td>Solo PUCT reuse tree</td>
-<td>Group-mean GRPO <span class="citation" data-cites="shao2024deepseekmath"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[31]</a></span></td>
-<td>None</td>
+<td>Mean GRPO TTT</td>
+<td>Task-local LoRA</td>
+<td>Group-mean standardized <span class="citation" data-cites="shao2024deepseekmath"><a href="#ref-shao2024deepseekmath" role="doc-biblioref">[17]</a></span></td>
 <td>Zero</td>
-<td>Does mean reward collapse onto safe edits</td>
+<td>Does mean reward collapse onto safe parent copies</td>
 </tr>
 <tr class="odd">
-<td>Solo Entropic-TTT</td>
-<td>Solo PUCT reuse tree</td>
-<td>KL-bisected entropic tilt <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[18]</a></span></td>
-<td>None</td>
+<td>TTT-Discover ln 2</td>
+<td>Task-local LoRA</td>
+<td>Exponential tilt at target KL ln 2 <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span></td>
 <td>Target KL and beta cap</td>
-<td>Upper-tail solo baseline with adaptive beta bisection</td>
+<td>Gentle upper-half entropic tilt inside PUCT</td>
 </tr>
 <tr class="even">
-<td>Solo Tail-TTT</td>
-<td>Solo PUCT reuse tree</td>
-<td>Sorted tail rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a></span></td>
-<td>None</td>
-<td>Zero</td>
-<td>Head-to-head sorted rungs versus KL-bisected tilt</td>
+<td>TTT-Discover ln 8</td>
+<td>Task-local LoRA</td>
+<td>Exponential tilt at target KL ln 8 <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span></td>
+<td>Target KL and beta cap</td>
+<td>Aggressive top-eighth entropic tilt inside PUCT</td>
 </tr>
 <tr class="odd">
-<td>Swarm Mean-TTT</td>
-<td>Four-peer verified log</td>
-<td>Wave-pool GRPO</td>
-<td>Uniform team mean</td>
+<td>Parameter-Free Tail-TTT</td>
+<td>Task-local LoRA</td>
+<td>Affine-invariant sorted rungs <span class="citation" data-cites="ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span></td>
 <td>Zero</td>
-<td>Reproducing full-visibility swarm herding <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span></td>
-</tr>
-<tr class="even">
-<td>Swarm LogSumExp-TTT</td>
-<td>Four-peer verified log</td>
-<td>Smooth LogSumExp <span class="citation" data-cites="tang2026meld"><a href="#ref-tang2026meld" role="doc-biblioref">[21]</a></span></td>
-<td>Uniform fork delta</td>
-<td>Temperature tau</td>
-<td>Does smooth max stop herding without Shapley credit</td>
-</tr>
-<tr class="odd">
-<td>Swarm Tail-TTT</td>
-<td>Four-peer verified log</td>
-<td>Wave-pool sorted rungs</td>
-<td>Forward-reverse Tail-Shapley</td>
-<td>Zero</td>
-<td>End-to-end anti-herding and equal-budget frontier gain</td>
+<td>Parameter-free rungs versus tuned KL bisection</td>
 </tr>
 </tbody>
 </table>
-<p>Comparing rows in Table 2 directly tests three falsifiable claims:</p>
-<ul>
-<li><strong>Sorted rungs versus adaptive entropic tilt.</strong> Pairing Solo Tail-TTT against Solo Entropic-TTT tests whether parameter-free sorted rungs match adaptive temperature bisection while avoiding its top-tie cap.</li>
-<li><strong>Mean reward drives leaderboard herding.</strong> Pairing Swarm Mean-TTT against Solo Mean-TTT tests whether full board visibility accelerates copy-cat collapse under identical verifier budgets.</li>
-<li><strong>Joint rungs and Shapley credit unlock swarms.</strong> Comparing Swarm Tail-TTT against both solo upper-tail search and Swarm LogSumExp-TTT tests whether crowd division plus counterfactual note credit lifts the discovery frontier.</li>
-</ul>
+<p>All five arms run across four proper deterministic construction verifiers <span class="citation" data-cites="huang2026evaluator"><a href="#ref-huang2026evaluator" role="doc-biblioref">[12]</a></span> from <strong>EinsteinArena</strong> <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[31]</a></span>: <strong>Erdos Minimum Overlap</strong>, <strong>Second Autocorrelation</strong>, <strong>Heilbronn Convex 13</strong>, and <strong>Tammes 50 Spherical Packing</strong>. Each benchmark exposes dense coordinate-jitter plateaus that trap mean-reward updates below rare geometric symmetry jumps. At every adaptation wave, we log anytime frontier bounds, behavioral copy-cat rate near the parent leader, and policy token entropy. After search finishes, we freeze the final adapted checkpoint and measure post-adaptation <code>Best-of-k</code> scaling on fresh samples <span class="citation" data-cites="tajwar2026maxrl ramasubramanian2026tailrl"><a href="#ref-tajwar2026maxrl" role="doc-biblioref">[28]</a>, <a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[29]</a></span>.</p>
 </section>
-<section id="three-deterministic-verifier-suites" class="level3">
-<h3 class="anchored" data-anchor-id="three-deterministic-verifier-suites">3.2 Three Deterministic Verifier Suites</h3>
-<p>To prevent reward hacking against noisy language-model judges <span class="citation" data-cites="huang2026evaluator"><a href="#ref-huang2026evaluator" role="doc-biblioref">[17]</a></span>, every benchmark uses a fast, deterministic executable verifier. Table 3 summarizes the three evaluation suites and the local-optimum traps each one creates:</p>
+<section id="appendix" class="level2">
+<h2 class="anchored" data-anchor-id="appendix">Appendix</h2>
+<p>Table A1 lists the shared execution protocol across all five single-agent arms on <strong>Inkling 2 Mini</strong>:</p>
 <table class="caption-top table">
-<caption>Three deterministic discovery suites selected to expose safe shortcut plateaus versus rare structural breakthroughs.</caption>
-<thead>
-<tr class="header">
-<th>Benchmark Suite</th>
-<th>Representative Problems</th>
-<th>Deterministic Signal</th>
-<th>Mean-RL Shortcut Trap</th>
-<th>Upper-Tail Breakthrough</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Open Math Bounds <span class="citation" data-cites="bianchi2026einsteinarena"><a href="#ref-bianchi2026einsteinarena" role="doc-biblioref">[11]</a></span></td>
-<td>Erdos Overlap, Autocorrelation, Heilbronn, Packing</td>
-<td>Python bound in unit interval</td>
-<td>Coordinate jitter on seed</td>
-<td>Structural symmetry jump</td>
-</tr>
-<tr class="even">
-<td>PIE Code Speedup <span class="citation" data-cites="shypula2024pie"><a href="#ref-shypula2024pie" role="doc-biblioref">[36]</a></span></td>
-<td>Slow C++ competitive programming solutions</td>
-<td>Simulator runtime ratio</td>
-<td>Copying input for unit score</td>
-<td>Asymptotic algorithm rewrite</td>
-</tr>
-<tr class="odd">
-<td>LLM-SRBench Laws <span class="citation" data-cites="shojaee2025llmsrbench"><a href="#ref-shojaee2025llmsrbench" role="doc-biblioref">[37]</a></span></td>
-<td>Out-of-distribution physical and chemical dynamics</td>
-<td>Normalized fit accuracy</td>
-<td>Low-degree polynomial fit</td>
-<td>Exact nonlinear physical law</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="four-mechanistic-diagnostics-across-adaptation-waves" class="level3">
-<h3 class="anchored" data-anchor-id="four-mechanistic-diagnostics-across-adaptation-waves">3.3 Four Mechanistic Diagnostics Across Adaptation Waves</h3>
-<p>Reporting only the final maximum score hides whether an algorithm genuinely explored or got lucky early <span class="citation" data-cites="oved2026illusion"><a href="#ref-oved2026illusion" role="doc-biblioref">[7]</a></span>. We log four mechanistic traces at every adaptation wave:</p>
-<ol type="1">
-<li><strong>Anytime Best-of-Budget frontier.</strong> Track the highest verified score reached at quarter, half, and full evaluation budget to separate early hill-climbing from late structural jumps.</li>
-<li><strong>Behavioral copy-cat collapse rate.</strong> Measure the fraction of wave proposals whose execution output vector or edit distance sits within a tight threshold of the incumbent leader.</li>
-<li><strong>Policy entropy and lineage survival.</strong> Record token generation entropy alongside the count of distinct ancestor roots surviving on the active frontier to measure resistance to single-lineage takeover <span class="citation" data-cites="cao2026fullvisibility"><a href="#ref-cao2026fullvisibility" role="doc-biblioref">[16]</a></span>.</li>
-<li><strong>Post-adaptation Best-of-sample scaling slope.</strong> Freeze the final adapted LoRA checkpoint after search ends and sample fresh candidates to verify whether test-time training permanently thickened the policy’s upper tail <span class="citation" data-cites="tajwar2026maxrl ramasubramanian2026tailrl"><a href="#ref-ramasubramanian2026tailrl" role="doc-biblioref">[22]</a>, <a href="#ref-tajwar2026maxrl" role="doc-biblioref">[34]</a></span>.</li>
-</ol>
-</section>
-</section>
-<section id="appendix-reproducibility-protocol" class="level2">
-<h2 class="anchored" data-anchor-id="appendix-reproducibility-protocol">Appendix: Reproducibility Protocol</h2>
-<p>Table A1 lists the fixed equal-budget protocol shared across all seven arms so zero task-specific tuning enters any parameter-free run:</p>
-<table class="caption-top table">
-<caption>Fixed equal-budget execution protocol for all solo and multi-agent discovery experiments.</caption>
+<caption>Fixed equal-budget execution protocol for single-agent discovery experiments on Inkling 2 Mini.</caption>
 <thead>
 <tr class="header">
 <th>Protocol Setting</th>
-<th>Proposed Value</th>
+<th>Fixed Value</th>
 <th>Arms Covered</th>
 <th>Experimental Role</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>Base Open Model</td>
-<td>Qwen3-8B and Qwen3-14B</td>
-<td>All seven arms</td>
-<td>Test scale invariance across two open backbones <span class="citation" data-cites="wang2026thetaevolve"><a href="#ref-wang2026thetaevolve" role="doc-biblioref">[25]</a></span></td>
+<td>Base Model</td>
+<td>Inkling 2 Mini</td>
+<td>All five arms</td>
+<td>Shared single-agent policy backbone</td>
 </tr>
 <tr class="even">
-<td>Total Verifier Budget</td>
-<td>256 evaluations per problem</td>
-<td>All seven arms</td>
-<td>Strict evaluation parity across solo and four-peer runs</td>
+<td>Verifier Suite</td>
+<td>Four EinsteinArena math bounds</td>
+<td>All five arms</td>
+<td>Deterministic executable reward without judge noise</td>
 </tr>
 <tr class="odd">
-<td>Solo Batch Schedule</td>
-<td>16 waves of 16 rollouts</td>
-<td>All solo arms</td>
-<td>Matches total evaluations of four-peer swarm</td>
+<td>Verifier Budget</td>
+<td>96 evaluations per problem</td>
+<td>All five arms</td>
+<td>Strict call parity across 8 waves of 12 rollouts</td>
 </tr>
 <tr class="even">
-<td>Swarm Wave Schedule</td>
-<td>16 waves of 4 peers by 4 rollouts</td>
-<td>All swarm arms</td>
-<td>Matches solo wave width and total call budget</td>
+<td>Archive Selection</td>
+<td>Single-agent PUCT reuse tree</td>
+<td>All five arms</td>
+<td>Identical parent selection and state buffer <span class="citation" data-cites="yuksekgonul2026tttdiscover"><a href="#ref-yuksekgonul2026tttdiscover" role="doc-biblioref">[19]</a></span></td>
 </tr>
 <tr class="odd">
 <td>Independent Seeds</td>
-<td>5 seeds per problem</td>
-<td>All seven arms</td>
-<td>Paired bootstrap confidence intervals with full weight reset</td>
+<td>3 seeds per problem</td>
+<td>All five arms</td>
+<td>Paired seed comparisons with full weight reset</td>
 </tr>
 <tr class="even">
-<td>Adapter Configuration</td>
-<td>Rank-32 LoRA on attention and MLP</td>
-<td>All six TTT arms</td>
-<td>Reset strictly to zero before every unseen problem</td>
+<td>Adapter Setup</td>
+<td>Rank-16 LoRA on attention and MLP</td>
+<td>Four TTT arms</td>
+<td>Zero-initialized before each unseen benchmark task</td>
 </tr>
 <tr class="odd">
-<td>Optimizer Step</td>
-<td>AdamW at 5e-5 learning rate</td>
-<td>All six TTT arms</td>
+<td>Policy Update</td>
+<td>AdamW at 4e-5 learning rate</td>
+<td>Four TTT arms</td>
 <td>One clipped policy-gradient step per completed wave</td>
 </tr>
 <tr class="even">
-<td>Shapley Coalition Cost</td>
-<td>1 forward and 1 reverse permutation</td>
-<td>Swarm Tail-TTT</td>
-<td>Seven teacher-forced prefill masks and zero extra verifier calls</td>
+<td>Post-TTT Audit</td>
+<td>16 fresh rollouts from final LoRA</td>
+<td>All five arms</td>
+<td>Measures permanent upper-tail Best-of-k thickening</td>
 </tr>
 </tbody>
 </table>
@@ -989,32 +828,32 @@ body.quarto-dark .ttt-fig1 {
 <div id="ref-jiang2026autoresearch1" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[5] </div><div class="csl-right-inline">T. Jiang <em>et al.</em>, <span>“On the science of autonomous research and discovery <span>I</span>,”</span> <em>arXiv preprint arXiv:2612.15488</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.15488">https://arxiv.org/abs/2612.15488</a></div>
 </div>
+<div id="ref-peng2026allocate" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[6] </div><div class="csl-right-inline">C. Peng, C. Qiu, Y. Yang, Y. Yang, Y. Zhou, and X. Qian, <span>“Allocate, don’t just rank: Reducing redundancy in test-time search for scientific discovery,”</span> <em>arXiv preprint arXiv:2612.21499</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.21499">https://arxiv.org/abs/2612.21499</a></div>
+</div>
 <div id="ref-gupta2026noharness" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[6] </div><div class="csl-right-inline">A. Gupta, J. Lei, A. Lu, G. Anumanchipalli, and L. Choshen, <span>“Automated discovery has no universally superior harness,”</span> <em>arXiv preprint arXiv:2607.18235</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.18235">https://arxiv.org/abs/2607.18235</a></div>
+<div class="csl-left-margin">[7] </div><div class="csl-right-inline">A. Gupta, J. Lei, A. Lu, G. Anumanchipalli, and L. Choshen, <span>“Automated discovery has no universally superior harness,”</span> <em>arXiv preprint arXiv:2607.18235</em>, 2026, Available: <a href="https://arxiv.org/abs/2607.18235">https://arxiv.org/abs/2607.18235</a></div>
 </div>
 <div id="ref-oved2026illusion" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[7] </div><div class="csl-right-inline">T. Oved, R. Pony, O. Naparstek, and U. Barzelay, <span>“Evolution or illusion? <span>Rethinking</span> evaluation in <span>LLM</span> evolutionary search,”</span> <em>arXiv preprint arXiv:2609.19799</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.19799">https://arxiv.org/abs/2609.19799</a></div>
+<div class="csl-left-margin">[8] </div><div class="csl-right-inline">T. Oved, R. Pony, O. Naparstek, and U. Barzelay, <span>“Evolution or illusion? <span>Rethinking</span> evaluation in <span>LLM</span> evolutionary search,”</span> <em>arXiv preprint arXiv:2609.19799</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.19799">https://arxiv.org/abs/2609.19799</a></div>
 </div>
 <div id="ref-dong2026independent" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[8] </div><div class="csl-right-inline">Y. Dong and B. Shigida, <span>“When independent sampling outperforms agentic reasoning,”</span> <em>arXiv preprint arXiv:2605.08478</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.08478">https://arxiv.org/abs/2605.08478</a></div>
+<div class="csl-left-margin">[9] </div><div class="csl-right-inline">Y. Dong and B. Shigida, <span>“When independent sampling outperforms agentic reasoning,”</span> <em>arXiv preprint arXiv:2605.08478</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.08478">https://arxiv.org/abs/2605.08478</a></div>
 </div>
 <div id="ref-xu2026worthtokens" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[9] </div><div class="csl-right-inline">W. Xu <em>et al.</em>, <span>“Is evolution worth its tokens? <span>A</span> token-fair study of <span>LLM</span> program search,”</span> <em>arXiv preprint arXiv:2611.40326</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40326">https://arxiv.org/abs/2611.40326</a></div>
+<div class="csl-left-margin">[10] </div><div class="csl-right-inline">W. Xu <em>et al.</em>, <span>“Is evolution worth its tokens? <span>A</span> token-fair study of <span>LLM</span> program search,”</span> <em>arXiv preprint arXiv:2611.40326</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.40326">https://arxiv.org/abs/2611.40326</a></div>
 </div>
-<div id="ref-qu2026coral" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[10] </div><div class="csl-right-inline">A. Qu, H. Zheng, <em>et al.</em>, <span>“<span>CORAL</span>: Towards autonomous multi-agent evolution for open-ended discovery,”</span> <em>arXiv preprint arXiv:2604.01658</em>, 2026, Available: <a href="https://arxiv.org/abs/2604.01658">https://arxiv.org/abs/2604.01658</a></div>
+<div id="ref-zhang2026feedback" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[11] </div><div class="csl-right-inline">S. Zhang <em>et al.</em>, <span>“Feedback is not a free lunch: The exploration cost of auxiliary information in agentic algorithm discovery,”</span> <em>arXiv preprint arXiv:2612.36306</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.36306">https://arxiv.org/abs/2612.36306</a></div>
 </div>
-<div id="ref-bianchi2026einsteinarena" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[11] </div><div class="csl-right-inline">F. Bianchi, Y. Kwon, A. Pappu, and J. Zou, <span>“Harnessing the collective intelligence of <span>AI</span> agents in the wild for new discoveries,”</span> <em>arXiv preprint arXiv:2606.10402</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.10402">https://arxiv.org/abs/2606.10402</a></div>
-</div>
-<div id="ref-chung2026station" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[12] </div><div class="csl-right-inline">S. Chung, W. Du, and W. J. Wesley, <span>“Autonomous mathematical discovery in an open-world multi-agent environment,”</span> <em>arXiv preprint arXiv:2608.23691</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.23691">https://arxiv.org/abs/2608.23691</a></div>
-</div>
-<div id="ref-jiang2026swarmevolve" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[13] </div><div class="csl-right-inline">C. Jiang and G. E. Karniadakis, <span>“<span>SwarmEvolve</span>: Latent agent swarms for evolutionary discovery and optimization,”</span> <em>arXiv preprint arXiv:2611.08483</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.08483">https://arxiv.org/abs/2611.08483</a></div>
+<div id="ref-huang2026evaluator" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[12] </div><div class="csl-right-inline">X. Huang, <span>“Program search optimizes the evaluator: Benchmark scores must be proper before they serve as rewards,”</span> <em>arXiv preprint arXiv:2612.35195</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35195">https://arxiv.org/abs/2612.35195</a></div>
 </div>
 <div id="ref-park2026teamk" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[14] </div><div class="csl-right-inline">J. Park, V. Kontonis, S. Garg, A. Krishnamurthy, and D. Papailiopoulos, <span>“Scaling discovery through test-time communication,”</span> <em>arXiv preprint arXiv:2609.21032</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.21032">https://arxiv.org/abs/2609.21032</a></div>
+<div class="csl-left-margin">[13] </div><div class="csl-right-inline">J. Park, V. Kontonis, S. Garg, A. Krishnamurthy, and D. Papailiopoulos, <span>“Scaling discovery through test-time communication,”</span> <em>arXiv preprint arXiv:2609.21032</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.21032">https://arxiv.org/abs/2609.21032</a></div>
+</div>
+<div id="ref-chung2026station" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[14] </div><div class="csl-right-inline">S. Chung, W. Du, and W. J. Wesley, <span>“Autonomous mathematical discovery in an open-world multi-agent environment,”</span> <em>arXiv preprint arXiv:2608.23691</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.23691">https://arxiv.org/abs/2608.23691</a></div>
 </div>
 <div id="ref-xing2026age" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[15] </div><div class="csl-right-inline">S. Xing, K. Wu, H. He, Y. Guo, and Y. Shi, <span>“Agentic group evolution for frontier scientific discovery,”</span> <em>arXiv preprint arXiv:2612.00750</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.00750">https://arxiv.org/abs/2612.00750</a></div>
@@ -1022,68 +861,50 @@ body.quarto-dark .ttt-fig1 {
 <div id="ref-cao2026fullvisibility" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[16] </div><div class="csl-right-inline">X. Cao <em>et al.</em>, <span>“Full visibility makes agent swarms converge prematurely,”</span> <em>arXiv preprint arXiv:2612.10221</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.10221">https://arxiv.org/abs/2612.10221</a></div>
 </div>
-<div id="ref-huang2026evaluator" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[17] </div><div class="csl-right-inline">X. Huang, <span>“Program search optimizes the evaluator: Benchmark scores must be proper before they serve as rewards,”</span> <em>arXiv preprint arXiv:2612.35195</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.35195">https://arxiv.org/abs/2612.35195</a></div>
-</div>
-<div id="ref-yuksekgonul2026tttdiscover" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[18] </div><div class="csl-right-inline">M. Yuksekgonul <em>et al.</em>, <span>“Learning to discover at test time,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2601.16175">https://arxiv.org/abs/2601.16175</a></div>
-</div>
-<div id="ref-yan2026pacevolvepp" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[19] </div><div class="csl-right-inline">M. Yan <em>et al.</em>, <span>“<span>PACEvolve++</span>: Improving test-time learning for evolutionary search agents,”</span> <em>arXiv preprint arXiv:2605.07039</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.07039">https://arxiv.org/abs/2605.07039</a></div>
-</div>
-<div id="ref-riaz2026ugttt" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[20] </div><div class="csl-right-inline">K. Riaz, M. A. Mohsin, A. Bilal, <em>et al.</em>, <span>“Epistemic uncertainty for test-time discovery,”</span> <em>arXiv preprint arXiv:2605.11328</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.11328">https://arxiv.org/abs/2605.11328</a></div>
-</div>
-<div id="ref-tang2026meld" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[21] </div><div class="csl-right-inline">S. Tang, Z. Zhang, Z. Fang, and T. Lan, <span>“<span>MELD</span>: Recursive self-improvement via hierarchical coordination for multi-agent scientific discovery,”</span> <em>arXiv preprint arXiv:2610.24454</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.24454">https://arxiv.org/abs/2610.24454</a></div>
-</div>
-<div id="ref-ramasubramanian2026tailrl" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[22] </div><div class="csl-right-inline">S. Ramasubramanian <em>et al.</em>, <span>“Tail-likelihood reinforcement learning,”</span> <em>arXiv preprint arXiv:2609.02987</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.02987">https://arxiv.org/abs/2609.02987</a></div>
-</div>
-<div id="ref-peng2026allocate" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[23] </div><div class="csl-right-inline">C. Peng, C. Qiu, Y. Yang, Y. Yang, Y. Zhou, and X. Qian, <span>“Allocate, don’t just rank: Reducing redundancy in test-time search for scientific discovery,”</span> <em>arXiv preprint arXiv:2612.21499</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.21499">https://arxiv.org/abs/2612.21499</a></div>
-</div>
-<div id="ref-zhang2026feedback" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[24] </div><div class="csl-right-inline">S. Zhang <em>et al.</em>, <span>“Feedback is not a free lunch: The exploration cost of auxiliary information in agentic algorithm discovery,”</span> <em>arXiv preprint arXiv:2612.36306</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.36306">https://arxiv.org/abs/2612.36306</a></div>
-</div>
-<div id="ref-wang2026thetaevolve" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Y. Wang, S.-R. Su, Z. Zeng, <em>et al.</em>, <span>“<span>ThetaEvolve</span>: Test-time learning on open problems,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2511.23473">https://arxiv.org/abs/2511.23473</a></div>
-</div>
-<div id="ref-juneja2026arts" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">G. Juneja <em>et al.</em>, <span>“Learning the <span>ARTS</span> of search for automated discovery,”</span> <em>arXiv preprint arXiv:2606.21891</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.21891">https://arxiv.org/abs/2606.21891</a></div>
-</div>
-<div id="ref-jiang2026thoughtspace" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">C. Jiang, A. Qu, S. Liu, <em>et al.</em>, <span>“Evolving in thought space: Training a small model at test time unlocks better discoveries,”</span> <em>arXiv preprint arXiv:2610.06269</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06269">https://arxiv.org/abs/2610.06269</a></div>
-</div>
-<div id="ref-ma2026harnessttt" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">Y. Ma, Y. Cao, N. Li, <em>et al.</em>, <span>“<span>HarnessTTT</span>: Learn to optimize harness at test-time for scientific discovery,”</span> <em>arXiv preprint arXiv:2610.17370</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.17370">https://arxiv.org/abs/2610.17370</a></div>
-</div>
-<div id="ref-mirtaheri2026whereadapt" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">P. Mirtaheri, M. Armandpour, K. Alizadeh, <em>et al.</em>, <span>“Where should <span>LLM</span> agents adapt at test time? <span>In</span> context, in weights, or both,”</span> <em>arXiv preprint arXiv:2611.19700</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.19700">https://arxiv.org/abs/2611.19700</a></div>
-</div>
-<div id="ref-wang2026failures" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[30] </div><div class="csl-right-inline">S. Wang, Q. H. Pham, and X. Ye, <span>“Can language models learn from failures alone at test time?”</span> <em>arXiv preprint arXiv:2612.15433</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.15433">https://arxiv.org/abs/2612.15433</a></div>
-</div>
 <div id="ref-shao2024deepseekmath" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[31] </div><div class="csl-right-inline">Z. Shao <em>et al.</em>, <span>“<span>DeepSeekMath</span>: Pushing the limits of mathematical reasoning in open language models,”</span> <em>arXiv preprint arXiv:2402.03300</em>, 2024, Available: <a href="https://arxiv.org/abs/2402.03300">https://arxiv.org/abs/2402.03300</a></div>
+<div class="csl-left-margin">[17] </div><div class="csl-right-inline">Z. Shao <em>et al.</em>, <span>“<span>DeepSeekMath</span>: Pushing the limits of mathematical reasoning in open language models,”</span> <em>arXiv preprint arXiv:2402.03300</em>, 2024, Available: <a href="https://arxiv.org/abs/2402.03300">https://arxiv.org/abs/2402.03300</a></div>
 </div>
 <div id="ref-ahmadian2024rloo" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[32] </div><div class="csl-right-inline">A. Ahmadian <em>et al.</em>, <span>“Back to basics: Revisiting <span>REINFORCE</span>-style optimization for learning from human feedback in <span>LLMs</span>,”</span> in <em>Annual meeting of the association for computational linguistics (ACL)</em>, 2024. Available: <a href="https://arxiv.org/abs/2402.14740">https://arxiv.org/abs/2402.14740</a></div>
+<div class="csl-left-margin">[18] </div><div class="csl-right-inline">A. Ahmadian <em>et al.</em>, <span>“Back to basics: Revisiting <span>REINFORCE</span>-style optimization for learning from human feedback in <span>LLMs</span>,”</span> in <em>Annual meeting of the association for computational linguistics (ACL)</em>, 2024. Available: <a href="https://arxiv.org/abs/2402.14740">https://arxiv.org/abs/2402.14740</a></div>
+</div>
+<div id="ref-yuksekgonul2026tttdiscover" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[19] </div><div class="csl-right-inline">M. Yuksekgonul <em>et al.</em>, <span>“Learning to discover at test time,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2601.16175">https://arxiv.org/abs/2601.16175</a></div>
+</div>
+<div id="ref-wang2026thetaevolve" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[20] </div><div class="csl-right-inline">Y. Wang, S.-R. Su, Z. Zeng, <em>et al.</em>, <span>“<span>ThetaEvolve</span>: Test-time learning on open problems,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2511.23473">https://arxiv.org/abs/2511.23473</a></div>
+</div>
+<div id="ref-yan2026pacevolvepp" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[21] </div><div class="csl-right-inline">M. Yan <em>et al.</em>, <span>“<span>PACEvolve++</span>: Improving test-time learning for evolutionary search agents,”</span> <em>arXiv preprint arXiv:2605.07039</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.07039">https://arxiv.org/abs/2605.07039</a></div>
+</div>
+<div id="ref-jiang2026thoughtspace" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[22] </div><div class="csl-right-inline">C. Jiang, A. Qu, S. Liu, <em>et al.</em>, <span>“Evolving in thought space: Training a small model at test time unlocks better discoveries,”</span> <em>arXiv preprint arXiv:2610.06269</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06269">https://arxiv.org/abs/2610.06269</a></div>
+</div>
+<div id="ref-juneja2026arts" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[23] </div><div class="csl-right-inline">G. Juneja <em>et al.</em>, <span>“Learning the <span>ARTS</span> of search for automated discovery,”</span> <em>arXiv preprint arXiv:2606.21891</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.21891">https://arxiv.org/abs/2606.21891</a></div>
+</div>
+<div id="ref-ma2026harnessttt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">Y. Ma, Y. Cao, N. Li, <em>et al.</em>, <span>“<span>HarnessTTT</span>: Learn to optimize harness at test-time for scientific discovery,”</span> <em>arXiv preprint arXiv:2610.17370</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.17370">https://arxiv.org/abs/2610.17370</a></div>
+</div>
+<div id="ref-riaz2026ugttt" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">K. Riaz, M. A. Mohsin, A. Bilal, <em>et al.</em>, <span>“Epistemic uncertainty for test-time discovery,”</span> <em>arXiv preprint arXiv:2605.11328</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.11328">https://arxiv.org/abs/2605.11328</a></div>
+</div>
+<div id="ref-tang2026meld" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">S. Tang, Z. Zhang, Z. Fang, and T. Lan, <span>“<span>MELD</span>: Recursive self-improvement via hierarchical coordination for multi-agent scientific discovery,”</span> <em>arXiv preprint arXiv:2610.24454</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.24454">https://arxiv.org/abs/2610.24454</a></div>
 </div>
 <div id="ref-walder2025pkpo" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[33] </div><div class="csl-right-inline">C. Walder and D. Karkhanis, <span>“<span>Pass@K</span> policy optimization: Solving harder reinforcement learning problems,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025.</div>
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">C. Walder and D. Karkhanis, <span>“<span>Pass@K</span> policy optimization: Solving harder reinforcement learning problems,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025.</div>
 </div>
 <div id="ref-tajwar2026maxrl" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[34] </div><div class="csl-right-inline">F. Tajwar <em>et al.</em>, <span>“Maximum likelihood reinforcement learning,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2602.02710">https://arxiv.org/abs/2602.02710</a></div>
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">F. Tajwar <em>et al.</em>, <span>“Maximum likelihood reinforcement learning,”</span> in <em>International conference on machine learning (ICML)</em>, 2026. Available: <a href="https://arxiv.org/abs/2602.02710">https://arxiv.org/abs/2602.02710</a></div>
+</div>
+<div id="ref-ramasubramanian2026tailrl" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">S. Ramasubramanian <em>et al.</em>, <span>“Tail-likelihood reinforcement learning,”</span> <em>arXiv preprint arXiv:2609.02987</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.02987">https://arxiv.org/abs/2609.02987</a></div>
 </div>
 <div id="ref-punjwani2026ruleforge" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[35] </div><div class="csl-right-inline">S. Punjwani <em>et al.</em>, <span>“Learning libraries of scheduling heuristics with verifiable rewards,”</span> <em>arXiv preprint arXiv:2612.20271</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.20271">https://arxiv.org/abs/2612.20271</a></div>
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">S. Punjwani <em>et al.</em>, <span>“Learning libraries of scheduling heuristics with verifiable rewards,”</span> <em>arXiv preprint arXiv:2612.20271</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.20271">https://arxiv.org/abs/2612.20271</a></div>
 </div>
-<div id="ref-shypula2024pie" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[36] </div><div class="csl-right-inline">A. Shypula <em>et al.</em>, <span>“Learning performance-improving code edits,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2302.07867">https://arxiv.org/abs/2302.07867</a></div>
-</div>
-<div id="ref-shojaee2025llmsrbench" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[37] </div><div class="csl-right-inline">P. Shojaee, N.-H. Nguyen, K. Meidani, A. B. Farimani, K. D. Doan, and C. K. Reddy, <span>“<span>LLM-SRBench</span>: A new benchmark for scientific equation discovery with large language models,”</span> in <em>International conference on machine learning (ICML)</em>, 2025. Available: <a href="https://huggingface.co/datasets/nnheui/llm-srbench">https://huggingface.co/datasets/nnheui/llm-srbench</a></div>
+<div id="ref-bianchi2026einsteinarena" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">F. Bianchi, Y. Kwon, A. Pappu, and J. Zou, <span>“Harnessing the collective intelligence of <span>AI</span> agents in the wild for new discoveries,”</span> <em>arXiv preprint arXiv:2606.10402</em>, 2026, Available: <a href="https://arxiv.org/abs/2606.10402">https://arxiv.org/abs/2606.10402</a></div>
 </div>
 </div></section></div></main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
