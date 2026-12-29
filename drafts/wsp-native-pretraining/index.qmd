@@ -1,7 +1,7 @@
 ---
-title: "Compiling Examples into Standalone Looped Transformers"
+title: "Weight-Space Pretraining for Standalone Looped Transformers"
 author: "Deniz Zorlu"
-description: "Generating every weight of a standalone looped Transformer directly from input-output examples without a frozen backbone or saved checkpoints."
+description: "Pretraining a weight generator to produce every weight of a standalone looped Transformer directly from input-output examples."
 date: "2026-12-28"
 categories: [draft, weight-space, looped-transformers, meta-learning]
 bibliography: refs.bib
@@ -24,22 +24,22 @@ format:
 
 ::: {.abstract-box}
 [Abstract]{.abstract-label}
-Most weight generators attach adapters to a frozen language model, obscuring whether generated weights encode algorithms or just steer pretrained features. We train a feed-forward generator that maps a few input-output examples directly to every weight of a standalone looped Transformer. The generated network holds no frozen weights. At test time, it repeats one four-stream block across extra passes as grids grow. Ablations show that preventing mode collapse requires encoding aligned input-output pairs together and decoding weights without biases or shared base matrices. Generating weights once cuts single-query compute over one-hundred-fold versus matched in-context looped models and supports fast test-time slot tuning.
+Most weight generators attach adapters to a frozen model, leaving unclear whether generated weights encode an algorithm or steer pretrained features. We pretrain a feed-forward weight generator that maps input-output examples directly to every weight of a standalone looped Transformer. Looping lets this small generated weight set scale test-time depth with problem size without a frozen backbone or saved checkpoints. Ablations show that avoiding mode collapse requires encoding aligned input-output pairs together and decoding weights without biases or shared base matrices. Generating weights once cuts single-query compute over one-hundred-fold versus matched looped in-context models and supports fast test-time slot tuning.
 :::
 
 ## Introduction
 
-A **cognitive core** [@karpathy2025cognitivecore] strips away billions of parameters spent memorizing facts, leaving a small network dedicated to reasoning [@zorlu2026corecognition]. Executing one algorithmic rule takes very few weights [@wspnotrans], whereas storing thousands of rules in one fixed network causes capacity interference [@arc1d]. Given a few input-output examples, a learner can instead infer the rule once and generate a small network dedicated to it.
+Adapting to a new task from examples usually requires per-task gradient descent or keeping every example inside an in-context prompt. **Weight-space pretraining** takes a third route by treating network weights as a direct output modality [@ha2017hypernetworks; @wspnotrans; @arc1d]. A pretrained generator reads a few input-output examples and predicts a dedicated task network in one forward pass.
 
-Three lines of prior work motivate generating a standalone looped Transformer from examples:
+Three gaps in prior weight-space and iterative reasoning research motivate generating a standalone looped Transformer:
 
-1. **Fixed-depth hypernetworks fail on multi-step rules.** Hypernetworks map examples directly to weights for unseen tasks [@arc1d; @ha2017hypernetworks; @zhmoginov2022hypertransformer; @mueller2024mothernet], but shallow three-layer targets break on multi-step propagation and rule compositions.
-2. **Looped networks express exact algorithms that per-task training misses.** Hand-coded weights show tiny looped Transformers solve arbitrary mazes [@loopedwsp; @sparks; @altum], yet training per task from scratch fails as states drift.
-3. **Adapters and weight autoencoders rely on pretrained models.** Adapter generators steer a frozen backbone [@t2l; @d2l; @shine; @dnd; @stage; @overridegap], while weight autoencoders need thousands of saved checkpoints [@sane; @peebles2022gpt; @nino; @theta; @c2w; @wslsurvey] and face neuron-permutation symmetries [@lim2024gmn; @kalogeropoulos2024scalegmn; @jepawg; @wsr].
+1. **Adapters and checkpoint models rely on existing networks.** Adapter hypernetworks steer a frozen backbone [@t2l; @d2l; @shine; @dnd; @stage; @overridegap], while weight-zoo generators require thousands of saved checkpoints [@sane; @peebles2022gpt; @nino; @theta; @c2w; @wslsurvey] and struggle with neuron-permutation symmetries [@lim2024gmn; @kalogeropoulos2024scalegmn; @jepawg; @wsr].
+2. **Fixed-depth hypernetworks run out of depth on multi-step tasks.** Generating a three-layer network from examples works for single-step rules [@arc1d; @zhmoginov2022hypertransformer; @mueller2024mothernet]. However, fixed depth breaks once tasks require multi-step spatial propagation or composed rules.
+3. **Looping shrinks the weight space while scaling test-time compute.** Reusing one shared block across passes [@saunshi2025looped; @geiping2025huginn] cuts the weights a generator must predict while scaling depth with problem size. Hand-coded weights prove tiny looped Transformers execute exact algorithms [@loopedwsp; @sparks; @altum], yet per-task training from scratch fails on few examples.
 
-We address these limits by generating a standalone looped Transformer directly from examples. In one forward pass, our weight generator `HyperCompiler` maps example pairs to every weight of a looped target `StandaloneHC4Loop` [@saunshi2025looped; @geiping2025huginn]. With no frozen weights or saved checkpoints, it repeats four parallel residual streams [@zhu2025hc; @zeitoun2026hyperloop] across extra passes as test grids grow.
+To close these gaps, `WeightGenerator` maps example pairs directly to every weight of a standalone looped Transformer, `LoopedTargetNet`. With no frozen backbone or saved checkpoints, the generated network scales test-time depth by running extra passes on larger inputs.
 
-Table 1 compares this setup against prior weight generators, hand-coded loops, and multi-grid in-context models [@vakde2026mdlarc].
+Table 1 compares direct looped weight generation against adapter hypernetworks, checkpoint models, hand-coded loops, and looped in-context learning [@vakde2026mdlarc].
 
 | Approach | Representative Work | Frozen Backbone | Saved Checkpoints | Adaptation Time | Task Input | Test-Time Depth |
 |---|---|---|---|---|---|---|
@@ -48,42 +48,22 @@ Table 1 compares this setup against prior weight generators, hand-coded loops, a
 | Constructive loop coding | Looped WSP [@loopedwsp] | None | None | Minutes to hours | Code spec and examples | Exact multi-pass scaling |
 | Fixed-depth 1D hypernet | ARC-1D Hypernet [@arc1d] | None | None | Under 2 ms | 1D examples | Fixed 3 untied layers |
 | Multi-grid looped ICL | Looped mdlARC [@vakde2026mdlarc] | None | None | Hours of test tuning | All grids in context | Fixed small loop cap |
-| **Standalone looped generation** | **HyperCompiler + StandaloneHC4Loop** | **None** | **None** | **Under 3 ms** | **1D and 2D examples** | **Adaptive 1 to 64+ passes** |
+| **Standalone looped generation** | **WeightGenerator + LoopedTargetNet** | **None** | **None** | **Under 3 ms** | **1D and 2D examples** | **Adaptive 1 to 64+ passes** |
 
 : **Table 1.** Comparing standalone looped weight generation against prior weight generators and iterative reasoning methods.
 
-## Target Network: Fourteen Weight Tensors
+## Preventing Collapse in Direct Weight Generation
 
-The target network uses only **fourteen bias-free weight tensors**, omitting fast-weight tables and extra heads. This minimal layout cuts loop memory by two thirds and raises held-out accuracy. Three design choices keep the generated network stable across deep test-time rollouts:
+Generating every weight of a target network from scratch hits an immediate optimization trap. Standard hypernetworks reduce training loss briefly and then stall in **mode collapse**. Instead of specializing to the examples, the generator emits nearly identical weights across tasks and predicts average token frequencies.
 
-- **Four parallel residual streams.** Single-vector loops overwrite input tokens with intermediate features [@huang2026doneright1; @feng2026recurloop; @dory2; @elr]. Running four streams [@zhu2025hc; @deepseek2025mhc; @zorlu2026corecognition] keeps input tokens and local `3x3` neighbors on stream zero while streams one to three hold intermediate scratch states across passes [@wang2025hrm; @jolicoeur2025trm].
-- **Log2 pass index and bounded activations.** Passing `log2` of the pass index tells the network which pass it is on without tying early passes to a fixed loop limit [@dory2; @li2026infiloop]. Query-key normalization and bounded gates keep activations flat at high depth.
-- **Log-spaced pass losses and simple halting.** Supervising output predictions directly at log-spaced passes avoids weight-permutation symmetry and keeps gradient paths short [@huang2026doneright2; @movahedi2026fprm]. Halting once output probabilities settle adds zero extra parameters [@zhu2026doloops].
+Controlled ablations across spatial shifts, color permutations, and flood-fill waves isolate two independent causes of this collapse:
 
-Every weight of the target network is generated per task, with zero parameters stored inside the loop module. Input tensors embed grid tokens, sixteen workspace registers, local `3x3` neighbors, and the `log2` pass index before shared rotary attention and SwiGLU blocks. Around each sublayer, three small routing tensors pool the four streams, mix them through a `4x4` matrix, and gate updates back. Averaging the four streams into one readout head predicts grid tokens, using border padding to frame variable output sizes.
+- **Additive encoders miss local transitions.** Summing separate input and output token embeddings obscures spatial shifts and color swaps. Embedding aligned input-output cell pairs together exposes local transitions directly to early layers.
+- **Shared base matrices and biases create a shortcut.** Any shared target matrix or decoder bias lets early gradients fit background token frequencies before the encoder separates distinct rules.
 
-Table 2 lists the three target network sizes alongside their paired weight generators.
+Inside `WeightGenerator`, each aligned grid pair passes through a joint token-pair embedding, a `3x3` convolution, and a shared rotary Transformer. Mean and max pooling merges pair features regardless of example order, and cross-attention summarizes them into fixed rule slots. Parameter-free RMSNorm normalizes each slot before decoding so generated weights stay invariant to slot magnitude. Each target tensor combines learned basis matrices with bias-free linear projections of those normalized slots. Low-rank slot projections keep most generator parameters inside the shared Transformer trunk rather than per-layer output heads.
 
-| Target Tier | Core Width | Shared Layers | Heads | SwiGLU Width | Weight Tensors | Target Params | Generator Params | Generator Trunk |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Tier-S** | `64` | `1` | `4` | `192` | `14` | `58,464` | `5.33M` | `81.5%` |
-| **Tier-M** | `112` | `2` | `4` | `336` | `14` | `337,072` | `16.86M` | `75.1%` |
-| **Tier-L** | `192` | `2` | `4` | `576` | `14` | `977,152` | `32.09M` | `70.0%` |
-
-: **Table 2.** Parameter counts for fourteen-tensor target networks and paired weight generators.
-
-## Preventing Collapse in Weight Generation
-
-Generating every weight of a network from scratch hits an immediate optimization trap. Standard hypernetworks lower loss briefly and then stall in **mode collapse**. They ignore the examples and emit nearly identical weights that predict average background colors.
-
-A five-way ablation across spatial shifts, color permutations, and flood-fill waves isolates two independent causes:
-
-- **Additive encoders miss cell transitions.** Summing separate input and output embeddings hides shifts and color swaps. Embedding aligned input-output cell pairs together captures local transitions.
-- **Shared base weights and biases create shortcuts.** Any shared base matrix or decoder bias lets early updates fit average token frequencies before the encoder separates different rules.
-
-Inside `HyperCompiler`, each aligned input-output pair passes through a joint cell-pair embedding, a `3x3` convolution, and a shared rotary Transformer. Mean and max pooling merges pair features regardless of example order, and cross-attention summarizes them into fixed rule slots. Before decoding, RMSNorm without learned scale or shift normalizes each slot so generated weights stay invariant to slot scale. Each target matrix combines learned basis matrices with bias-free linear projections of those normalized slots. Factoring large matrices through low-rank slot projections keeps most generator parameters inside the shared Transformer trunk.
-
-Table 3 reports generated-weight cosine distance across rules and accuracy on seen and larger grids across these ablations.
+Table 2 reports inter-task weight cosine distance and grid accuracy on seen and larger board sizes across six generator variants.
 
 | Generator Variant | Example Encoder | Weight Decoder | Target Depth | Weight Separation | Seen Grids | Larger Grids |
 |---|---|---|---|---:|---:|---:|
@@ -92,11 +72,33 @@ Table 3 reports generated-weight cosine distance across rules and accuracy on se
 | Joint base-weight hypernet | Joint pair plus 3x3 stem | Shared base weight | 1 layer looped | `0.04` | `36.5%` | `34.2%` |
 | Joint biased hypernet | Joint pair plus 3x3 stem | Decoder bias only | 1 layer looped | `0.04` | `40.0%` | `29.6%` |
 | Fixed 3-layer target | Joint pair plus 3x3 stem | Strictly bias-free | 3 untied layers | `0.68` | `43.8%` | `58.8%` |
-| **HyperCompiler + StandaloneHC4Loop** | **Joint pair plus 3x3 stem** | **Strictly bias-free** | **1 layer looped** | **`0.77`** | **`99.3%`** | **`98.0%`** |
+| **WeightGenerator + LoopedTargetNet** | **Joint pair plus 3x3 stem** | **Strictly bias-free** | **1 layer looped** | **`0.77`** | **`99.3%`** | **`98.0%`** |
 
-: **Table 3.** Ablation of pair encoding and bias-free weight decoding across spatial and wave rules.
+: **Table 2.** Mode-collapse ablation across pair encoding, bias-free weight decoding, and target looping.
 
-The PyTorch module below defines the fourteen-tensor schema, the standalone four-stream looped target network, and the bias-free weight decoder.
+## Compact Looped Target: Fourteen Weight Tensors
+
+Direct weight generation works best when the target network is small enough to predict cleanly yet deep at test time. `LoopedTargetNet` uses just **fourteen bias-free weight tensors** with zero stored parameters inside the module. Omitting biases, per-pass weights, and auxiliary heads cuts activation memory during multi-pass training and improves held-out generalization.
+
+Three design choices keep the generated network stable across dozens of test-time passes:
+
+- **Separating input tokens from scratch state.** Standard single-stream loops overwrite input tokens across passes [@huang2026doneright1; @feng2026recurloop; @dory2; @elr]. Keeping four residual streams [@zhu2025hc; @deepseek2025mhc; @zeitoun2026hyperloop] refreshes stream zero with input tokens and `3x3` neighbors while streams one to three carry intermediate state [@wang2025hrm; @jolicoeur2025trm].
+- **Pass-index encoding and normalized attention.** Passing `log2` of the pass index tracks iteration progress without fixing a maximum loop depth [@dory2; @li2026infiloop]. Query-key RMSNorm and bounded stream gates keep activations flat across deep rollouts.
+- **Output losses at log-spaced passes.** Supervising output predictions directly at log-spaced passes avoids weight-permutation symmetry and keeps gradient paths short [@huang2026doneright2; @movahedi2026fprm]. Halting once output probabilities settle adds zero extra parameters [@zhu2026doloops].
+
+On each pass, generated weights embed grid tokens, workspace registers, local `3x3` spatial context, and the `log2` pass index. Shared two-dimensional rotary attention and SwiGLU blocks then update the four residual streams. Around every sublayer, three small routing tensors pool the streams, mix them through a `4x4` matrix, and gate updates back. Averaging the four streams into one bias-free output head predicts grid tokens, using border tokens to frame variable output shapes.
+
+Table 3 lists the three target network tiers alongside their paired weight generators.
+
+| Target Tier | Core Width | Shared Layers | Heads | SwiGLU Width | Weight Tensors | Target Params | Generator Params | Generator Trunk |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Tier-S** | `64` | `1` | `4` | `192` | `14` | `58,464` | `5.33M` | `81.5%` |
+| **Tier-M** | `112` | `2` | `4` | `336` | `14` | `337,072` | `16.86M` | `75.1%` |
+| **Tier-L** | `192` | `2` | `4` | `576` | `14` | `977,152` | `32.09M` | `70.0%` |
+
+: **Table 3.** Parameter counts for fourteen-tensor looped target tiers and paired weight generators.
+
+The PyTorch code below defines the fourteen-tensor schema, the zero-parameter `LoopedTargetNet` executor, and the scale-invariant bias-free decoder `decode_target_weights`.
 
 ```python
 import math
@@ -107,7 +109,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 @dataclass
-class LoopOrganismConfig:
+class LoopedTargetConfig:
     vocab_size: int = 16       # 0..9 colors + PAD and canvas tokens
     d_model: int = 112         # Tier-S: 64 (58K), Tier-M: 112 (337K), Tier-L: 192 (977K)
     n_heads: int = 4           # d_head = 28 (divisible by 4 for 2D Axial RoPE)
@@ -116,17 +118,17 @@ class LoopOrganismConfig:
     n_registers: int = 16      # Pre-grid global workspace register tokens
     pass_bands: int = 4        # Prefix-invariant log2(p) Fourier bands -> 8 dims
 
-def target_weight_schema(cfg: LoopOrganismConfig) -> Dict[str, Tuple[int, ...]]:
+def target_weight_schema(cfg: LoopedTargetConfig) -> Dict[str, Tuple[int, ...]]:
     D, F_dim, L = cfg.d_model, cfg.d_ff, cfg.n_core_layers
     return {
         "tok_emb": (cfg.vocab_size, D),           "reg_emb": (cfg.n_registers, D),
-        "lane0_conv": (D, 1, 3, 3),               "pass_proj": (D, 2 * cfg.pass_bands),
+        "spatial_conv": (D, 1, 3, 3),             "pass_proj": (D, 2 * cfg.pass_bands),
         "core_wq": (L, D, D),                     "core_wk": (L, D, D),
         "core_wv": (L, D, D),                     "core_wo": (L, D, D),
         "core_w_gate_up": (L, 2 * F_dim, D),      "core_w_down": (L, D, F_dim),
-        "hc_read": (2 * L, 4, D),                 "hc_write": (2 * L, 4, D),
-        "hc_mix": (2 * L, 4, 4),                  "coda_head": (cfg.vocab_size, D),
-    }  # 14 clean tensors; 0 frozen host weights; 0 auxiliary fast-weight tables
+        "stream_read": (2 * L, 4, D),             "stream_write": (2 * L, 4, D),
+        "stream_mix": (2 * L, 4, 4),              "out_head": (cfg.vocab_size, D),
+    }  # 14 bias-free tensors; 0 frozen host weights; 0 stored module parameters
 
 def build_2d_rope(rows: int, cols: int, d_head: int, device: torch.device, dtype: torch.dtype):
     q = d_head // 4
@@ -147,9 +149,9 @@ def apply_2d_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor, n_reg: 
     out = xg * cos.unsqueeze(0).unsqueeze(0) + rot * sin.unsqueeze(0).unsqueeze(0)
     return torch.cat([xr, out], dim=2) if xr is not None else out
 
-class StandaloneHC4Loop(nn.Module):
-    """Pure functional looped executor: 0 internal nn.Parameters; 100% of W synthesized per episode."""
-    def __init__(self, cfg: LoopOrganismConfig):
+class LoopedTargetNet(nn.Module):
+    """Pure functional looped executor: 0 internal nn.Parameters; 100% of W generated per task."""
+    def __init__(self, cfg: LoopedTargetConfig):
         super().__init__()
         self.cfg = cfg
 
@@ -166,14 +168,14 @@ class StandaloneHC4Loop(nn.Module):
         xg = x_grid.transpose(1, 2).reshape(1, B * D, rows, cols)
         return F.conv2d(xg, w.reshape(B * D, 1, 3, 3), padding=1, groups=B * D).reshape(B, D, rows * cols).transpose(1, 2)
 
-    def _hc4_read(self, H: torch.Tensor, w_read: torch.Tensor) -> torch.Tensor:
+    def _stream_read(self, H: torch.Tensor, w_read: torch.Tensor) -> torch.Tensor:
         # H: [B, T, 4, D], w_read: [B, 4, D] -> x_in: [B, T, D]
         Hn = F.rms_norm(H, (H.size(-1),), eps=1e-6)
         a = 0.25 + 0.25 * torch.tanh(torch.einsum("btkd,bkd->btk", Hn, w_read))
         return torch.einsum("btk,btkd->btd", a, Hn)
 
-    def _hc4_write(self, H: torch.Tensor, x_in: torch.Tensor, u: torch.Tensor, w_write: torch.Tensor, w_mix: torch.Tensor) -> torch.Tensor:
-        # Signed 4x4 lane mix + bounded tanh 1->4 write + RMSNorm deep-loop stability -> [B, T, 4, D]
+    def _stream_write(self, H: torch.Tensor, x_in: torch.Tensor, u: torch.Tensor, w_write: torch.Tensor, w_mix: torch.Tensor) -> torch.Tensor:
+        # Signed 4x4 stream mix + bounded tanh write + RMSNorm stability -> [B, T, 4, D]
         b = torch.tanh(torch.einsum("btd,bkd->btk", x_in, w_write))
         M = torch.eye(4, device=H.device, dtype=H.dtype).unsqueeze(0) + 0.35 * torch.tanh(w_mix)
         return F.rms_norm(torch.einsum("bij,btjd->btid", M, H) + b.unsqueeze(-1) * u.unsqueeze(-2), (H.size(-1),), eps=1e-6)
@@ -198,33 +200,33 @@ class StandaloneHC4Loop(nn.Module):
             p_feat = torch.cat([torch.sin(u_log * freqs), torch.cos(u_log * freqs)], dim=-1).to(x0_grid.dtype)
             p_emb = self._blinear(p_feat.unsqueeze(0).expand(B, 1, -1), W["pass_proj"])       # [B, 1, D]
 
-            # Re-anchor Lane 0 to 3x3 spatial context + fresh clues x0; carry Lanes 1..3 uncrushed
-            l0_sp = self._bdwconv(F.rms_norm(H[:, n_reg:, 0, :], (D,), eps=1e-6), W["lane0_conv"], rows, cols)
-            l0 = torch.cat([F.rms_norm(x0_reg + p_emb, (D,), eps=1e-6), F.rms_norm(x0_grid + l0_sp + p_emb, (D,), eps=1e-6)], dim=1)
-            H = torch.cat([l0.unsqueeze(-2), H[:, :, 1:, :]], dim=-2)
+            # Refresh stream 0 with input tokens and 3x3 neighbors; carry streams 1..3 forward
+            s0_sp = self._bdwconv(F.rms_norm(H[:, n_reg:, 0, :], (D,), eps=1e-6), W["spatial_conv"], rows, cols)
+            s0 = torch.cat([F.rms_norm(x0_reg + p_emb, (D,), eps=1e-6), F.rms_norm(x0_grid + s0_sp + p_emb, (D,), eps=1e-6)], dim=1)
+            H = torch.cat([s0.unsqueeze(-2), H[:, :, 1:, :]], dim=-2)
 
             for m in range(L):
                 sa, sf = 2 * m, 2 * m + 1
-                xa = self._hc4_read(H, W["hc_read"][:, sa])
+                xa = self._stream_read(H, W["stream_read"][:, sa])
                 q = F.rms_norm(self._blinear(xa, W["core_wq"][:, m]).view(B, T_all, H_h, d_head), (d_head,), eps=1e-6).transpose(1, 2)
                 k = F.rms_norm(self._blinear(xa, W["core_wk"][:, m]).view(B, T_all, H_h, d_head), (d_head,), eps=1e-6).transpose(1, 2)
                 v = self._blinear(xa, W["core_wv"][:, m]).view(B, T_all, H_h, d_head).transpose(1, 2)
                 q, k = apply_2d_rope(q, cos, sin, n_reg), apply_2d_rope(k, cos, sin, n_reg)
                 ua = self._blinear(F.scaled_dot_product_attention(q, k, v).transpose(1, 2).reshape(B, T_all, D), W["core_wo"][:, m])
-                H = self._hc4_write(H, xa, ua, W["hc_write"][:, sa], W["hc_mix"][:, sa])
+                H = self._stream_write(H, xa, ua, W["stream_write"][:, sa], W["stream_mix"][:, sa])
 
-                xf = self._hc4_read(H, W["hc_read"][:, sf])
+                xf = self._stream_read(H, W["stream_read"][:, sf])
                 g, up = self._blinear(xf, W["core_w_gate_up"][:, m]).chunk(2, dim=-1)
                 uf = self._blinear(F.silu(g) * up, W["core_w_down"][:, m])
-                H = self._hc4_write(H, xf, uf, W["hc_write"][:, sf], W["hc_mix"][:, sf])
+                H = self._stream_write(H, xf, uf, W["stream_write"][:, sf], W["stream_mix"][:, sf])
 
             if p in exits:
-                h_coda = F.rms_norm(H[:, n_reg:, :, :].mean(dim=-2), (D,), eps=1e-6)          # [B, T_grid, D]
-                out_exits[p] = self._blinear(h_coda, W["coda_head"]).view(B, rows, cols, self.cfg.vocab_size)
+                h_out = F.rms_norm(H[:, n_reg:, :, :].mean(dim=-2), (D,), eps=1e-6)           # [B, T_grid, D]
+                out_exits[p] = self._blinear(h_out, W["out_head"]).view(B, rows, cols, self.cfg.vocab_size)
         return out_exits
 
-def decode_full_rank_weights(
-    z_slots: torch.Tensor,                # [B, n_slots, d_hyper] demo-order-invariant rule slots
+def decode_target_weights(
+    z_slots: torch.Tensor,                # [B, n_slots, d_hyper] order-invariant rule slots
     schema: Dict[str, Tuple[int, ...]],
     mat_specs, small_specs, u_lin, v_lin, P_basis, Q_basis, small_heads,
 ) -> Dict[str, torch.Tensor]:
@@ -245,17 +247,17 @@ def decode_full_rank_weights(
 
 ## Generating Weights vs. Looping In-Context
 
-Why generate a small target network instead of feeding all example and test grids into one large looped Transformer? Our primary baseline is a matched **looped in-context learning** model attending across all grids on every pass, alongside a fixed-depth hypernetwork.
+Why generate a standalone target network instead of feeding all example and query grids into one large looped Transformer? We compare direct weight generation against a matched **looped in-context learning** model attending across all grids on every pass.
 
-FLOP accounting and composition tests identify three regimes where generating standalone looped weights outperforms in-context looping:
+Compute accounting and composition experiments highlight three regimes where generating standalone looped weights wins:
 
-- **Over one-hundred-fold lower single-query compute.** The generator encodes each example pair once without looping, whereas in-context models run quadratic attention across all grids on every pass.
-- **Small training examples, large test grids.** Concatenating boards inflates attention memory and dilutes focus, whereas a network generated from small examples runs cleanly on large test grids.
-- **Stronger rule composition and cheap adaptation.** The looped target more than doubles a wider fixed-depth target on unseen two-step compositions. Ten gradient steps on rule slots also cost over five hundred times less than in-context backpropagation.
+- **Over one-hundred-fold lower single-query compute.** `WeightGenerator` encodes each example pair once without looping, whereas in-context loops run quadratic attention across all grids on every pass.
+- **Small examples with large test grids.** Concatenating boards inflates attention memory and dilutes focus, whereas a network generated from small examples runs cleanly on large grids.
+- **Stronger rule composition and cheap slot tuning.** Looping more than doubles a wider fixed-depth target on unseen two-step compositions, and slot tuning costs far less than in-context backpropagation.
 
-When zero-shot weights miss a hard puzzle, we freeze the generator and tune only the rule slots on the given example pairs. Optimizing within this low-dimensional slot space refines the generated network smoothly without overfitting raw weights to a few examples.
+When zero-shot weights miss a hard task, we freeze `WeightGenerator` and tune only the rule slots on the given examples. Optimizing inside this low-dimensional slot bottleneck refines the generated network smoothly without overfitting raw weights to few pairs.
 
-Table 4 compares inference compute and peak attention memory between matched looped in-context learning and our mid-sized generated network.
+Table 4 compares inference compute and peak attention memory between matched looped in-context learning and mid-sized `WeightGenerator + LoopedTargetNet`.
 
 | Evaluation Workload | ICL Sequence | Target Sequence | Looped ICL Compute | Generator + Loop | Compute Speedup | Attention Memory |
 |---|---:|---:|---:|---:|---:|---:|
@@ -269,11 +271,11 @@ Table 4 compares inference compute and peak attention memory between matched loo
 
 ## Staged Pretraining Plan, Benchmarks, and Compute
 
-Generalizing without task labels requires pretraining across varied algorithmic rules rather than fixed templates. Our procedural data generator covers cellular waves, training-split **`Re-ARC`** programs [@hodel2024rearc], **`CLRS`** graph wavefronts [@velickovic2022clrs], and Latin-square constraint grids. Each batch includes paired tasks that apply two different rules to the same input grid, forcing the generator to read input-output transitions.
+Generalizing to unseen algorithms without task identifiers requires pretraining across diverse procedural rules rather than fixed task templates. Our procedural corpus spans cellular waves, training-split **`Re-ARC`** programs [@hodel2024rearc], **`CLRS`** graph wavefronts [@velickovic2022clrs], and Latin-square constraint puzzles. Every batch pairs two distinct rules applied to identical input grids, forcing `WeightGenerator` to infer rules strictly from input-output transitions.
 
-All evaluation benchmarks are excluded from pretraining. Held-out evaluation covers **`ARC-1D`** compositions [@xu2024arc1d; @arc1d], **`MINI-ARC`** [@kim2022miniarc], **`ConceptARC`** [@moskvichev2023conceptarc], and public **`ARC-AGI-1`** tasks [@chollet2019arc; @liao2025compressarc]. Depth extrapolation is tested separately on larger **`Maze`** and **`CLRS`** graphs [@wang2025hrm; @loopedwsp]. Each stage compares zero-shot generation and slot tuning against matched in-context loops, fixed-depth hypernetworks, and per-task training from scratch.
+All evaluation benchmarks remain strictly excluded from pretraining. Held-out evaluation covers **`ARC-1D`** compositions [@xu2024arc1d; @arc1d], **`MINI-ARC`** [@kim2022miniarc], **`ConceptARC`** [@moskvichev2023conceptarc], and public **`ARC-AGI-1`** puzzles [@chollet2019arc; @liao2025compressarc]. Test-time depth extrapolation is evaluated separately on larger **`Maze`** and **`CLRS`** instances [@wang2025hrm; @loopedwsp]. Each stage benchmarks zero-shot weight generation and ten-step slot tuning against looped in-context models, fixed-depth hypernetworks, and per-task training from scratch.
 
-Two-dimensional generator matrices use **`Muon`** [@jordan2024muon; @liu2025muonscalable], embeddings and vector parameters use **`AdamW`**, and loop checkpointing fits training on one GPU. Table 5 lists single-GPU compute budgets and falsification gates across all three training stages.
+Two-dimensional generator matrices train with **`Muon`** [@jordan2024muon; @liu2025muonscalable], while embeddings and vector parameters use **`AdamW`**. Activation checkpointing across four-pass segments fits end-to-end training comfortably on a single GPU. Table 5 summarizes single-GPU wall-clock budgets, peak memory, and falsification gates across three pretraining stages.
 
 | Stage | A100 Time | Peak VRAM | Target / Generator | Procedural Corpus | Falsification Gate |
 |---|---:|---:|---|---|---|
@@ -285,13 +287,13 @@ Two-dimensional generator matrices use **`Muon`** [@jordan2024muon; @liu2025muon
 
 ### Next Step: Reading and Editing Weights
 
-Generating a looped network from examples solves the **write** direction of weight-space modeling. Because the fourteen-tensor target network stays under one million parameters, its weights can be tokenized directly alongside examples and code.
+Generating `LoopedTargetNet` from examples solves the **write** half of weight-space pretraining. Because all fourteen tensors stay under one million parameters, a generated network is small enough to tokenize alongside examples and code.
 
-Reading [@wo; @l2l; @w2t] or editing [@altum] checkpoints trained from scratch is harder. Random seeds rotate hidden vectors and permute attention heads without changing outputs [@wslsurvey; @weightclip; @jepawg]. Fixing token embeddings anchors the residual space, while SVD puts each attention head in a standard basis with zero extra parameters.
+Reading [@wo; @l2l; @w2t] or editing [@altum] arbitrary checkpoints trained from scratch remains harder. Independent runs rotate hidden channels and permute attention heads without changing network outputs [@wslsurvey; @weightclip; @jepawg]. Shared token embeddings anchor the residual basis, while singular value decomposition aligns attention heads with zero extra parameters.
 
 ## Appendix: Reproducibility Hyperparameters
 
-Table 6 lists dimensions, optimizers, batch layouts, and supervised passes across all three stages. Normalization runs in float32 around bfloat16 matrix multiplies for deep-loop stability.
+Table 6 lists architectural dimensions, optimizer settings, batch layouts, and supervised loop passes across all three stages. Training combines token cross-entropy at supervised passes with final-to-early pass self-distillation and a final-step fixed-point stability penalty. Normalization layers run in float32 around bfloat16 matrix multiplications to preserve numerical stability at high loop depth.
 
 | Hyperparameter | Stage 1 Tier-S | Stage 2 Tier-M | Stage 3 Tier-L |
 |---|---|---|---|
