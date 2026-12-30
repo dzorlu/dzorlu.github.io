@@ -8,7 +8,7 @@
 
 <meta name="author" content="Deniz Zorlu">
 <meta name="dcterms.date" content="2026-12-29">
-<meta name="description" content="Carving a 3.29B adaptive reasoning core out of 26.4B Inkling-2-Mini with end-to-end 1x Single-KV consistency across 64-pass multi-exit distillation, four-probe saturation diagnostics, and lossless speculative pyramid decoding.">
+<meta name="description" content="Carving a 3.29B reasoning core out of 26.4B Inkling-2-Mini with end-to-end 1x Single-KV consistency across 64-pass multi-exit self-distillation, four zero-training diagnostic tests, and lossless speculative pass-pyramid decoding.">
 
 <title>Inkling Baby: Efficient Reasoning via Recurrent Loops – Tinkerings</title>
 <style>
@@ -348,27 +348,22 @@ div.csl-indent {
     <h2 id="toc-title">Contents</h2>
    
   <ul>
-  <li><a href="#introduction" id="toc-introduction" class="nav-link active" data-scroll-target="#introduction">Introduction</a></li>
-  <li><a href="#main-results-how-much-is-recurrence-worth" id="toc-main-results-how-much-is-recurrence-worth" class="nav-link" data-scroll-target="#main-results-how-much-is-recurrence-worth">Main Results: How Much Is Recurrence Worth?</a>
+  <li><a href="#introduction-separating-core-reasoning-from-memorized-facts" id="toc-introduction-separating-core-reasoning-from-memorized-facts" class="nav-link active" data-scroll-target="#introduction-separating-core-reasoning-from-memorized-facts">Introduction: Separating Core Reasoning from Memorized Facts</a></li>
+  <li><a href="#main-results-trivia-stays-flat-while-reasoning-scales" id="toc-main-results-trivia-stays-flat-while-reasoning-scales" class="nav-link" data-scroll-target="#main-results-trivia-stays-flat-while-reasoning-scales">Main Results: Trivia Stays Flat While Reasoning Scales</a></li>
+  <li><a href="#training-a-single-kv-model-past-four-passes" id="toc-training-a-single-kv-model-past-four-passes" class="nav-link" data-scroll-target="#training-a-single-kv-model-past-four-passes">Training a Single-KV Model Past Four Passes</a>
   <ul class="collapse">
-  <li><a href="#loop-scaling-and-iso-compute-curves" id="toc-loop-scaling-and-iso-compute-curves" class="nav-link" data-scroll-target="#loop-scaling-and-iso-compute-curves">Loop Scaling and Iso-Compute Curves</a></li>
-  <li><a href="#component-value-ablations-on-single-kv" id="toc-component-value-ablations-on-single-kv" class="nav-link" data-scroll-target="#component-value-ablations-on-single-kv">Component-Value Ablations on Single-KV</a></li>
+  <li><a href="#one-vs.-two-outer-training-runs-unfreezing-single-kv-writers" id="toc-one-vs.-two-outer-training-runs-unfreezing-single-kv-writers" class="nav-link" data-scroll-target="#one-vs.-two-outer-training-runs-unfreezing-single-kv-writers">One vs.&nbsp;Two Outer Training Runs: Unfreezing Single-KV Writers</a></li>
+  <li><a href="#prompt-anchored-four-lane-residual-stream" id="toc-prompt-anchored-four-lane-residual-stream" class="nav-link" data-scroll-target="#prompt-anchored-four-lane-residual-stream">Prompt-Anchored Four-Lane Residual Stream</a></li>
+  <li><a href="#constant-memory-multi-exit-self-distillation-vs.-random-depth-sampling" id="toc-constant-memory-multi-exit-self-distillation-vs.-random-depth-sampling" class="nav-link" data-scroll-target="#constant-memory-multi-exit-self-distillation-vs.-random-depth-sampling">Constant-Memory Multi-Exit Self-Distillation vs.&nbsp;Random-Depth Sampling</a></li>
+  <li><a href="#controlled-component-ablations" id="toc-controlled-component-ablations" class="nav-link" data-scroll-target="#controlled-component-ablations">Controlled Component Ablations</a></li>
   </ul></li>
-  <li><a href="#breaking-the-four-loop-wall-on-single-kv" id="toc-breaking-the-four-loop-wall-on-single-kv" class="nav-link" data-scroll-target="#breaking-the-four-loop-wall-on-single-kv">Breaking the Four-Loop Wall on Single-KV</a></li>
-  <li><a href="#inside-the-loops-and-why-recurrence-saturates-past-sixteen-passes" id="toc-inside-the-loops-and-why-recurrence-saturates-past-sixteen-passes" class="nav-link" data-scroll-target="#inside-the-loops-and-why-recurrence-saturates-past-sixteen-passes">Inside the Loops and Why Recurrence Saturates Past Sixteen Passes</a>
+  <li><a href="#why-free-generation-drops-at-32-to-64-passes" id="toc-why-free-generation-drops-at-32-to-64-passes" class="nav-link" data-scroll-target="#why-free-generation-drops-at-32-to-64-passes">Why Free Generation Drops at 32 to 64 Passes</a></li>
+  <li><a href="#fast-and-compact-serving-pass-pyramids-and-8-bit-core-weights" id="toc-fast-and-compact-serving-pass-pyramids-and-8-bit-core-weights" class="nav-link" data-scroll-target="#fast-and-compact-serving-pass-pyramids-and-8-bit-core-weights">Fast and Compact Serving: Pass Pyramids and 8-Bit Core Weights</a>
   <ul class="collapse">
-  <li><a href="#chain-of-thought-contraction-with-accuracy-gain" id="toc-chain-of-thought-contraction-with-accuracy-gain" class="nav-link" data-scroll-target="#chain-of-thought-contraction-with-accuracy-gain">Chain-of-Thought Contraction With Accuracy Gain</a></li>
-  <li><a href="#jacobian-lens-and-pass-conditioned-expert-recruitment" id="toc-jacobian-lens-and-pass-conditioned-expert-recruitment" class="nav-link" data-scroll-target="#jacobian-lens-and-pass-conditioned-expert-recruitment">Jacobian Lens and Pass-Conditioned Expert Recruitment</a></li>
-  <li><a href="#four-probe-diagnosis-of-deep-loop-saturation" id="toc-four-probe-diagnosis-of-deep-loop-saturation" class="nav-link" data-scroll-target="#four-probe-diagnosis-of-deep-loop-saturation">Four-Probe Diagnosis of Deep-Loop Saturation</a></li>
+  <li><a href="#speculative-pass-pyramid-decoding-on-single-kv" id="toc-speculative-pass-pyramid-decoding-on-single-kv" class="nav-link" data-scroll-target="#speculative-pass-pyramid-decoding-on-single-kv">Speculative Pass-Pyramid Decoding on Single-KV</a></li>
+  <li><a href="#eight-bit-core-weights-and-eight-bit-single-kv-caching" id="toc-eight-bit-core-weights-and-eight-bit-single-kv-caching" class="nav-link" data-scroll-target="#eight-bit-core-weights-and-eight-bit-single-kv-caching">Eight-Bit Core Weights and Eight-Bit Single-KV Caching</a></li>
   </ul></li>
-  <li><a href="#lossless-adaptive-compute-via-speculative-pyramid-decoding" id="toc-lossless-adaptive-compute-via-speculative-pyramid-decoding" class="nav-link" data-scroll-target="#lossless-adaptive-compute-via-speculative-pyramid-decoding">Lossless Adaptive Compute via Speculative Pyramid Decoding</a>
-  <ul class="collapse">
-  <li><a href="#why-per-token-early-exit-corrupts-single-kv-and-how-dspark-restores-exactness" id="toc-why-per-token-early-exit-corrupts-single-kv-and-how-dspark-restores-exactness" class="nav-link" data-scroll-target="#why-per-token-early-exit-corrupts-single-kv-and-how-dspark-restores-exactness">Why Per-Token Early Exit Corrupts Single-KV and How DSpark Restores Exactness</a></li>
-  <li><a href="#the-multi-rung-speculative-filtering-pyramid" id="toc-the-multi-rung-speculative-filtering-pyramid" class="nav-link" data-scroll-target="#the-multi-rung-speculative-filtering-pyramid">The Multi-Rung Speculative Filtering Pyramid</a></li>
-  </ul></li>
-  <li><a href="#core-sensitive-loop-quantization-and-fast-straggler-decay-kernels" id="toc-core-sensitive-loop-quantization-and-fast-straggler-decay-kernels" class="nav-link" data-scroll-target="#core-sensitive-loop-quantization-and-fast-straggler-decay-kernels">Core-Sensitive Loop Quantization and Fast Straggler-Decay Kernels</a></li>
-  <li><a href="#related-work" id="toc-related-work" class="nav-link" data-scroll-target="#related-work">Related Work</a></li>
-  <li><a href="#limitations-and-future-work" id="toc-limitations-and-future-work" class="nav-link" data-scroll-target="#limitations-and-future-work">Limitations and Future Work</a></li>
+  <li><a href="#related-work-and-next-steps" id="toc-related-work-and-next-steps" class="nav-link" data-scroll-target="#related-work-and-next-steps">Related Work and Next Steps</a></li>
   <li><a href="#appendix-surgery" id="toc-appendix-surgery" class="nav-link" data-scroll-target="#appendix-surgery">Appendix A: Surgical Pruning, Topology Sweep, and Post-Hoc Exit Probe</a></li>
   <li><a href="#appendix-kernels" id="toc-appendix-kernels" class="nav-link" data-scroll-target="#appendix-kernels">Appendix B: Kernel Micro-Benchmarks and Full Suite Breakdown</a></li>
   <li><a href="#appendix-hyperparams" id="toc-appendix-hyperparams" class="nav-link" data-scroll-target="#appendix-hyperparams">Appendix C: Reproducibility Hyperparameters</a></li>
@@ -398,7 +393,7 @@ div.csl-indent {
 
 <div>
   <div class="description">
-    Carving a 3.29B adaptive reasoning core out of 26.4B Inkling-2-Mini with end-to-end 1x Single-KV consistency across 64-pass multi-exit distillation, four-probe saturation diagnostics, and lossless speculative pyramid decoding.
+    Carving a 3.29B reasoning core out of 26.4B Inkling-2-Mini with end-to-end 1x Single-KV consistency across 64-pass multi-exit self-distillation, four zero-training diagnostic tests, and lossless speculative pass-pyramid decoding.
   </div>
 </div>
 
@@ -429,19 +424,19 @@ div.csl-indent {
 
 <div class="abstract-box">
 <p><span class="paper-abstract-label">Abstract</span></p>
-<p>Most parameters in a large sparse Mixture-of-Experts language model sit in routed experts that memorize static world facts. To isolate a compact reasoning engine without pretraining from scratch, we prune most static routed experts from Inkling-2-Mini. The resulting 3.29B model, <strong>Inkling Baby 2</strong>, keeps all twenty-four physical layers and a fixed twenty-four-entry Single-KV cache. Across one to sixty-four recurrent passes, every token updates that shared Single-KV cache in place. We align Single-KV training and inference through two-sweep cache unrolling, a prompt-anchored four-lane residual stream, pass-aware expert routing, and constant-memory multi-exit self-distillation.</p>
-<p>Across eleven benchmarks, shedding static experts leaves closed-book factual trivia flat near random chance at every loop depth. Conversely, closed-context multi-hop lookup, word math, and Python coding peak at three to eight passes, while multi-constraint Einstein deduction climbs through sixty-four passes. Four mechanistic probes out to sixty-four passes separate autoregressive chain-of-thought drift from Single-KV cache degradation. Holding an eight-pass chain of thought fixed preserves all solved math answers at sixty-four passes, while hard tokens dominate log-likelihood gains. Because per-token early exit pollutes Single-KV memory with shallow keys, we pair two-sweep verification with a multi-rung speculative filtering pyramid. That pyramid prunes most rejected draft tails at pass two with zero false accepts. Finally, keeping only the twelve Core expert layers in eight-bit precision preserves sixteen-bit accuracy, and eight-bit Single-KV adds zero drift.</p>
+<p>Most parameters in a large sparse Mixture-of-Experts language model act like a memorized encyclopedia of static world facts rather than a reusable reasoning engine. To isolate core reasoning without pretraining from scratch, we prune most static routed experts from Inkling-2-Mini to build <strong>Inkling Baby 2</strong>, a 3.29B model. Inkling Baby 2 keeps all twenty-four physical layers and updates one shared twenty-four-layer Single-KV cache in place across one to sixty-four recurrent Core passes. To train this Single-KV model past four passes, we run the forward loop twice per step. Queries then attend to live final-pass keys and train both KV readers and writers. We pair this two-run update with a prompt-anchored four-lane residual stream, pass-aware expert routing, and constant-memory multi-exit self-distillation.</p>
+<p>Across eleven benchmarks, removing static experts leaves closed-book factual trivia flat near random chance at every loop depth. By contrast, closed-context multi-hop lookup, word math, and Python coding peak at three to eight passes, while multi-constraint Einstein logic climbs through sixty-four passes. To test why free generation drops at sixty-four passes, we feed the model its own eight-pass thinking text. We then run sixty-four passes only to decode the final answer. Every solved math problem stays solved, showing that Single-KV memory stays intact while looping every generated word sixty-four times cuts thinking chains short. For fast serving, a speculative pass pyramid discards bad draft tails at pass two. Two sweeps over the surviving tokens then ensure every accepted token writes a settled Single-KV entry. Finally, promoting the twelve looped Core expert layers from four-bit to eight-bit weights preserves sixteen-bit accuracy, and eight-bit Single-KV caching halves memory with zero extra drift.</p>
 </div>
-<section id="introduction" class="level2">
-<h2 class="anchored" data-anchor-id="introduction">Introduction</h2>
-<p>Most parameters in a 26.4B sparse Mixture-of-Experts language model memorize static facts rather than execute reusable reasoning steps. We shed 87.4% of static expert weights from pretrained <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini tinker2026varloop"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a>, <a href="#ref-tinker2026varloop" role="doc-biblioref">[2]</a></span> to isolate <strong>Inkling Baby 2</strong>, a 3.29B reasoning core <span class="citation" data-cites="muralidharan2024minitron lasby2025reap"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[3]</a>, <a href="#ref-lasby2025reap" role="doc-biblioref">[4]</a></span>. Rather than dropping layers, Inkling Baby 2 retains all twenty-four layers in a Prelude-Core-Coda layout (Figure 1A). Every token updates a fixed twenty-four-entry <strong>Single-KV</strong> cache in place across one to sixty-four Core passes.</p>
-<p>Shedding static experts creates a falsifiable test separating parametric fact memorization from iterative deduction. On closed-book MMLU-200 trivia <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[5]</a></span>, removing seven-eighths of routed expert weights drops accuracy near the 25% random-chance floor across all loop depths. On closed-context multi-hop lookup, symbolic logic, word math, and Python coding, accuracy climbs substantially as extra Core passes refine latent state (Figure 1B).</p>
-<p>Scaling recurrence past four passes requires matching <strong>Single-KV</strong> dynamics across training and inference. Prior Single-KV trainers freeze past cache entries during backpropagation <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span>, starving late-pass key-value writers of cross-token gradients. Elastic Per-Loop KV models such as Dory 2.0 <span class="citation" data-cites="nvidia2026dory2 elr2026"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-elr2026" role="doc-biblioref">[8]</a></span> and OmegaLoop <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> avoid this mismatch during training but saturate by four loops. Conversely, per-token early exit <span class="citation" data-cites="zhu2025ouro popescu2026halting"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a></span> commits shallow vectors into Single-KV memory on easy words, corrupting downstream multi-hop readers <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>. Unifying Single-KV training, mechanistic probes, speculative decoding, and quantization yields four contributions:</p>
+<section id="introduction-separating-core-reasoning-from-memorized-facts" class="level2">
+<h2 class="anchored" data-anchor-id="introduction-separating-core-reasoning-from-memorized-facts">Introduction: Separating Core Reasoning from Memorized Facts</h2>
+<p>Most parameters in a 26.4B sparse Mixture-of-Experts model act like a memorized world-fact encyclopedia rather than a reusable reasoning engine. We prune 87.4% of static routed experts from pretrained <strong>Inkling-2-Mini</strong> <span class="citation" data-cites="tinker2026inkling2mini tinker2026varloop"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a>, <a href="#ref-tinker2026varloop" role="doc-biblioref">[2]</a></span> to isolate <strong>Inkling Baby 2</strong>, a 3.29B reasoning core <span class="citation" data-cites="muralidharan2024minitron lasby2025reap"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[3]</a>, <a href="#ref-lasby2025reap" role="doc-biblioref">[4]</a></span>. Rather than dropping layers, Inkling Baby 2 keeps all twenty-four physical layers in a six-layer Prelude, twelve-layer Core, and six-layer Coda layout (Figure 1A). Every token updates one fixed twenty-four-layer <strong>Single-KV</strong> cache in place across one to sixty-four Core passes.</p>
+<p>Removing static experts creates a falsifiable test separating memorized facts from step-by-step deduction. On closed-book MMLU-200 trivia <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[5]</a></span>, shedding seven-eighths of routed expert weights drops accuracy near the 25% random-chance floor across all loop depths. On closed-context multi-hop lookup, symbolic logic, word math, and Python coding, accuracy climbs sharply as extra Core passes refine each token’s hidden state (Figure 1B).</p>
+<p>Scaling Single-KV recurrence past four passes was previously blocked by mismatches between training and inference. Single-run cache replay freezes past keys during backpropagation <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span>, leaving final-pass KV writers untrained across tokens. Models that store separate KV entries per loop, such as Dory 2.0 <span class="citation" data-cites="nvidia2026dory2 elr2026"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-elr2026" role="doc-biblioref">[8]</a></span> and OmegaLoop <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span>, avoid that freeze during training, yet saturate by four loops and lose accuracy under Single-KV inference. Meanwhile, stopping easy words after one or two passes <span class="citation" data-cites="zhu2025ouro popescu2026halting"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a></span> writes unfinished keys into Single-KV memory and breaks multi-hop lookup <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>. Solving these obstacles together yields four contributions:</p>
 <ul>
-<li><strong>Consistent Single-KV training past four passes.</strong> Two-sweep cache unrolling <span class="citation" data-cites="bai2019deq dlsp2026"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-dlsp2026" role="doc-biblioref">[14]</a></span>, a Prelude-anchored four-lane residual stream <span class="citation" data-cites="zhu2025hc zeitoun2026hyperloop"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a></span>, and detached multi-exit self-distillation outperform stochastic loop sampling <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> at constant memory.</li>
-<li><strong>Mechanistic diagnosis of deep-loop saturation.</strong> Fixing eight-pass math scratchpads preserves every solved answer at sixty-four passes, showing saturation stems from chain-of-thought drift rather than KV collapse.</li>
-<li><strong>Lossless block self-speculation on Single-KV.</strong> Two-sweep block verification restores exact multi-hop parity through sixty-four passes while a multi-rung pyramid prunes most rejected draft tails by pass two.</li>
-<li><strong>Loop-core precision asymmetry and fast decode kernels.</strong> Eight-bit Single-KV caching adds zero sixty-four-pass drift, while keeping only the twelve Core expert layers in eight-bit precision preserves sixteen-bit accuracy.</li>
+<li><strong>Training Single-KV readers and writers past four passes.</strong> Running the forward loop twice during training <span class="citation" data-cites="bai2019deq dlsp2026"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-dlsp2026" role="doc-biblioref">[14]</a></span> lets queries attend to live final-pass keys, while a prompt-anchored four-lane residual stream <span class="citation" data-cites="zhu2025hc zeitoun2026hyperloop"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a></span> and constant-memory multi-exit self-distillation beat random-depth sampling <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span>.</li>
+<li><strong>Separating shorter thinking chains from Single-KV degradation.</strong> Feeding the model its own generated eight-pass <code>&lt;thinking&gt;</code> text and running sixty-four passes only to decode the final answer preserves every solved math problem, proving that Single-KV memory stays intact.</li>
+<li><strong>Lossless speculative pass-pyramid decoding on Single-KV.</strong> Pass one chains eight-token draft blocks, pass two discards bad draft tails early, and two verification sweeps write settled Single-KV entries with zero false accepts.</li>
+<li><strong>Eight-bit Core weights and eight-bit Single-KV caching.</strong> Promoting the twelve repeatedly looped Core expert layers from four-bit to eight-bit weights preserves sixteen-bit accuracy, while eight-bit Single-KV caching halves cache memory with zero extra drift.</li>
 </ul>
 <style>
 .bi2-f1 {
@@ -570,7 +565,7 @@ body.quarto-dark .bi2-f1 {
     <line x1="171" y1="330" x2="171" y2="348" stroke="var(--teal)" stroke-width="1.8" marker-end="url(#f1-teal)"></line>
     <rect x="20" y="350" width="302" height="46" rx="7" fill="var(--surf)" stroke="var(--green)" stroke-width="1.5"></rect>
     <text x="32" y="369" fill="var(--ink)" font-size="10.8" font-weight="700">6-Layer Coda · L18–23 → 64K Vocab Head</text>
-    <text x="32" y="385" fill="var(--muted)" font-size="9.4">4→1 lane pool + detached multi-exit readout</text>
+    <text x="32" y="385" fill="var(--muted)" font-size="9.4">Block-attention readout + detached multi-exit taps</text>
 
     <!-- Right-side 1x Single-KV column inside Panel A -->
     <rect x="336" y="130" width="148" height="266" rx="8" fill="var(--alt)" stroke="var(--teal)" stroke-width="1.5"></rect>
@@ -579,15 +574,15 @@ body.quarto-dark .bi2-f1 {
     <text x="410" y="178" text-anchor="middle" fill="var(--muted)" font-size="9.1">at any loop depth p</text>
 
     <rect x="345" y="192" width="130" height="88" rx="6" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.3"></rect>
-    <text x="410" y="210" text-anchor="middle" fill="var(--blue)" font-size="9.9" font-weight="800">Training Consistency</text>
-    <text x="410" y="226" text-anchor="middle" fill="var(--ink)" font-size="9.2" font-weight="600">Two-Sweep Unrolling</text>
-    <text x="410" y="241" text-anchor="middle" fill="var(--muted)" font-size="8.9">Neumann fixed-point</text>
-    <text x="410" y="254" text-anchor="middle" fill="var(--muted)" font-size="8.9">Writer unrolling +</text>
-    <text x="410" y="267" text-anchor="middle" fill="var(--muted)" font-size="8.9">multi-exit grafting</text>
+    <text x="410" y="210" text-anchor="middle" fill="var(--blue)" font-size="9.9" font-weight="800">Training Setup</text>
+    <text x="410" y="226" text-anchor="middle" fill="var(--ink)" font-size="9.2" font-weight="600">2 Outer Runs</text>
+    <text x="410" y="241" text-anchor="middle" fill="var(--muted)" font-size="8.9">Live Reader + Writer</text>
+    <text x="410" y="254" text-anchor="middle" fill="var(--muted)" font-size="8.9">KV gradients +</text>
+    <text x="410" y="267" text-anchor="middle" fill="var(--muted)" font-size="8.9">Multi-Exit Self-Distill</text>
 
     <rect x="345" y="292" width="130" height="92" rx="6" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.3"></rect>
-    <text x="410" y="310" text-anchor="middle" fill="var(--teal)" font-size="9.9" font-weight="800">Inference Dual</text>
-    <text x="410" y="326" text-anchor="middle" fill="var(--ink)" font-size="9.2" font-weight="600">Two-Sweep Pyramid</text>
+    <text x="410" y="310" text-anchor="middle" fill="var(--teal)" font-size="9.9" font-weight="800">Fast Serving</text>
+    <text x="410" y="326" text-anchor="middle" fill="var(--ink)" font-size="9.2" font-weight="600">Pass-Pyramid Filter</text>
     <text x="410" y="341" text-anchor="middle" fill="var(--muted)" font-size="8.9">5–7 filter rungs</text>
     <text x="410" y="354" text-anchor="middle" fill="var(--muted)" font-size="8.9">0% false accepts</text>
     <text x="410" y="367" text-anchor="middle" fill="var(--green)" font-size="8.9" font-weight="700">0% shallow KV drift</text>
@@ -649,15 +644,20 @@ body.quarto-dark .bi2-f1 {
 </div>
 
 </section>
-<section id="main-results-how-much-is-recurrence-worth" class="level2">
-<h2 class="anchored" data-anchor-id="main-results-how-much-is-recurrence-worth">Main Results: How Much Is Recurrence Worth?</h2>
-<section id="loop-scaling-and-iso-compute-curves" class="level3">
-<h3 class="anchored" data-anchor-id="loop-scaling-and-iso-compute-curves">Loop Scaling and Iso-Compute Curves</h3>
-<p>We evaluate Inkling Baby 2 across eleven benchmarks spanning multi-hop lookup, symbolic logic <span class="citation" data-cites="suzgun2023bbh lin2025zebralogic"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[17]</a>, <a href="#ref-lin2025zebralogic" role="doc-biblioref">[18]</a></span>, word math <span class="citation" data-cites="cobbe2021gsm8k patel2021svamp"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[19]</a>, <a href="#ref-patel2021svamp" role="doc-biblioref">[20]</a></span>, Python coding <span class="citation" data-cites="austin2021mbpp chen2021humaneval liu2023evalplus"><a href="#ref-austin2021mbpp" role="doc-biblioref">[21]</a>, <a href="#ref-chen2021humaneval" role="doc-biblioref">[22]</a>, <a href="#ref-liu2023evalplus" role="doc-biblioref">[23]</a></span>, and closed-book trivia <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[5]</a></span>. Table 1 evaluates a single sixty-four-pass multi-exit checkpoint across one to sixty-four Core passes against the three-pass 26.4B parent. Direct answers without scratchpads are marked <code>NC</code>, while <code>CoT</code> and <code>MBPP+ GFLOPs</code> report generated reasoning accuracy and total problem compute.</p>
+<section id="main-results-trivia-stays-flat-while-reasoning-scales" class="level2">
+<h2 class="anchored" data-anchor-id="main-results-trivia-stays-flat-while-reasoning-scales">Main Results: Trivia Stays Flat While Reasoning Scales</h2>
+<p>We evaluate Inkling Baby 2 across eleven benchmarks covering multi-hop lookup, symbolic logic <span class="citation" data-cites="suzgun2023bbh lin2025zebralogic"><a href="#ref-suzgun2023bbh" role="doc-biblioref">[17]</a>, <a href="#ref-lin2025zebralogic" role="doc-biblioref">[18]</a></span>, word math <span class="citation" data-cites="cobbe2021gsm8k patel2021svamp"><a href="#ref-cobbe2021gsm8k" role="doc-biblioref">[19]</a>, <a href="#ref-patel2021svamp" role="doc-biblioref">[20]</a></span>, Python coding <span class="citation" data-cites="austin2021mbpp chen2021humaneval liu2023evalplus"><a href="#ref-austin2021mbpp" role="doc-biblioref">[21]</a>, <a href="#ref-chen2021humaneval" role="doc-biblioref">[22]</a>, <a href="#ref-liu2023evalplus" role="doc-biblioref">[23]</a></span>, and closed-book trivia <span class="citation" data-cites="hendrycks2021mmlu"><a href="#ref-hendrycks2021mmlu" role="doc-biblioref">[5]</a></span>. Table 1 evaluates our single unified sixty-four-pass checkpoint across one to sixty-four Core passes against the three-pass 26.4B parent. Columns marked <code>NC</code> score direct answers without a chain of thought, while <code>CoT</code> scores answers after the model generates a <code>&lt;thinking&gt;</code> chain of thought. On Python coding, <code>MBPP+ GFLOPs</code> reports total active compute per problem across both prompt prefill and all generated tokens.</p>
 <table class="caption-top table">
 <caption><strong>Table 1.</strong> Unified 1 to 64 pass loop scaling and problem compute of 3.29B Inkling Baby 2 against its 26.4B 3p parent.</caption>
 <thead>
 <tr class="header">
+<th colspan="2" class="th-group" style="text-align: center;" data-quarto-table-cell-role="th">Compute</th>
+<th colspan="4" class="th-group grp-left" style="text-align: center;" data-quarto-table-cell-role="th">Lookup &amp; Symbolic Logic</th>
+<th colspan="2" class="th-group grp-left" style="text-align: center;" data-quarto-table-cell-role="th">Word Math</th>
+<th colspan="3" class="th-group grp-left" style="text-align: center;" data-quarto-table-cell-role="th">Python Coding</th>
+<th class="th-group grp-left" style="text-align: center;" data-quarto-table-cell-role="th">Trivia</th>
+</tr>
+<tr class="header even">
 <th data-quarto-table-cell-role="th">Schedule</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">Tok FLOPs</th>
 <th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">N-Hop 1600</th>
@@ -752,7 +752,7 @@ body.quarto-dark .bi2-f1 {
 <td style="text-align: right;">22.9%</td>
 <td class="grp-left" style="text-align: right;">11.7%</td>
 <td style="text-align: right;">15.3%</td>
-<td class="grp-left" style="text-align: right;">19.6%</td>
+<td style="text-align: right;">19.6%</td>
 <td style="text-align: right;">6,897</td>
 <td style="text-align: right;">7.3%</td>
 <td class="grp-left" style="text-align: right;">23.5%</td>
@@ -766,7 +766,7 @@ body.quarto-dark .bi2-f1 {
 <td style="text-align: right;">15.4%</td>
 <td class="grp-left" style="text-align: right;">5.0%</td>
 <td style="text-align: right;">10.7%</td>
-<td class="grp-left" style="text-align: right;">9.8%</td>
+<td style="text-align: right;">9.8%</td>
 <td style="text-align: right;">14,098</td>
 <td style="text-align: right;">3.1%</td>
 <td class="grp-left" style="text-align: right;">29.5%</td>
@@ -780,7 +780,7 @@ body.quarto-dark .bi2-f1 {
 <td style="text-align: right;">24.2%</td>
 <td class="grp-left" style="text-align: right;">3.3%</td>
 <td style="text-align: right;">7.7%</td>
-<td class="grp-left" style="text-align: right;">8.0%</td>
+<td style="text-align: right;">8.0%</td>
 <td style="text-align: right;">28,266</td>
 <td style="text-align: right;">0.6%</td>
 <td class="grp-left" style="text-align: right;">31.5%</td>
@@ -801,11 +801,544 @@ body.quarto-dark .bi2-f1 {
 </tr>
 </tbody>
 </table>
-<p>Adding Core passes improves reasoning both per pass and per total problem FLOP. At eight passes, deeper recurrence compresses verbose coding scratchpads into concise deductions, tripling three-pass accuracy while spending less total compute per problem. Multi-constraint Einstein chain-of-thought deduction climbs continuously out to sixty-four passes, whereas unconstrained generation on lookup, math, and coding rolls off past eight passes. Comparing Baby 2 against its 26.4B parent confirms a sharp split between deduction and memorization. Baby 2 surpasses the three-pass parent on multi-hop lookup and direct Einstein grids while closing most of the sixty-four-pass Einstein CoT gap, whereas closed-book trivia stays near random chance. Sub-two-bit quantization methods such as Neutrino-2 <span class="citation" data-cites="fermion2026neutrino2"><a href="#ref-fermion2026neutrino2" role="doc-biblioref">[24]</a></span> instead retain all routed experts to preserve static factual recall.</p>
+<p>Extra Core passes improve reasoning both per pass and per total problem compute. At eight passes, Baby 2 solves coding problems with shorter chains of thought, tripling three-pass accuracy while spending less total compute per problem. Multi-constraint Einstein chain-of-thought reasoning climbs steadily out to sixty-four passes, whereas free generation on lookup, word math, and coding rolls off past eight passes. Comparing Baby 2 against its three-pass 26.4B parent confirms a clean split between deduction and memorization. Baby 2 beats the parent on multi-hop lookup and direct Einstein grids and closes most of the sixty-four-pass Einstein chain-of-thought gap, while closed-book trivia stays flat near random chance.</p>
 </section>
-<section id="component-value-ablations-on-single-kv" class="level3">
-<h3 class="anchored" data-anchor-id="component-value-ablations-on-single-kv">Component-Value Ablations on Single-KV</h3>
-<p>Table 2 reports three controlled within-budget ablations on the 3.29B Single-KV backbone, tracking token budget, peak memory, calibration loss, and macro code-math accuracy. First, at a matched sixteen-pass token budget, we vary fixed-point Single-KV unroll sweeps across one, two, and four iterations. Second, at that same budget, we compare a single residual stream (<code>HC1</code>) against an unconditioned four-lane highway (<code>HC4</code>) distilled from the three-pass parent. Third, at a doubled sixty-four-pass budget with pass-conditioned <code>HC4</code> and routers, we compare detached multi-exit grafting against OmegaLoop stochastic loop sampling <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span>.</p>
+<section id="training-a-single-kv-model-past-four-passes" class="level2">
+<h2 class="anchored" data-anchor-id="training-a-single-kv-model-past-four-passes">Training a Single-KV Model Past Four Passes</h2>
+<p>Scaling a Single-KV model past four passes requires training late-pass KV writers across tokens, keeping prompt clues separate from scratch updates, and supervising exits within fixed memory. Below we introduce each mechanism alongside its schematic diagram before comparing them in controlled within-budget ablations.</p>
+<section id="one-vs.-two-outer-training-runs-unfreezing-single-kv-writers" class="level3">
+<h3 class="anchored" data-anchor-id="one-vs.-two-outer-training-runs-unfreezing-single-kv-writers">One vs.&nbsp;Two Outer Training Runs: Unfreezing Single-KV Writers</h3>
+<p>During Single-KV inference, each new token attends only to the settled final-pass keys and values of earlier tokens. During parallel sequence training, however, earlier tokens have not finished pass <code>P</code> when pass one starts. A gradient-free <code>torch.no_grad()</code> warmup therefore runs first to seed detached final-pass keys and values across the sequence.</p>
+<style>
+.bi2-rw2 {
+  --bg: #fcfcfb;
+  --surf: #ffffff;
+  --alt: #f3f5f8;
+  --ink: #1b2230;
+  --muted: #5a6270;
+  --line: #d4d8e0;
+  --grid: #e3e6ec;
+
+  --teal: #0f766e;
+  --teal-bg: #e6f6f4;
+  --blue: #1d5fc4;
+  --blue-bg: #edf4ff;
+  --violet: #6d3fd8;
+  --violet-bg: #f3eeff;
+  --amber: #b45309;
+  --amber-bg: #fef5e7;
+  --coral: #c2410c;
+  --coral-bg: #fff2eb;
+  --green: #15803d;
+  --green-bg: #ecfdf3;
+  --slate: #64748b;
+  --slate-bg: #f1f5f9;
+
+  margin: 1.35rem 0 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 15px 16px 13px;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: auto;
+}
+body.quarto-dark .bi2-rw2 {
+  --bg: #16181d;
+  --surf: #1d222b;
+  --alt: #252c38;
+  --ink: #e7ebf2;
+  --muted: #9aa3b2;
+  --line: #343d4d;
+  --grid: #28303d;
+
+  --teal: #2dd4bf;
+  --teal-bg: #112b29;
+  --blue: #6da8ff;
+  --blue-bg: #172740;
+  --violet: #b79aff;
+  --violet-bg: #261e3f;
+  --amber: #fbbf24;
+  --amber-bg: #312510;
+  --coral: #fb923c;
+  --coral-bg: #331e14;
+  --green: #4ade80;
+  --green-bg: #132c1f;
+  --slate: #94a3b8;
+  --slate-bg: #222936;
+}
+.bi2-rw2 svg {
+  width: 100%;
+  min-width: 780px;
+  height: auto;
+  display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.bi2-rw2-cap {
+  margin-top: 9px;
+  font-size: 0.84rem;
+  line-height: 1.46;
+  color: var(--muted);
+  text-align: center;
+}
+.bi2-rw2-cap strong {
+  color: var(--ink);
+}
+</style>
+<div class="bi2-rw2">
+  <svg viewbox="0 0 980 432" role="img" aria-label="Figure 2: Panel A shows 1 Outer Run (KV Replay), where queries Q read detached final-pass keys and values K0, V0 so only Reader Q receives gradients while Writer K, V stays frozen. Panel B shows 2 or more Outer Runs, where Outer Run 1 produces live final-pass K1, V1 across all T tokens and Outer Run 2 attends Q against live K1, connecting every direct token pair across causal attention to train both Reader and Writer.">
+    <defs>
+      <marker id="rw-teal" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"></path></marker>
+      <marker id="rw-blue" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--blue)"></path></marker>
+      <marker id="rw-coral" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--coral)"></path></marker>
+      <marker id="rw-amber" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--amber)"></path></marker>
+      <marker id="rw-slate" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--slate)"></path></marker>
+    </defs>
+
+    <!-- Top Context Strip -->
+    <rect x="16" y="10" width="948" height="40" rx="7" fill="var(--alt)" stroke="var(--teal)" stroke-width="1.4"></rect>
+    <text x="30" y="27" fill="var(--ink)" font-size="10.6" font-weight="800">Single-KV Cache Stores Final-Pass K, V: [T, D] Only — Not Per-Loop [T, P, D]</text>
+    <text x="30" y="42" fill="var(--muted)" font-size="9.5">At Loop 1, earlier tokens have not finished Loop P yet, so Step 0 runs under torch.no_grad() to seed detached final-pass K_0, V_0: [T, D].</text>
+
+    <!-- ==================== PANEL A: 1 OUTER RUN ==================== -->
+    <rect x="16" y="60" width="948" height="148" rx="9" fill="var(--surf)" stroke="var(--coral)" stroke-width="1.4"></rect>
+    <text x="30" y="81" fill="var(--ink)" font-size="11.8" font-weight="800">A. 1 Outer Run (KV Replay): Trains Reader (Q) Only — Writer (K, V) Stays Frozen</text>
+    <rect x="752" y="68" width="198" height="20" rx="10" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.1"></rect>
+    <text x="851" y="81.5" text-anchor="middle" fill="var(--coral)" font-size="9.1" font-weight="800">No cross-token writer gradient</text>
+
+    <!-- Inputs Panel A -->
+    <rect x="34" y="96" width="212" height="44" rx="7" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.4"></rect>
+    <text x="140" y="114" text-anchor="middle" fill="var(--blue)" font-size="10.4" font-weight="800">x_pre: [T, D] (Prelude)</text>
+    <text x="140" y="130" text-anchor="middle" fill="var(--muted)" font-size="9.2">Token inputs enter Loop 1</text>
+
+    <rect x="34" y="150" width="212" height="46" rx="7" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.4" stroke-dasharray="5,3"></rect>
+    <text x="140" y="168" text-anchor="middle" fill="var(--coral)" font-size="10.3" font-weight="800">K_0, V_0: [T, D] (Detached)</text>
+    <text x="140" y="184" text-anchor="middle" fill="var(--muted)" font-size="9.1">Frozen no_grad final-pass cache</text>
+
+    <line x1="246" y1="118" x2="314" y2="118" stroke="var(--blue)" stroke-width="1.9" marker-end="url(#rw-blue)"></line>
+    <line x1="246" y1="172" x2="314" y2="172" stroke="var(--coral)" stroke-width="1.9" marker-end="url(#rw-coral)"></line>
+    <circle cx="280" cy="172" r="8.5" fill="var(--surf)" stroke="var(--coral)" stroke-width="1.5"></circle>
+    <text x="280" y="175.5" text-anchor="middle" fill="var(--coral)" font-size="10.5" font-weight="800">×</text>
+
+    <!-- Center Run 1 Box -->
+    <rect x="318" y="96" width="320" height="100" rx="8" fill="var(--alt)" stroke="var(--ink)" stroke-width="1.5"></rect>
+    <text x="478" y="118" text-anchor="middle" fill="var(--ink)" font-size="11.0" font-weight="800">Outer Run 1: Core Passes 1..P</text>
+    <text x="478" y="138" text-anchor="middle" fill="var(--muted)" font-size="9.8">Causal attention: Q [T, D] @ K_0.T [D, T]</text>
+    <text x="478" y="156" text-anchor="middle" fill="var(--muted)" font-size="9.5">Every pass reads detached K_0, V_0</text>
+    <text x="478" y="176" text-anchor="middle" fill="var(--coral)" font-size="9.6" font-weight="700">New final-pass K_1, V_1 is never read!</text>
+
+    <!-- Outputs Panel A -->
+    <line x1="638" y1="118" x2="704" y2="118" stroke="var(--slate)" stroke-width="1.6" stroke-dasharray="4,3" marker-end="url(#rw-slate)"></line>
+    <rect x="708" y="96" width="238" height="44" rx="7" fill="var(--slate-bg)" stroke="var(--slate)" stroke-width="1.3" stroke-dasharray="5,3"></rect>
+    <text x="827" y="114" text-anchor="middle" fill="var(--slate)" font-size="10.1" font-weight="700">K_1, V_1: [T, D] (Unused)</text>
+    <text x="827" y="130" text-anchor="middle" fill="var(--muted)" font-size="9.1">Discarded before any token reads it</text>
+
+    <line x1="638" y1="172" x2="704" y2="172" stroke="var(--teal)" stroke-width="1.9" marker-end="url(#rw-teal)"></line>
+    <rect x="708" y="150" width="238" height="46" rx="7" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.5"></rect>
+    <text x="827" y="168" text-anchor="middle" fill="var(--ink)" font-size="10.3" font-weight="800">h_out: [T, D] → Coda Loss</text>
+    <text x="827" y="184" text-anchor="middle" fill="var(--coral)" font-size="9.2" font-weight="700">Updates Reader Q; Writer K, V frozen</text>
+
+    <!-- ==================== PANEL B: 2+ OUTER RUNS ==================== -->
+    <rect x="16" y="218" width="948" height="176" rx="9" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.6"></rect>
+    <text x="30" y="239" fill="var(--ink)" font-size="11.8" font-weight="800">B. 2+ Outer Runs: Trains Both Reader (Q) and Final-Pass Writer (K, V)</text>
+    <rect x="708" y="226" width="242" height="20" rx="10" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.1"></rect>
+    <text x="829" y="239.5" text-anchor="middle" fill="var(--teal)" font-size="9.1" font-weight="800">2 Outer Runs = Default Sweet Spot</text>
+
+    <!-- Box 1: Outer Run 1 -->
+    <rect x="34" y="254" width="256" height="82" rx="8" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect>
+    <text x="162" y="274" text-anchor="middle" fill="var(--teal)" font-size="10.7" font-weight="800">Outer Run 1 (Writer Live)</text>
+    <text x="162" y="291" text-anchor="middle" fill="var(--muted)" font-size="9.3">Reads detached K_0, V_0 across 1..P</text>
+    <rect x="48" y="300" width="228" height="26" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.2"></rect>
+    <text x="162" y="317" text-anchor="middle" fill="var(--teal)" font-size="9.4" font-weight="800">Emits LIVE K_1, V_1: [T, D]</text>
+
+    <line x1="290" y1="295" x2="332" y2="295" stroke="var(--teal)" stroke-width="2.1" marker-end="url(#rw-teal)"></line>
+    <text x="311" y="287" text-anchor="middle" fill="var(--teal)" font-size="8.9" font-weight="800">K_1, V_1</text>
+
+    <!-- Box 2: Outer Run 2 -->
+    <rect x="336" y="254" width="268" height="82" rx="8" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.8"></rect>
+    <text x="470" y="274" text-anchor="middle" fill="var(--ink)" font-size="10.7" font-weight="800">Outer Run 2 (Reader + Writer)</text>
+    <text x="470" y="291" text-anchor="middle" fill="var(--teal)" font-size="9.5" font-weight="700">Q @ K_1.T: [T, T] attends to LIVE K_1!</text>
+    <rect x="350" y="300" width="240" height="26" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.2"></rect>
+    <text x="470" y="317" text-anchor="middle" fill="var(--ink)" font-size="9.2" font-weight="700">Connects all direct pairs (Tok 100 → Tok 5)</text>
+
+    <line x1="604" y1="295" x2="644" y2="295" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="4,3" marker-end="url(#rw-blue)"></line>
+    <text x="624" y="287" text-anchor="middle" fill="var(--blue)" font-size="8.8" font-weight="700">K_2</text>
+
+    <!-- Box 3: Optional Outer Run 3+ -->
+    <rect x="648" y="254" width="208" height="82" rx="8" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="5,3"></rect>
+    <text x="752" y="274" text-anchor="middle" fill="var(--blue)" font-size="10.3" font-weight="800">Outer Run 3+ (Optional)</text>
+    <text x="752" y="291" text-anchor="middle" fill="var(--muted)" font-size="9.2">Q @ K_2.T adds 2-hop KV relays</text>
+    <rect x="660" y="300" width="184" height="26" rx="5" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.1"></rect>
+    <text x="752" y="317" text-anchor="middle" fill="var(--muted)" font-size="9.0">Tok 100 → Tok 40 → Tok 5</text>
+
+    <!-- Loss Box -->
+    <line x1="856" y1="295" x2="884" y2="295" stroke="var(--amber)" stroke-width="2.0" marker-end="url(#rw-amber)"></line>
+    <rect x="888" y="262" width="60" height="66" rx="7" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.6"></rect>
+    <text x="918" y="292" text-anchor="middle" fill="var(--ink)" font-size="10.3" font-weight="800">Loss</text>
+    <text x="918" y="308" text-anchor="middle" fill="var(--amber)" font-size="9.0" font-weight="800">∇ grad</text>
+
+    <!-- Backward Gradient Bounce Callouts -->
+    <path d="M 888 324 Q 680 378 485 338" fill="none" stroke="var(--amber)" stroke-width="1.7" stroke-dasharray="5,3" marker-end="url(#rw-amber)"></path>
+    <rect x="556" y="350" width="250" height="32" rx="6" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.1"></rect>
+    <text x="681" y="364" text-anchor="middle" fill="var(--ink)" font-size="9.0" font-weight="800">Bounce 1: Reader Q → Writer K_1, V_1</text>
+    <text x="681" y="376" text-anchor="middle" fill="var(--muted)" font-size="8.6">Trains final-pass KV writers across any token distance</text>
+
+    <path d="M 450 338 Q 310 378 178 338" fill="none" stroke="var(--amber)" stroke-width="1.7" stroke-dasharray="5,3" marker-end="url(#rw-amber)"></path>
+    <rect x="190" y="350" width="244" height="32" rx="6" fill="var(--amber-bg)" stroke="var(--amber)" stroke-width="1.1"></rect>
+    <text x="312" y="364" text-anchor="middle" fill="var(--ink)" font-size="9.0" font-weight="800">Bounce 2 (if 3+ runs): Multi-Hop KV Relay</text>
+    <text x="312" y="376" text-anchor="middle" fill="var(--muted)" font-size="8.6">Extra VRAM without free-generation accuracy gain</text>
+  </svg>
+  <div class="bi2-rw2-cap">
+    <strong>Figure 2.</strong> Why Single-KV training needs two outer runs. A single outer run reads detached final-pass keys and leaves late-pass KV writers frozen, whereas a second outer run attends against live final-pass keys and trains both readers and writers across every token pair.
+  </div>
+</div>
+
+<p>If training stops after <strong>one outer run</strong> <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span>, attention queries read detached warmup keys on every pass (Figure 2A). Gradients update the query projections acting as KV readers, yet leave the late-pass projections acting as KV writers frozen. The newly produced final-pass keys are discarded unread. Running <strong>two outer runs</strong> <span class="citation" data-cites="bai2019deq geng2021phantom dlsp2026"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-dlsp2026" role="doc-biblioref">[14]</a>, <a href="#ref-geng2021phantom" role="doc-biblioref">[24]</a></span> removes this freeze (Figure 2B). Outer run one produces live final-pass keys and values across all tokens. Outer run two then attends queries against those live keys across every causal token pair, training both KV readers and KV writers together. Running <strong>three or four outer runs</strong> adds multi-hop KV gradient relays across intermediate tokens at higher memory cost.</p>
+</section>
+<section id="prompt-anchored-four-lane-residual-stream" class="level3">
+<h3 class="anchored" data-anchor-id="prompt-anchored-four-lane-residual-stream">Prompt-Anchored Four-Lane Residual Stream</h3>
+<p>In a standard one-lane looped model, every Core pass adds attention and expert updates directly onto one residual vector per token (Figure 3A). Across sixty-four loops, intermediate scratch deductions overwrite the pass-zero prompt clues needed on later hops <span class="citation" data-cites="huang2026loopedright"><a href="#ref-huang2026loopedright" role="doc-biblioref">[25]</a></span>.</p>
+<style>
+.bi2-hc3 {
+  --bg: #fcfcfb;
+  --surf: #ffffff;
+  --alt: #f3f5f8;
+  --ink: #1b2230;
+  --muted: #5a6270;
+  --line: #d4d8e0;
+  --grid: #e3e6ec;
+
+  --teal: #0f766e;
+  --teal-bg: #e6f6f4;
+  --blue: #1d5fc4;
+  --blue-bg: #edf4ff;
+  --violet: #6d3fd8;
+  --violet-bg: #f3eeff;
+  --amber: #b45309;
+  --amber-bg: #fef5e7;
+  --coral: #c2410c;
+  --coral-bg: #fff2eb;
+  --green: #15803d;
+  --green-bg: #ecfdf3;
+  --slate: #64748b;
+  --slate-bg: #f1f5f9;
+
+  margin: 1.35rem 0 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 15px 16px 13px;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: auto;
+}
+body.quarto-dark .bi2-hc3 {
+  --bg: #16181d;
+  --surf: #1d222b;
+  --alt: #252c38;
+  --ink: #e7ebf2;
+  --muted: #9aa3b2;
+  --line: #343d4d;
+  --grid: #28303d;
+
+  --teal: #2dd4bf;
+  --teal-bg: #112b29;
+  --blue: #6da8ff;
+  --blue-bg: #172740;
+  --violet: #b79aff;
+  --violet-bg: #261e3f;
+  --amber: #fbbf24;
+  --amber-bg: #312510;
+  --coral: #fb923c;
+  --coral-bg: #331e14;
+  --green: #4ade80;
+  --green-bg: #132c1f;
+  --slate: #94a3b8;
+  --slate-bg: #222936;
+}
+.bi2-hc3 svg {
+  width: 100%;
+  min-width: 780px;
+  height: auto;
+  display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.bi2-hc3-cap {
+  margin-top: 9px;
+  font-size: 0.84rem;
+  line-height: 1.46;
+  color: var(--muted);
+  text-align: center;
+}
+.bi2-hc3-cap strong {
+  color: var(--ink);
+}
+</style>
+<div class="bi2-hc3">
+  <svg viewbox="0 0 980 342" role="img" aria-label="Figure 3: Panel A shows a standard 1-lane residual stream overwriting pass-0 Prelude prompt clues as scratch updates accumulate over 64 loops. Panel B shows the 4-lane prompt-anchored residual highway H of shape [T, 4, D], where Lane 0 is re-pinned to the immutable Prelude output every pass while Lanes 1 to 3 evolve recurrent scratch features with log2(p) pass-number Fourier mixing and step damping.">
+    <defs>
+      <marker id="hc-blue" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--blue)"></path></marker>
+      <marker id="hc-teal" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"></path></marker>
+      <marker id="hc-violet" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--violet)"></path></marker>
+      <marker id="hc-coral" viewbox="0 0 10 10" refx="8.6" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--coral)"></path></marker>
+    </defs>
+
+    <line x1="398" y1="10" x2="398" y2="328" stroke="var(--line)" stroke-width="1.3" stroke-dasharray="5,4"></line>
+
+    <!-- ==================== PANEL A: 1-LANE OVERWRITE ==================== -->
+    <text x="16" y="21" fill="var(--ink)" font-size="12.0" font-weight="800">A. 1-Lane Stream Overwrites Prompt</text>
+    <text x="16" y="37" fill="var(--muted)" font-size="9.6">Single vector h: [T, D] mixes prompt &amp; scratch</text>
+
+    <rect x="22" y="64" width="110" height="52" rx="7" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.4"></rect>
+    <text x="77" y="86" text-anchor="middle" fill="var(--blue)" font-size="10.2" font-weight="800">Prelude x_pre</text>
+    <text x="77" y="102" text-anchor="middle" fill="var(--muted)" font-size="9.0">[T, D] prompt</text>
+
+    <line x1="132" y1="90" x2="156" y2="90" stroke="var(--blue)" stroke-width="1.8" marker-end="url(#hc-blue)"></line>
+
+    <rect x="160" y="64" width="104" height="52" rx="7" fill="var(--alt)" stroke="var(--slate)" stroke-width="1.4"></rect>
+    <text x="212" y="86" text-anchor="middle" fill="var(--ink)" font-size="10.0" font-weight="700">Passes 1..8</text>
+    <text x="212" y="102" text-anchor="middle" fill="var(--muted)" font-size="8.9">h + Δ_1 + ... + Δ_8</text>
+
+    <line x1="264" y1="90" x2="286" y2="90" stroke="var(--coral)" stroke-width="1.8" marker-end="url(#hc-coral)"></line>
+
+    <rect x="290" y="64" width="94" height="52" rx="7" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.5"></rect>
+    <text x="337" y="86" text-anchor="middle" fill="var(--coral)" font-size="10.0" font-weight="800">Pass 64</text>
+    <text x="337" y="102" text-anchor="middle" fill="var(--coral)" font-size="8.8" font-weight="700">Clues diluted</text>
+
+    <!-- Loopback arrow showing overwrite -->
+    <path d="M 232 116 V 154 H 188 V 118" fill="none" stroke="var(--coral)" stroke-width="1.6" marker-end="url(#hc-coral)"></path>
+    <text x="210" y="170" text-anchor="middle" fill="var(--coral)" font-size="9.1" font-weight="700">64 in-place writes</text>
+
+    <rect x="22" y="202" width="362" height="106" rx="8" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.2"></rect>
+    <text x="203" y="226" text-anchor="middle" fill="var(--coral)" font-size="10.4" font-weight="800">Why 1-Lane Residual Stalls at Deep Loops</text>
+    <text x="203" y="248" text-anchor="middle" fill="var(--ink)" font-size="9.4">Every Core pass adds new MoE and attention updates</text>
+    <text x="203" y="265" text-anchor="middle" fill="var(--ink)" font-size="9.4">directly onto the same [T, D] vector, forcing deep</text>
+    <text x="203" y="282" text-anchor="middle" fill="var(--ink)" font-size="9.4">scratch deductions to overwrite pass-0 prompt anchors.</text>
+
+    <!-- ==================== PANEL B: 4-LANE PROMPT-ANCHORED HIGHWAY ==================== -->
+    <text x="416" y="21" fill="var(--ink)" font-size="12.2" font-weight="800">B. 4-Lane Prompt-Anchored Highway (H: [T, 4, D]) + Pass Signal</text>
+    <text x="416" y="37" fill="var(--muted)" font-size="9.8">Lane 0 pins Prelude every pass; Lanes 1–3 evolve scratch state with log2(p) conditioning</text>
+
+    <!-- Left Prelude Box -->
+    <rect x="418" y="64" width="96" height="186" rx="7" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.5"></rect>
+    <text x="466" y="142" text-anchor="middle" fill="var(--blue)" font-size="10.5" font-weight="800">6-Layer</text>
+    <text x="466" y="158" text-anchor="middle" fill="var(--blue)" font-size="10.5" font-weight="800">Prelude</text>
+    <text x="466" y="176" text-anchor="middle" fill="var(--muted)" font-size="9.0">x_pre: [T, D]</text>
+    <text x="466" y="191" text-anchor="middle" fill="var(--muted)" font-size="8.8">(runs once)</text>
+
+    <!-- 4 Horizontal Lanes across Core Pass p -->
+    <!-- Lane 0 (Pinned Anchor) -->
+    <rect x="536" y="66" width="292" height="36" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.7"></rect>
+    <text x="682" y="82" text-anchor="middle" fill="var(--blue)" font-size="9.9" font-weight="800">Lane 0 (Pinned Prompt Anchor): H[:, 0] ← x_pre</text>
+    <text x="682" y="95" text-anchor="middle" fill="var(--muted)" font-size="8.7">Re-pinned before every Core pass p = 1..64 (never overwritten)</text>
+    <line x1="514" y1="84" x2="534" y2="84" stroke="var(--blue)" stroke-width="2.0" marker-end="url(#hc-blue)"></line>
+
+    <!-- Scratch Lanes 1..3 inside Core Mix Box -->
+    <rect x="536" y="112" width="292" height="138" rx="7" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect>
+    <text x="682" y="131" text-anchor="middle" fill="var(--ink)" font-size="10.2" font-weight="800">Lanes 1–3: Evolving Scratchpad [T, 3, D]</text>
+
+    <rect x="550" y="140" width="264" height="24" rx="4" fill="var(--surf)" stroke="var(--violet)" stroke-width="1.2"></rect>
+    <text x="682" y="156" text-anchor="middle" fill="var(--violet)" font-size="9.1" font-weight="700">Lane 1: Early-hop deduction scratch</text>
+
+    <rect x="550" y="170" width="264" height="24" rx="4" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.2"></rect>
+    <text x="682" y="186" text-anchor="middle" fill="var(--teal)" font-size="9.1" font-weight="700">Lane 2: Cross-pass working memory</text>
+
+    <rect x="550" y="200" width="264" height="24" rx="4" fill="var(--surf)" stroke="var(--green)" stroke-width="1.2"></rect>
+    <text x="682" y="216" text-anchor="middle" fill="var(--green)" font-size="9.1" font-weight="700">Lane 3: Late-pass verification state</text>
+
+    <text x="682" y="241" text-anchor="middle" fill="var(--teal)" font-size="8.9" font-weight="800">12-Layer Core + Step Damping √(3/p) after p = 3</text>
+
+    <line x1="514" y1="180" x2="534" y2="180" stroke="var(--violet)" stroke-width="1.8" marker-end="url(#hc-violet)"></line>
+
+    <!-- Pass-Number Fourier Badge feeding Core -->
+    <rect x="536" y="268" width="292" height="40" rx="7" fill="var(--violet-bg)" stroke="var(--violet)" stroke-width="1.4"></rect>
+    <text x="682" y="285" text-anchor="middle" fill="var(--violet)" font-size="9.7" font-weight="800">Pass-Number Signal φ(log2 p)</text>
+    <text x="682" y="299" text-anchor="middle" fill="var(--muted)" font-size="8.7">Steers 3×3 scratch mixer, lane read weights, &amp; 12 Core routers</text>
+    <line x1="682" y1="268" x2="682" y2="252" stroke="var(--violet)" stroke-width="1.7" marker-end="url(#hc-violet)"></line>
+
+    <!-- Right Block-Attn -> Coda -->
+    <line x1="828" y1="156" x2="852" y2="156" stroke="var(--teal)" stroke-width="2.0" marker-end="url(#hc-teal)"></line>
+    <rect x="856" y="64" width="108" height="186" rx="7" fill="var(--surf)" stroke="var(--green)" stroke-width="1.5"></rect>
+    <text x="910" y="130" text-anchor="middle" fill="var(--green)" font-size="10.0" font-weight="800">Block-Attn</text>
+    <text x="910" y="146" text-anchor="middle" fill="var(--ink)" font-size="10.0" font-weight="800">&amp; 6-Layer</text>
+    <text x="910" y="162" text-anchor="middle" fill="var(--ink)" font-size="10.0" font-weight="800">Coda</text>
+    <text x="910" y="182" text-anchor="middle" fill="var(--muted)" font-size="8.7">Detached tap [T, D]</text>
+    <text x="910" y="197" text-anchor="middle" fill="var(--muted)" font-size="8.7">→ 64K Vocab</text>
+  </svg>
+  <div class="bi2-hc3-cap">
+    <strong>Figure 3.</strong> Prompt-anchored four-lane residual stream versus a single residual vector. Re-pinning Lane 0 to the Prelude output every pass keeps prompt clues intact while a 3×3 Sinkhorn mixer and pass-number features evolve Lanes 1 through 3 across up to 64 loops.
+  </div>
+</div>
+
+<p>Building on multi-lane Hyper-Connections <span class="citation" data-cites="zhu2025hc deepseek2025mhc zeitoun2026hyperloop"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[26]</a></span>, each token instead carries four residual lanes across Core passes (Figure 3B). Before every pass, we re-pin <code>Lane 0</code> to the normalized Prelude output so prompt clues never wash out. Meanwhile, a doubly-stochastic three-by-three Sinkhorn mixer blends scratch <code>Lanes 1</code> through <code>3</code> across passes. A smooth log-pass-number Fourier signal steers lane-to-block read weights, loop queries, and the twelve Core expert routers, while Coda reads the running stream through block-attention residuals. After pass three, a gentle step-damping schedule shrinks update steps on deeper passes so hidden states settle smoothly.</p>
+</section>
+<section id="constant-memory-multi-exit-self-distillation-vs.-random-depth-sampling" class="level3">
+<h3 class="anchored" data-anchor-id="constant-memory-multi-exit-self-distillation-vs.-random-depth-sampling">Constant-Memory Multi-Exit Self-Distillation vs.&nbsp;Random-Depth Sampling</h3>
+<p>Training one unified checkpoint that works from one to sixty-four passes requires supervising both shallow and deep loop exits. <strong>Random-depth sampling</strong> <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> picks only one random loop exit per batch and leaves all other exits unsupervised on that step. Shallow and deep batches therefore tug shared Core weights in competing directions (Figure 4A).</p>
+<style>
+.bi2-me4 {
+  --bg: #fcfcfb;
+  --surf: #ffffff;
+  --alt: #f3f5f8;
+  --ink: #1b2230;
+  --muted: #5a6270;
+  --line: #d4d8e0;
+  --grid: #e3e6ec;
+
+  --teal: #0f766e;
+  --teal-bg: #e6f6f4;
+  --blue: #1d5fc4;
+  --blue-bg: #edf4ff;
+  --violet: #6d3fd8;
+  --violet-bg: #f3eeff;
+  --amber: #b45309;
+  --amber-bg: #fef5e7;
+  --coral: #c2410c;
+  --coral-bg: #fff2eb;
+  --green: #15803d;
+  --green-bg: #ecfdf3;
+  --slate: #64748b;
+  --slate-bg: #f1f5f9;
+
+  margin: 1.35rem 0 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 15px 16px 13px;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: auto;
+}
+body.quarto-dark .bi2-me4 {
+  --bg: #16181d;
+  --surf: #1d222b;
+  --alt: #252c38;
+  --ink: #e7ebf2;
+  --muted: #9aa3b2;
+  --line: #343d4d;
+  --grid: #28303d;
+
+  --teal: #2dd4bf;
+  --teal-bg: #112b29;
+  --blue: #6da8ff;
+  --blue-bg: #172740;
+  --violet: #b79aff;
+  --violet-bg: #261e3f;
+  --amber: #fbbf24;
+  --amber-bg: #312510;
+  --coral: #fb923c;
+  --coral-bg: #331e14;
+  --green: #4ade80;
+  --green-bg: #132c1f;
+  --slate: #94a3b8;
+  --slate-bg: #222936;
+}
+.bi2-me4 svg {
+  width: 100%;
+  min-width: 780px;
+  height: auto;
+  display: block;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.bi2-me4-cap {
+  margin-top: 9px;
+  font-size: 0.84rem;
+  line-height: 1.46;
+  color: var(--muted);
+  text-align: center;
+}
+.bi2-me4-cap strong {
+  color: var(--ink);
+}
+</style>
+<div class="bi2-me4">
+  <svg viewbox="0 0 980 344" role="img" aria-label="Figure 4: Panel A shows Random-Depth Sampling (OmegaLoop baseline), which samples one stratified depth k_d per microbatch and supervises only exit k_d. Panel B shows Constant-Memory Multi-Exit Self-Distillation at the exact same 16.25 mean passes per token, supervising all scheduled exits p <= k_d across 8 exits (1p, 2p, 3p, 4p, 8p, 16p, 32p, 64p) via detached Coda readouts, distilling the 26.4B 3p parent on shallow exits 1p-4p and downward self-distillation from k_d at 22.2 GB VRAM.">
+    <defs>
+      <marker id="me-teal" viewbox="0 0 10 10" refx="8.5" refy="5" markerwidth="5.8" markerheight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"></path></marker>
+      <marker id="me-blue" viewbox="0 0 10 10" refx="8.5" refy="5" markerwidth="5.8" markerheight="5.8" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--blue)"></path></marker>
+      <marker id="me-up" viewbox="0 0 10 10" refx="8.5" refy="5" markerwidth="5.5" markerheight="5.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"></path></marker>
+    </defs>
+
+    <line x1="422" y1="10" x2="422" y2="330" stroke="var(--line)" stroke-width="1.3" stroke-dasharray="5,4"></line>
+
+    <!-- ==================== PANEL A: RANDOM-DEPTH SAMPLING ==================== -->
+    <text x="16" y="21" fill="var(--ink)" font-size="12.1" font-weight="800">A. Random-Depth Sampling (OmegaLoop)</text>
+    <text x="16" y="37" fill="var(--muted)" font-size="9.7">Supervises only one random loop exit p per training batch</text>
+
+    <!-- Batch 1 -->
+    <rect x="22" y="58" width="382" height="72" rx="7" fill="var(--alt)" stroke="var(--line)" stroke-width="1.3"></rect>
+    <text x="34" y="76" fill="var(--ink)" font-size="9.6" font-weight="800">Batch 1: Samples p = 4 only</text>
+    <rect x="34" y="86" width="120" height="30" rx="5" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.4"></rect>
+    <text x="94" y="105" text-anchor="middle" fill="var(--blue)" font-size="9.3" font-weight="800">Passes 1→4 → Loss</text>
+    <rect x="168" y="86" width="222" height="30" rx="5" fill="var(--surf)" stroke="var(--slate)" stroke-width="1.1" stroke-dasharray="4,3"></rect>
+    <text x="279" y="105" text-anchor="middle" fill="var(--muted)" font-size="9.0">Passes 5..64 idle (unsupervised)</text>
+
+    <!-- Batch 2 -->
+    <rect x="22" y="142" width="382" height="72" rx="7" fill="var(--alt)" stroke="var(--line)" stroke-width="1.3"></rect>
+    <text x="34" y="160" fill="var(--ink)" font-size="9.6" font-weight="800">Batch 2: Samples p = 32 only</text>
+    <rect x="34" y="170" width="212" height="30" rx="5" fill="var(--surf)" stroke="var(--slate)" stroke-width="1.1" stroke-dasharray="4,3"></rect>
+    <text x="140" y="189" text-anchor="middle" fill="var(--muted)" font-size="9.0">Exits 1..16 get no readout loss</text>
+    <rect x="258" y="170" width="132" height="30" rx="5" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.4"></rect>
+    <text x="324" y="189" text-anchor="middle" fill="var(--blue)" font-size="9.3" font-weight="800">Exit 32p → Loss</text>
+
+    <rect x="22" y="230" width="382" height="86" rx="8" fill="var(--coral-bg)" stroke="var(--coral)" stroke-width="1.2"></rect>
+    <text x="213" y="253" text-anchor="middle" fill="var(--coral)" font-size="10.2" font-weight="800">Exit Tug-of-War Across Batches</text>
+    <text x="213" y="273" text-anchor="middle" fill="var(--ink)" font-size="9.2">Shallow batches and deep batches pull shared Core weights</text>
+    <text x="213" y="290" text-anchor="middle" fill="var(--ink)" font-size="9.2">separately, without teaching early passes to match deep exits.</text>
+
+    <!-- ==================== PANEL B: MULTI-EXIT SELF-DISTILLATION ==================== -->
+    <text x="440" y="21" fill="var(--ink)" font-size="12.1" font-weight="800">B. Constant-Memory Multi-Exit Self-Distillation (Ours)</text>
+    <text x="440" y="37" fill="var(--muted)" font-size="9.5">Iso-FLOP stratified k_d (16.25 mean passes/tok) · supervises all exits p ≤ k_d across 8 exits</text>
+
+    <!-- Top Supervision Banner: Parent KL (1p..4p) vs Downward Self-Distillation (p < k_d) -->
+    <rect x="445" y="54" width="246" height="34" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.3"></rect>
+    <text x="568" y="69" text-anchor="middle" fill="var(--blue)" font-size="9.1" font-weight="800">26.4B 3p Parent KL + CE (1p–4p)</text>
+    <text x="568" y="81" text-anchor="middle" fill="var(--muted)" font-size="8.3">Anchors shallow CoT exits p ≤ 4</text>
+    <line x1="470" y1="88" x2="470" y2="118" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#me-blue)"></line>
+    <line x1="535" y1="88" x2="535" y2="118" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#me-blue)"></line>
+    <line x1="600" y1="88" x2="600" y2="118" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#me-blue)"></line>
+    <line x1="665" y1="88" x2="665" y2="118" stroke="var(--blue)" stroke-width="1.4" marker-end="url(#me-blue)"></line>
+
+    <rect x="703" y="54" width="250" height="34" rx="6" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.3"></rect>
+    <text x="828" y="69" text-anchor="middle" fill="var(--teal)" font-size="8.9" font-weight="800">Downward Self-Distill (k_d → p &lt; k_d) + CE</text>
+    <text x="828" y="81" text-anchor="middle" fill="var(--muted)" font-size="8.2">8p–64p drop 3p teacher clamp; k_d teaches p &lt; k_d</text>
+
+    <path d="M 920 120 Q 892.5 97 865 120" fill="none" stroke="var(--teal)" stroke-width="1.5" marker-end="url(#me-teal)"></path><path d="M 855 120 Q 827.5 97 800 120" fill="none" stroke="var(--teal)" stroke-width="1.5" marker-end="url(#me-teal)"></path><path d="M 790 120 Q 762.5 97 735 120" fill="none" stroke="var(--teal)" stroke-width="1.5" marker-end="url(#me-teal)"></path><path d="M 725 120 Q 697.5 97 670 120" fill="none" stroke="var(--teal)" stroke-width="1.5" marker-end="url(#me-teal)"></path>
+    <rect x="447" y="198" width="46" height="32" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.6"></rect><text x="470" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">1p</text><line x1="493" y1="214" x2="510" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="470" y1="198" x2="470" y2="154" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="445" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.3"></rect><text x="470" y="139.5" text-anchor="middle" fill="var(--blue)" font-size="8.3" font-weight="800">Coda 1p</text><rect x="512" y="198" width="46" height="32" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.6"></rect><text x="535" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">2p</text><line x1="558" y1="214" x2="575" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="535" y1="198" x2="535" y2="154" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="510" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.3"></rect><text x="535" y="139.5" text-anchor="middle" fill="var(--blue)" font-size="8.3" font-weight="800">Coda 2p</text><rect x="577" y="198" width="46" height="32" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.6"></rect><text x="600" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">3p</text><line x1="623" y1="214" x2="640" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="600" y1="198" x2="600" y2="154" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="575" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.3"></rect><text x="600" y="139.5" text-anchor="middle" fill="var(--blue)" font-size="8.3" font-weight="800">Coda 3p</text><rect x="642" y="198" width="46" height="32" rx="6" fill="var(--blue-bg)" stroke="var(--blue)" stroke-width="1.6"></rect><text x="665" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">4p</text><line x1="688" y1="214" x2="705" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="665" y1="198" x2="665" y2="154" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="640" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--blue)" stroke-width="1.3"></rect><text x="665" y="139.5" text-anchor="middle" fill="var(--blue)" font-size="8.3" font-weight="800">Coda 4p</text><rect x="707" y="198" width="46" height="32" rx="6" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect><text x="730" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">8p</text><line x1="753" y1="214" x2="770" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="730" y1="198" x2="730" y2="154" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="705" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.3"></rect><text x="730" y="139.5" text-anchor="middle" fill="var(--teal)" font-size="8.3" font-weight="800">Coda 8p</text><rect x="772" y="198" width="46" height="32" rx="6" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect><text x="795" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">16p</text><line x1="818" y1="214" x2="835" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="795" y1="198" x2="795" y2="154" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="770" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.3"></rect><text x="795" y="139.5" text-anchor="middle" fill="var(--teal)" font-size="8.3" font-weight="800">Coda 16p</text><rect x="837" y="198" width="46" height="32" rx="6" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect><text x="860" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">32p</text><line x1="883" y1="214" x2="900" y2="214" stroke="var(--teal)" stroke-width="1.6" marker-end="url(#me-teal)"></line><line x1="860" y1="198" x2="860" y2="154" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="835" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.3"></rect><text x="860" y="139.5" text-anchor="middle" fill="var(--teal)" font-size="8.3" font-weight="800">Coda 32p</text><rect x="902" y="198" width="46" height="32" rx="6" fill="var(--teal-bg)" stroke="var(--teal)" stroke-width="1.6"></rect><text x="925" y="218" text-anchor="middle" fill="var(--ink)" font-size="9.6" font-weight="800">64p</text><line x1="925" y1="198" x2="925" y2="154" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="3,2" marker-end="url(#me-up)"></line><rect x="900" y="122" width="50" height="28" rx="5" fill="var(--surf)" stroke="var(--teal)" stroke-width="1.3"></rect><text x="925" y="139.5" text-anchor="middle" fill="var(--teal)" font-size="8.3" font-weight="800">Coda 64p</text>
+
+    <!-- Detached tap explanation pill floating cleanly over tap arrows -->
+    <rect x="488" y="163" width="420" height="19" rx="9.5" fill="var(--surf)" fill-opacity="0.96" stroke="var(--line)" stroke-width="1.0"></rect>
+    <text x="698" y="175.5" text-anchor="middle" fill="var(--ink)" font-size="8.6" font-weight="700">detach() + immediate Coda backward → memory never stacks across 8 exits</text>
+
+    <rect x="448" y="246" width="504" height="70" rx="8" fill="var(--green-bg)" stroke="var(--green)" stroke-width="1.3"></rect>
+    <text x="700" y="268" text-anchor="middle" fill="var(--green)" font-size="10.1" font-weight="800">16-Pass Checkpoint Window + Pass-Boundary Checkpointing (22.2 GB VRAM)</text>
+    <text x="700" y="286" text-anchor="middle" fill="var(--ink)" font-size="9.2">Uses less memory up to 64 passes (22.2 GB) than standard 16-pass layer checkpointing (31.5 GB),</text>
+    <text x="700" y="302" text-anchor="middle" fill="var(--ink)" font-size="9.2">while directly supervising 2p readouts so they accurately filter draft tokens at inference.</text>
+  </svg>
+  <div class="bi2-me4-cap">
+    <strong>Figure 4.</strong> Random-depth loop sampling versus constant-memory multi-exit self-distillation at a matched 16.25-pass average budget. Detaching Coda readouts across eight scheduled exits lets each target pass supervise shallower passes in the same unroll without growing GPU memory.
+  </div>
+</div>
+
+<p><strong>Constant-memory multi-exit self-distillation</strong> uses the exact same stratified schedule of eight target depths—passes one, two, three, four, eight, sixteen, thirty-two, and sixty-four—at an identical average pass budget (Figure 4B). Instead of supervising only the final pass of each microbatch, it supervises every scheduled exit up to that target depth. To keep activation memory constant up to sixty-four passes, we bound Core backpropagation with a sixteen-pass checkpoint window using pass-boundary checkpointing. At each scheduled exit, we detach the running stream and backpropagate through Coda immediately so readout activations never stack in memory. Shallow chain-of-thought exits through pass four distill the three-pass 26.4B parent, while deeper exits drop parent clamping and teach shallower passes through downward self-distillation <span class="citation" data-cites="elr2026 fan2026loopsd"><a href="#ref-elr2026" role="doc-biblioref">[8]</a>, <a href="#ref-fan2026loopsd" role="doc-biblioref">[27]</a></span>. Separately, a sixteen-pass on-policy distillation branch <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[28]</a></span> continues from sixteen-pass multi-exit SFT to train <code>&lt;thinking&gt;</code> turn closure and our post-hoc halting probe (<a href="#appendix-surgery">Appendix A</a>; <a href="#appendix-kernels">Appendix B</a>). The training step below combines two outer runs, prompt-anchored lanes, and detached multi-exit readouts:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>EXITS <span class="op">=</span> (<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">8</span>, <span class="dv">16</span>, <span class="dv">32</span>, <span class="dv">64</span>)                                       <span class="co"># k_d stratified across 8 exits</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    kv_settled <span class="op">=</span> run_core_passes(x_pre, P<span class="op">=</span>k_d, kv_past<span class="op">=</span><span class="va">None</span>).kv_last      <span class="co"># [2, 12, B, T, D_kv]</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> r <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">2</span>):                                                        <span class="co"># 2 outer runs: writer -&gt; reader</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    x, H, tap_grads <span class="op">=</span> x_pre, init_hc4_lanes(x_pre), {}                    <span class="co"># H: [B, T, 4, D]</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, k_d <span class="op">+</span> <span class="dv">1</span>):</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        eta <span class="op">=</span> <span class="fl">1.0</span> <span class="cf">if</span> p <span class="op">&lt;=</span> <span class="dv">3</span> <span class="cf">else</span> (<span class="fl">3.0</span> <span class="op">/</span> p) <span class="op">**</span> <span class="fl">0.5</span>                         <span class="co"># late-pass step damping</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> pin_lane0_and_sinkhorn3x3(H, x_pre, phi<span class="op">=</span>fourier_log2(p))      <span class="co"># pin Lane 0; mix Lanes 1..3</span></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        x, H, K_p, V_p <span class="op">=</span> core_12L(x, H, kv_past<span class="op">=</span>kv_settled, phi<span class="op">=</span>fourier_log2(p), eta<span class="op">=</span>eta)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> r <span class="op">==</span> <span class="dv">1</span> <span class="kw">and</span> p <span class="kw">in</span> EXITS:</span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>            tap_grads[p] <span class="op">=</span> x.detach().requires_grad_(<span class="va">True</span>)                <span class="co"># detach [B, T, D] Coda tap</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="dv">0</span>:</span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>        kv_settled <span class="op">=</span> (K_p, V_p)                                           <span class="co"># live k_d-pass writer keys</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a>coda_immediate_backward_and_inject_grads(tap_grads, targets, teacher_3p_topk, k_d)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="controlled-component-ablations" class="level3">
+<h3 class="anchored" data-anchor-id="controlled-component-ablations">Controlled Component Ablations</h3>
+<p>Table 2 evaluates each training component in three controlled within-budget comparisons on the 3.29B Single-KV backbone. At our sixteen-pass budget with unconditioned four-lane residuals, <code>1 Outer Run</code>, <code>2 Outer Runs</code>, and <code>4 Outer Runs</code> vary how many outer loops run per step. At that same sixteen-pass budget and two outer runs, <code>1-Lane Residual</code> replaces the unconditioned four-lane stream with a single residual vector. Finally, at our doubled sixty-four-pass budget with pass-conditioned lanes and routers, <code>Random-Depth 64p</code> samples one exit per microbatch while <code>Multi-Exit Distill 64p</code> supervises all scheduled exits up to that depth. The rightmost column <code>Code-Math</code> summarizes overall reasoning quality by weighting peak <code>HumanEval+</code>, <code>MBPP+</code>, <code>GSM8K</code>, and <code>N-Hop-320</code> accuracy (<a href="#appendix-hyperparams">Appendix C</a>).</p>
 <table class="caption-top table">
 <caption><strong>Table 2.</strong> Controlled component-value ablations on 3.29B Inkling Baby 2 with a 1x Single-KV cache.</caption>
 <thead>
@@ -825,7 +1358,7 @@ body.quarto-dark .bi2-f1 {
 </thead>
 <tbody>
 <tr class="odd">
-<td>Uncond HC4 Outer-1</td>
+<td>1 Outer Run</td>
 <td style="text-align: right;">1.84M</td>
 <td style="text-align: right;">1</td>
 <td style="text-align: right;">1–16p</td>
@@ -838,7 +1371,7 @@ body.quarto-dark .bi2-f1 {
 <td class="grp-left" style="text-align: right;">0.1511</td>
 </tr>
 <tr class="even">
-<td>Uncond HC4 Outer-2</td>
+<td>2 Outer Runs</td>
 <td style="text-align: right;">1.84M</td>
 <td style="text-align: right;">2</td>
 <td style="text-align: right;">1–16p</td>
@@ -851,7 +1384,7 @@ body.quarto-dark .bi2-f1 {
 <td class="grp-left" style="text-align: right;">0.1848</td>
 </tr>
 <tr class="odd">
-<td>Uncond HC4 Outer-4</td>
+<td>4 Outer Runs</td>
 <td style="text-align: right;">1.84M</td>
 <td style="text-align: right;">4</td>
 <td style="text-align: right;">1–16p</td>
@@ -864,7 +1397,7 @@ body.quarto-dark .bi2-f1 {
 <td class="grp-left" style="text-align: right;">0.1701</td>
 </tr>
 <tr class="even" style="border-top: 1px solid #dfddd6;">
-<td>1-Lane HC1 Control</td>
+<td>1-Lane Residual</td>
 <td style="text-align: right;">1.84M</td>
 <td style="text-align: right;">2</td>
 <td style="text-align: right;">1–16p</td>
@@ -877,7 +1410,7 @@ body.quarto-dark .bi2-f1 {
 <td class="grp-left" style="text-align: right;">0.1958</td>
 </tr>
 <tr class="odd" style="border-top: 1.6px solid #9c9a92;">
-<td>Cond Stochastic 64p</td>
+<td>Random-Depth 64p</td>
 <td style="text-align: right;">3.69M</td>
 <td style="text-align: right;">2</td>
 <td style="text-align: right;">Sampled 1–64p</td>
@@ -890,10 +1423,10 @@ body.quarto-dark .bi2-f1 {
 <td class="grp-left" style="text-align: right;">0.2398</td>
 </tr>
 <tr class="even">
-<td>Multi-Exit Graft 64p</td>
+<td>Multi-Exit Distill 64p</td>
 <td style="text-align: right;">3.69M</td>
 <td style="text-align: right;">2</td>
-<td style="text-align: right;">All 1–64p</td>
+<td style="text-align: right;">Prefix 1–64p</td>
 <td style="text-align: right;">22.2 GB</td>
 <td class="grp-left" style="text-align: right;"><strong>0.761</strong></td>
 <td style="text-align: right;"><strong>9.8%</strong></td>
@@ -904,31 +1437,12 @@ body.quarto-dark .bi2-f1 {
 </tr>
 </tbody>
 </table>
-<p>Two unroll sweeps pass cross-token cache gradients through causal attention <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span>, substantially improving code generation over single-sweep replay. Four sweeps lower teacher-forced loss further <span class="citation" data-cites="dlsp2026"><a href="#ref-dlsp2026" role="doc-biblioref">[14]</a></span> but inflate activation memory without helping free generation, making two sweeps our default. Under three-pass teacher distillation, depth-blind four-lane mixing trails a single residual stream because lanes cannot specialize by pass. Zero-initializing pass-conditioned Fourier mixers and step damping preserves step-zero equivalence before sixty-four-pass self-distillation unlocks deeper exits across a doubled token budget. Using a sixteen-pass octave BPTT window with pass-boundary checkpointing cuts sixty-four-pass memory below sixteen-pass layer checkpointing, and multi-exit grafting beats stochastic depth sampling at matched compute.</p>
+<p>First, stepping from <code>1 Outer Run</code> to <code>2 Outer Runs</code> unfreezes late-pass KV writers across causal attention and substantially lifts coding and math accuracy. Running <code>4 Outer Runs</code> lowers teacher-forced loss slightly at much higher memory cost without improving free generation, making two outer runs our default. Second, without a pass-number signal under three-pass teacher distillation, unconditioned four-lane mixing trails <code>1-Lane Residual</code> because lanes cannot specialize by pass. Zero-initializing our pass-number Fourier mixers and step damping preserves exact step-zero equivalence before sixty-four-pass self-distillation unlocks the four lanes. Third, pass-boundary checkpointing over a sixteen-pass checkpoint window uses less GPU memory up to sixty-four passes than layer checkpointing at sixteen passes. At an identical average pass budget, <code>Multi-Exit Distill 64p</code> also outperforms <code>Random-Depth 64p</code>.</p>
 </section>
 </section>
-<section id="breaking-the-four-loop-wall-on-single-kv" class="level2">
-<h2 class="anchored" data-anchor-id="breaking-the-four-loop-wall-on-single-kv">Breaking the Four-Loop Wall on Single-KV</h2>
-<p>Scaling Single-KV recurrence past four passes requires separating prompt anchors from scratch memory, training late-pass cache writers, and supervising exits at constant memory.</p>
-<p><strong>Prelude-Anchored Four-Lane Highway and Pass-Conditioned Routing.</strong> Multi-lane Hyper-Connections <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[25]</a></span> were recently applied at loop boundaries in Hyperloop <span class="citation" data-cites="zeitoun2026hyperloop"><a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a></span>. Inside a twelve-layer looped MoE, a single residual vector forces intermediate scratch features to overwrite prompt clues <span class="citation" data-cites="huang2026loopedright"><a href="#ref-huang2026loopedright" role="doc-biblioref">[26]</a></span>. Each token therefore carries four residual lanes across Core passes, re-pinning the immutable Prelude output into <code>Lane 0</code> every pass. Lanes 1 through 3 evolve recurrent scratch state across passes without overwriting that prompt anchor. Both the cross-pass lane mixers and the twelve Core routers receive smooth log-depth Fourier features. After pass three, a gentle step-damping schedule shrinks updates across deeper passes so hidden states settle smoothly. A depth-conditioned readout pools the four lanes back into one residual stream whenever a token exits into Coda.</p>
-<p><strong>Two-Sweep Single-KV Writer Unrolling.</strong> Under Single-KV decoding, each token attends only to the settled final-pass keys and values of earlier tokens. During parallel training, a gradient-free warmup sweep first seeds final-pass Core key-value states across the sequence. A single differentiable sweep updates attention readers against frozen cache entries while leaving late-pass cache writers untrained. Holding the settled cache fixed within each pass loop, a second outer sweep <span class="citation" data-cites="bai2019deq geng2021phantom dlsp2026"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-dlsp2026" role="doc-biblioref">[14]</a>, <a href="#ref-geng2021phantom" role="doc-biblioref">[27]</a></span> routes reader gradients back into final-pass writers.</p>
-<p><strong>Constant-Memory Multi-Exit Grafting and Turn-Closure Distillation.</strong> Storing full activations across sixty-four unrolled Core passes would otherwise grow training memory linearly with loop depth. We bound Core memory with a sixteen-pass octave BPTT window and run Coda on detached intermediate exits to accumulate gradients immediately. Starting from our healed four-lane backbone, early exits distill the three-pass parent while deeper exits combine ground-truth loss with downward self-distillation <span class="citation" data-cites="elr2026 fan2026loopsd"><a href="#ref-elr2026" role="doc-biblioref">[8]</a>, <a href="#ref-fan2026loopsd" role="doc-biblioref">[28]</a></span>. On a parallel sixteen-pass branch, KL-gated on-policy distillation <span class="citation" data-cites="agarwal2024gkd"><a href="#ref-agarwal2024gkd" role="doc-biblioref">[29]</a></span> also trains turn closure before fitting our post-hoc halting probe (<a href="#appendix-kernels">Appendix B</a>).</p>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="cf">with</span> torch.no_grad():</span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    kv_settled <span class="op">=</span> run_core_passes(x_pre, P<span class="op">=</span><span class="dv">64</span>, kv_past<span class="op">=</span><span class="va">None</span>).kv_last       <span class="co"># [2, 12, B, T, D_kv]</span></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> r <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">2</span>):                                                        <span class="co"># two-sweep writer unroll</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    H, exit_cache <span class="op">=</span> init_hc4_lanes(x_pre), {}                             <span class="co"># H: [B, T, 4, D]</span></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> p <span class="kw">in</span> <span class="bu">range</span>(<span class="dv">1</span>, <span class="dv">65</span>):</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>        eta <span class="op">=</span> <span class="fl">1.0</span> <span class="cf">if</span> p <span class="op">&lt;=</span> <span class="dv">3</span> <span class="cf">else</span> (<span class="fl">3.0</span> <span class="op">/</span> p) <span class="op">**</span> <span class="fl">0.5</span>                         <span class="co"># late-pass step damping</span></span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>        H <span class="op">=</span> torch.cat([x_pre.unsqueeze(<span class="op">-</span><span class="dv">2</span>), H[..., <span class="dv">1</span>:, :]], dim<span class="op">=-</span><span class="dv">2</span>)       <span class="co"># re-pin Lane-0 anchor</span></span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>        H, K_p, V_p <span class="op">=</span> core_12L(H, kv_past<span class="op">=</span>kv_settled, phi<span class="op">=</span>fourier_log2(p), eta<span class="op">=</span>eta)</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>        <span class="cf">if</span> r <span class="op">==</span> <span class="dv">1</span> <span class="kw">and</span> p <span class="kw">in</span> SCHEDULED_EXITS:</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>            exit_cache[p] <span class="op">=</span> pool_hc4(H, phi<span class="op">=</span>fourier_log2(p))              <span class="co"># [B, T, D]</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> r <span class="op">==</span> <span class="dv">0</span>:</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>        kv_settled <span class="op">=</span> (K_p, V_p)                                           <span class="co"># live 64p writer bounce</span></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>loss <span class="op">=</span> detached_coda_multi_exit_downward_kl(exit_cache, targets, teacher_3p_topk)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-</section>
-<section id="inside-the-loops-and-why-recurrence-saturates-past-sixteen-passes" class="level2">
-<h2 class="anchored" data-anchor-id="inside-the-loops-and-why-recurrence-saturates-past-sixteen-passes">Inside the Loops and Why Recurrence Saturates Past Sixteen Passes</h2>
+<section id="why-free-generation-drops-at-32-to-64-passes" class="level2">
+<h2 class="anchored" data-anchor-id="why-free-generation-drops-at-32-to-64-passes">Why Free Generation Drops at 32 to 64 Passes</h2>
+<p>Once two outer runs train late-pass KV writers, deeper Core passes let the model work out deductions internally rather than emitting long repetitive chains of thought (Figure 5A). Yet free generation on lookup, word math, and coding drops when every generated word loops thirty-two or sixty-four times. Does that drop come from Single-KV cache degradation or from free generation itself? We answer this with four zero-training tests across one to sixty-four passes on our <code>Multi-Exit Distill 64p</code> checkpoint (Figure 5 and Table 3).</p>
 <style>
 .bi2-f2 {
   --bg: #fcfcfb;
@@ -1006,7 +1520,7 @@ body.quarto-dark .bi2-f2 {
 }
 </style>
 <div class="bi2-f2">
-  <svg viewbox="0 0 980 398" role="img" aria-label="Figure 2: Panel A plots verbal chain-of-thought contraction across 114 closed-8p GSM8K items from 161 to 89 tokens alongside free-generation accuracy peaking at 14.9% at 8 passes while the fixed-8p-scratchpad counterfactual remains flat at 14.9% through 64 passes with zero KV drift. Panel B plots hard-token NLL dropping -0.207 nats at 8 passes (318x filler) and cumulative distinct Core MoE experts climbing from 4.00 to 7.07 (8.11 on global layers) as 2-step limit cycles fall from 3.16% to 0.08%.">
+  <svg viewbox="0 0 980 398" role="img" aria-label="Figure 5: Panel A plots verbal chain-of-thought contraction across 114 closed-8p GSM8K items from 161 to 89 tokens alongside free-generation accuracy peaking at 14.9% at 8 passes while feeding the 8-pass thinking text back in remains flat at 14.9% through 64 passes with zero KV drift. Panel B plots hard-token NLL dropping -0.207 nats at 8 passes (318x filler) and cumulative distinct Core MoE experts climbing from 4.00 to 7.07 (8.11 on global layers) as 2-step limit cycles fall from 3.16% to 0.08%.">
     <line x1="496" y1="10" x2="496" y2="384" stroke="var(--line)" stroke-width="1.3" stroke-dasharray="5,4"></line>
 
     <!-- ==================== PANEL A ==================== -->
@@ -1064,23 +1578,13 @@ body.quarto-dark .bi2-f2 {
     <text x="516" y="282.0" text-anchor="middle" fill="var(--ink)" font-size="9.8" font-weight="700" transform="rotate(-90 516 282.0)">Experts / Layer</text>
   </svg>
   <div class="bi2-f2-cap">
-    <strong>Figure 2.</strong> Mechanistic probes across 1 to 64 recurrent passes. Holding the 8-pass verbal scratchpad fixed preserves 100% of solved math items out to 64 passes with zero answer-readout collapse, while recurrence concentrates NLL gains on high-surprisal tokens and recruits fresh MoE experts without router limit cycles.
+    <strong>Figure 5.</strong> Why free generation drops at 32 to 64 passes while Single-KV memory stays intact. Feeding the model its own 8-pass thinking text preserves every solved math answer out to 64 passes, while hard tokens capture virtually all log-likelihood gains and recruit fresh Core experts.
   </div>
 </div>
 
-<section id="chain-of-thought-contraction-with-accuracy-gain" class="level3">
-<h3 class="anchored" data-anchor-id="chain-of-thought-contraction-with-accuracy-gain">Chain-of-Thought Contraction With Accuracy Gain</h3>
-<p>Once two-sweep unrolling trains late-pass cache writers, latent recurrence replaces redundant verbal scratchpad tokens. Single-pass representations cannot sustain multi-step deduction and frequently stall in verbatim repetition loops. Deeper Core passes shrink generated math and coding traces substantially while raising clean turn closure and solution accuracy (Figure 2A).</p>
-</section>
-<section id="jacobian-lens-and-pass-conditioned-expert-recruitment" class="level3">
-<h3 class="anchored" data-anchor-id="jacobian-lens-and-pass-conditioned-expert-recruitment">Jacobian Lens and Pass-Conditioned Expert Recruitment</h3>
-<p>To inspect intermediate passes without auxiliary probe weights, we use a zero-training <strong>spiked-Jacobian lens</strong>. Spiking a target logit and running one backward product through Coda extracts its local readout direction in Core space. Projecting Core updates onto that direction tracks how early passes close the eight-pass logit gap before ultra-deep passes overshoot. Pass-conditioned Core routers also recruit fresh experts on later passes rather than reusing the same four experts every loop (Figure 2B). On multi-hop queries, dynamic expert recruitment unlocks over half of all Core parameters on global attention layers <span class="citation" data-cites="tian2026looptitan"><a href="#ref-tian2026looptitan" role="doc-biblioref">[30]</a></span>.</p>
-</section>
-<section id="four-probe-diagnosis-of-deep-loop-saturation" class="level3">
-<h3 class="anchored" data-anchor-id="four-probe-diagnosis-of-deep-loop-saturation">Four-Probe Diagnosis of Deep-Loop Saturation</h3>
-<p>Although sixty-four-pass training shifts peak accuracy to eight and sixteen passes, free generation degrades when every token loops thirty-two or sixty-four times. Table 3 summarizes four zero-training probes across one to sixty-four passes:</p>
+<p>On the 114 GSM8K problems where eight-pass generation closes its <code>&lt;thinking&gt;</code> block cleanly, <code>Free-Gen GSM8K-114</code> regenerates both the <code>&lt;thinking&gt;</code> chain of thought and the answer from scratch at each loop depth. By contrast, <code>Fixed-CoT GSM8K-114</code> feeds the model its own generated eight-pass <code>&lt;thinking&gt;</code> text and runs up to sixty-four passes only to decode the final answer. <code>Retained 8p Hits</code> tracks how many solved eight-pass problems remain solved. On teacher-forced reasoning text, <code>Hard-Token ΔNLL</code> and <code>Filler-Token ΔNLL</code> measure negative log-likelihood change relative to pass one on the hardest quarter of tokens versus easy filler words. Inside the Core loop, <code>Relative Step Norm</code> tracks pass-over-pass hidden update size. <code>Jacobian Logit Drift</code> spikes the eight-pass target logit through one backward Coda product to measure readout drift, while <code>Router Limit Cycle</code> measures two-pass expert oscillation.</p>
 <table class="caption-top table">
-<caption><strong>Table 3.</strong> Four-probe mechanistic diagnosis across 1 to 64 Core passes on Baby 2-64p Multi-Exit Graft.</caption>
+<caption><strong>Table 3.</strong> Four-probe mechanistic diagnosis across 1 to 64 Core passes on Baby 2-64p Multi-Exit Distill.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Diagnostic Metric</th>
@@ -1176,24 +1680,18 @@ body.quarto-dark .bi2-f2 {
 </tr>
 </tbody>
 </table>
-<p>Together, the four probes isolate why uniform ultra-deep looping saturates:</p>
+<p>Together, the four tests explain why uniform sixty-four-pass free generation drops:</p>
 <ul>
-<li><strong>Probe 3: No Single-KV collapse on fixed scratchpads.</strong> On the 114 GSM8K items with closed eight-pass scratchpads, sixty-four-pass answer decoding retains every solved problem without losing a single hit. Deep free-generation drops therefore come from autoregressive scratchpad drift and early turn truncation.</li>
-<li><strong>Probe 2: Sharp hard-versus-filler log-likelihood asymmetry.</strong> High-surprisal tokens capture virtually all deep-pass likelihood gains, whereas uniform sixty-four-pass looping slightly over-perturbs already settled filler words.</li>
-<li><strong>Probes 1 and 4: Contractive steps without router cycling.</strong> Step damping shrinks relative hidden updates smoothly and suppresses two-step expert oscillation, leaving only mild Jacobian logit overshoot past sixteen passes.</li>
+<li><strong>Single-KV memory stays intact at sixty-four passes.</strong> Feeding the model its own generated eight-pass <code>&lt;thinking&gt;</code> text and running sixty-four passes only to decode the final answer keeps every solved problem intact. Free-generation drops happen because looping every generated word sixty-four times cuts <code>&lt;thinking&gt;</code> chains short before all reasoning steps are written out.</li>
+<li><strong>Hard reasoning tokens capture nearly all deep-pass likelihood gains.</strong> High-surprisal deduction tokens improve sharply through eight and sixteen passes, whereas easy filler words gain almost nothing and drift slightly when forced through sixty-four loops.</li>
+<li><strong>Pass-aware routers unlock fresh experts without two-step cycling.</strong> Conditioning Core routers on pass number recruits over half of all experts on global attention layers <span class="citation" data-cites="tian2026looptitan"><a href="#ref-tian2026looptitan" role="doc-biblioref">[29]</a></span>, while step damping shrinks hidden updates smoothly with only mild late-pass logit overshoot.</li>
 </ul>
 </section>
-</section>
-<section id="lossless-adaptive-compute-via-speculative-pyramid-decoding" class="level2">
-<h2 class="anchored" data-anchor-id="lossless-adaptive-compute-via-speculative-pyramid-decoding">Lossless Adaptive Compute via Speculative Pyramid Decoding</h2>
-<section id="why-per-token-early-exit-corrupts-single-kv-and-how-dspark-restores-exactness" class="level3">
-<h3 class="anchored" data-anchor-id="why-per-token-early-exit-corrupts-single-kv-and-how-dspark-restores-exactness">Why Per-Token Early Exit Corrupts Single-KV and How DSpark Restores Exactness</h3>
-<p>Probe 2 motivates spending fewer passes on filler words and deeper passes on hard steps, yet per-token early exit <span class="citation" data-cites="schuster2022calm zhu2025ouro popescu2026halting"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[31]</a></span> corrupts Single-KV memory. Halting an easy context word after one or two passes freezes a shallow key-value vector permanently into the shared cache. Because late passes write essential cross-token relay features <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>, unsynchronized per-token halting cuts sixteen-pass multi-hop accuracy nearly in half (<a href="#appendix-surgery">Appendix A</a>).</p>
-<p>We replace shallow early-exit commits with <strong>DSpark</strong>, separating fast token drafting from full-depth Single-KV storage. A lightweight first-pass drafter proposes blocks of eight candidate tokens. Verifying a draft block in one parallel sweep leaves intra-block draft keys unsettled and causes minor multi-hop drift. Running a second parallel sweep settles full-depth keys first and restores exact flat and top-one multi-hop sequence parity. After validating two-sweep block parity with a neural drafter, we pair Baby 2 pyramids with zero-training context-suffix drafting chained at pass one.</p>
-</section>
-<section id="the-multi-rung-speculative-filtering-pyramid" class="level3">
-<h3 class="anchored" data-anchor-id="the-multi-rung-speculative-filtering-pyramid">The Multi-Rung Speculative Filtering Pyramid</h3>
-<p>Flat block verification still runs every target pass on draft candidates that fail immediately. Because multi-exit training aligns shallow readouts with the final exit, early passes can prune bad draft tails without altering the prefix (Figure 3A):</p>
+<section id="fast-and-compact-serving-pass-pyramids-and-8-bit-core-weights" class="level2">
+<h2 class="anchored" data-anchor-id="fast-and-compact-serving-pass-pyramids-and-8-bit-core-weights">Fast and Compact Serving: Pass Pyramids and 8-Bit Core Weights</h2>
+<section id="speculative-pass-pyramid-decoding-on-single-kv" class="level3">
+<h3 class="anchored" data-anchor-id="speculative-pass-pyramid-decoding-on-single-kv">Speculative Pass-Pyramid Decoding on Single-KV</h3>
+<p>Because easy filler words gain almost nothing from deep looping, it is tempting to stop easy words after pass one or two <span class="citation" data-cites="schuster2022calm zhu2025ouro popescu2026halting"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[30]</a></span>. On a Single-KV cache, however, stopping an easy word at pass one writes an unfinished key-value entry permanently into shared memory. Because later tokens rely on late-pass KV features for multi-hop lookup <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>, unsynchronized per-token early stopping cuts sixteen-pass multi-hop accuracy nearly in half (<a href="#appendix-surgery">Appendix A</a>).</p>
 <style>
 .bi2-f3 {
   --bg: #fcfcfb;
@@ -1271,7 +1769,7 @@ body.quarto-dark .bi2-f3 {
 }
 </style>
 <div class="bi2-f3">
-  <svg viewbox="0 0 980 404" role="img" aria-label="Figure 3: Panel A illustrates the 7-rung prefix-invariant speculative filtering pyramid chopping rejected draft tails at 1p and 2p while committing accepted tokens at full target depth into 1x Single-KV via Two-Sweep Pyramid with 0.0% false accepts. Panel B shows the measured 2-sweep survivor waterfall dropping from 9.20 to 3.19 tokens at 2p and cutting core verification passes by 68.3% to 73.3%.">
+  <svg viewbox="0 0 980 404" role="img" aria-label="Figure 6: Panel A illustrates the 7-rung prefix-invariant speculative filtering pyramid chopping rejected draft tails at 1p and 2p while committing accepted tokens at full target depth into 1x Single-KV via Two-Sweep Pyramid with 0.0% false accepts. Panel B shows the measured 2-sweep survivor waterfall dropping from 9.20 to 3.19 tokens at 2p and cutting core verification passes by 68.3% to 73.3%.">
     <defs>
       <marker id="f3-green" viewbox="0 0 10 10" refx="8.8" refy="5" markerwidth="6.2" markerheight="6.2" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--green)"></path></marker>
       <marker id="f3-teal" viewbox="0 0 10 10" refx="8.8" refy="5" markerwidth="6.2" markerheight="6.2" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"></path></marker>
@@ -1319,10 +1817,11 @@ body.quarto-dark .bi2-f3 {
     <text x="604.0" y="263" text-anchor="end" fill="var(--ink)" font-size="9.6" font-weight="700">64p 2-Sweep</text><rect x="612.0" y="246" width="228.6" height="12" rx="3" fill="var(--slate)" fill-opacity="0.45" stroke="var(--slate)" stroke-width="1.0"></rect><text x="845.6" y="255.8" fill="var(--muted)" font-size="8.9" font-weight="600">Flat: 647.7</text><rect x="612.0" y="261" width="61.1" height="12" rx="3" fill="var(--teal)" fill-opacity="0.85" stroke="var(--teal)" stroke-width="1.0"></rect><text x="678.1" y="270.8" fill="var(--teal)" font-size="9.2" font-weight="800">Pyramid: 173.0 · 73.3% fewer passes · 1.37×</text><text x="604.0" y="311" text-anchor="end" fill="var(--ink)" font-size="9.6" font-weight="700">32p 2-Sweep</text><rect x="612.0" y="294" width="94.3" height="12" rx="3" fill="var(--slate)" fill-opacity="0.45" stroke="var(--slate)" stroke-width="1.0"></rect><text x="711.3" y="303.8" fill="var(--muted)" font-size="8.9" font-weight="600">Flat: 267.1</text><rect x="612.0" y="309" width="29.9" height="12" rx="3" fill="var(--teal)" fill-opacity="0.85" stroke="var(--teal)" stroke-width="1.0"></rect><text x="646.9" y="318.8" fill="var(--teal)" font-size="9.2" font-weight="800">Pyramid: 84.8 · 68.3% fewer passes · 1.56×</text><text x="604.0" y="359" text-anchor="end" fill="var(--ink)" font-size="9.6" font-weight="700">16p 2-Sweep</text><rect x="612.0" y="342" width="52.0" height="12" rx="3" fill="var(--slate)" fill-opacity="0.45" stroke="var(--slate)" stroke-width="1.0"></rect><text x="669.0" y="351.8" fill="var(--muted)" font-size="8.9" font-weight="600">Flat: 147.2</text><rect x="612.0" y="357" width="16.4" height="12" rx="3" fill="var(--teal)" fill-opacity="0.85" stroke="var(--teal)" stroke-width="1.0"></rect><text x="633.4" y="366.8" fill="var(--teal)" font-size="9.2" font-weight="800">Pyramid: 46.5 · 68.4% fewer passes · 1.29×</text>
   </svg>
   <div class="bi2-f3-cap">
-    <strong>Figure 3.</strong> Prefix-invariant speculative pyramid decoding on a 1× Single-KV cache. Early rungs prune rejected draft tails while every accepted token completes all target passes before committing its Single-KV entry.
+    <strong>Figure 6.</strong> Speculative pass-pyramid decoding on a 1× Single-KV cache. Early passes discard bad draft tails while every accepted token completes all target passes before writing its Single-KV entry.
   </div>
 </div>
 
+<p>Instead of writing shallow KV vectors, our <strong>DSpark</strong> speculative pass pyramid separates fast token drafting from full-depth Single-KV storage (Figure 6A). Pass one chains eight-token context-suffix draft blocks whenever three or more predictions agree, evaluating roughly nine candidate tokens per round. Because multi-exit self-distillation aligns early readouts with the final exit, checking top-four agreement at pass two and later power-of-two rungs discards most bad draft tails early (Figure 6B). Verifying surviving draft tokens in one parallel sweep still leaves within-block draft keys unsettled. Running two sweeps over the surviving tokens settles full-depth keys first so every accepted token writes an exact Single-KV entry with zero false accepts:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> pyramid_verify_block(cand_ids, kv_cache, P, k_relax<span class="op">=</span><span class="dv">4</span>, two_sweep<span class="op">=</span><span class="va">False</span>):</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co"># cand_ids: [1, L0] anchor + chained draft IDs; early rungs chop bad draft tails</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    H_pre <span class="op">=</span> prelude_6L(cand_ids, kv_cache)                              <span class="co"># [1, L0, D]</span></span>
@@ -1337,7 +1836,7 @@ body.quarto-dark .bi2-f3 {
 <span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    logits <span class="op">=</span> coda_readout(H, P)                                         <span class="co"># [1, L_surv, V]</span></span>
 <span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    n_acc <span class="op">=</span> longest_topk_prefix_match(cand_ids[:, <span class="dv">1</span>:], logits[:, :<span class="op">-</span><span class="dv">1</span>], k<span class="op">=</span><span class="dv">1</span>)</span>
 <span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> commit_settled_single_kv(cand_ids[:, :n_acc <span class="op">+</span> <span class="dv">1</span>], kv_cache, kv_step[:, :n_acc <span class="op">+</span> <span class="dv">1</span>], logits[:, n_acc])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Multi-exit training and test-time pyramid filtering play complementary roles. Shallow second-pass readouts prune most rejected draft tokens early, while full-depth final verification guarantees zero false accepts (Figure 3B). Table 4 evaluates sixteen-pass decoding on our sixteen-pass multi-exit SFT checkpoint and deeper pyramids on our sixty-four-pass checkpoint. At sixty-four passes, flat two-sweep verification runs slower than serial decoding because every rejected draft token repeats two full sweeps. Two-sweep top-four pyramids cut verification passes by over two-thirds with zero false accepts, restoring net speedups and exact thirty-two to sixty-four pass multi-hop parity.</p>
+<p>Table 4 compares <code>Serial</code> one-token-at-a-time decoding against <code>Flat</code> block verification and <code>Pyramid</code> top-four tail pruning under <code>1-Sweep</code> and <code>2-Sweep</code> verification on an NVIDIA L4 GPU. Sixteen-pass rows evaluate our sixteen-pass multi-exit SFT checkpoint, while thirty-two-pass and sixty-four-pass rows evaluate our sixty-four-pass checkpoint. At sixty-four passes, <code>Flat 2-Sweep</code> runs slower than serial decoding because rejected draft tokens repeat two full sweeps. <code>Pyramid 2-Sweep</code> cuts verification passes by over two-thirds, restoring net speedups with zero false accepts and exact multi-hop parity.</p>
 <table class="caption-top table">
 <caption><strong>Table 4.</strong> Multi-rung top-four speculative pyramid decoding vs serial and flat verification on NVIDIA L4.</caption>
 <thead>
@@ -1398,6 +1897,15 @@ body.quarto-dark .bi2-f3 {
 <td style="text-align: right;"><strong>1.29×</strong></td>
 </tr>
 <tr class="even" style="border-top: 1px solid #dfddd6;">
+<td>32p Serial</td>
+<td style="text-align: right;">1.00 → 1.00 → 1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">32.0</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">0.0%</td>
+<td style="text-align: right;">1.00×</td>
+</tr>
+<tr class="odd">
 <td>32p Flat 1-Sweep</td>
 <td style="text-align: right;">9.33 → 9.07 → 9.07</td>
 <td style="text-align: right;">2.19</td>
@@ -1406,7 +1914,7 @@ body.quarto-dark .bi2-f3 {
 <td style="text-align: right;">0.0%</td>
 <td style="text-align: right;">2.10×</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>32p Pyramid 1-Sweep</td>
 <td style="text-align: right;">9.32 → 3.33 → 2.98</td>
 <td style="text-align: right;">2.17</td>
@@ -1415,7 +1923,7 @@ body.quarto-dark .bi2-f3 {
 <td style="text-align: right;"><strong>0.0%</strong></td>
 <td style="text-align: right;"><strong>2.07×</strong></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>32p Flat 2-Sweep</td>
 <td style="text-align: right;">9.43 → 9.19 → 9.19</td>
 <td style="text-align: right;">2.20</td>
@@ -1424,7 +1932,7 @@ body.quarto-dark .bi2-f3 {
 <td style="text-align: right;">0.0%</td>
 <td style="text-align: right;">1.07×</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>32p Pyramid 2-Sweep</td>
 <td style="text-align: right;">9.42 → 3.49 → 3.15</td>
 <td style="text-align: right;">2.24</td>
@@ -1433,7 +1941,16 @@ body.quarto-dark .bi2-f3 {
 <td style="text-align: right;"><strong>0.0%</strong></td>
 <td style="text-align: right;"><strong>1.56×</strong></td>
 </tr>
-<tr class="even" style="border-top: 1px solid #dfddd6;">
+<tr class="odd" style="border-top: 1px solid #dfddd6;">
+<td>64p Serial</td>
+<td style="text-align: right;">1.00 → 1.00 → 1.00</td>
+<td style="text-align: right;">1.00</td>
+<td style="text-align: right;">64.0</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">0.0%</td>
+<td style="text-align: right;">1.00×</td>
+</tr>
+<tr class="even">
 <td>64p Flat 1-Sweep</td>
 <td style="text-align: right;">9.17 → 8.93 → 8.93</td>
 <td style="text-align: right;">1.82</td>
@@ -1472,10 +1989,9 @@ body.quarto-dark .bi2-f3 {
 </tbody>
 </table>
 </section>
-</section>
-<section id="core-sensitive-loop-quantization-and-fast-straggler-decay-kernels" class="level2">
-<h2 class="anchored" data-anchor-id="core-sensitive-loop-quantization-and-fast-straggler-decay-kernels">Core-Sensitive Loop Quantization and Fast Straggler-Decay Kernels</h2>
-<p>Long-context deployment requires compressing both expert weights and key-value memory without compounding recurrent error across passes. We evaluate mixed four-bit <code>NVFP4</code> with adaptive block scaling <span class="citation" data-cites="fouroversix2025"><a href="#ref-fouroversix2025" role="doc-biblioref">[32]</a></span> and eight-bit <code>MXFP8</code> quantization <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a></span> across one to sixty-four passes on our sixty-four-pass checkpoint. Table 5 compares sixteen-bit <code>Q0</code>, uniform four-bit <code>Q1</code>, selective four-bit <code>Q2</code>, eight-bit cache <code>Q3</code>, and eight-bit Core <code>Q2b</code> at 128K context.</p>
+<section id="eight-bit-core-weights-and-eight-bit-single-kv-caching" class="level3">
+<h3 class="anchored" data-anchor-id="eight-bit-core-weights-and-eight-bit-single-kv-caching">Eight-Bit Core Weights and Eight-Bit Single-KV Caching</h3>
+<p>Serving long contexts on compact GPUs requires compressing both model weights and Single-KV memory without compounding rounding errors across sixty-four passes. Using adaptive four-bit <code>NVFP4</code> <span class="citation" data-cites="fouroversix2025"><a href="#ref-fouroversix2025" role="doc-biblioref">[31]</a></span> and eight-bit <code>MXFP8</code> block quantization <span class="citation" data-cites="tinker2026inkling2mini"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a></span>, we test five precision layouts on our sixty-four-pass checkpoint across 128K-token KV budgets (Figure 7 and Table 5). Starting from sixteen-bit <code>Q0 BF16 Reference</code>, <code>Q1 Uniform 4-Bit</code> quantizes attention, low-rank SVD adapters, and all twenty-four MoE layers to naive four-bit weights. <code>Q2 Selective NVFP4</code> keeps non-MoE pathways in higher precision, uses adaptive four-bit <code>NVFP4</code> on layers zero through nineteen MoE experts, and keeps the final four Coda MoE layers in eight-bit <code>MXFP8</code>. <code>Q3 MXFP8 KV</code> stores the Single-KV cache in eight-bit <code>MXFP8</code> on top of <code>Q2</code>. Finally, <code>Q2b MXFP8 Core</code> promotes the twelve looped Core MoE layers from four-bit to eight-bit <code>MXFP8</code> on top of <code>Q2</code>, leaving Prelude and early Coda experts in four-bit precision.</p>
 <style>
 .bi2-f4 {
   --bg: #fcfcfb;
@@ -1553,7 +2069,7 @@ body.quarto-dark .bi2-f4 {
 }
 </style>
 <div class="bi2-f4">
-  <svg viewbox="0 0 980 398" role="img" aria-label="Figure 4: Panel A compares 64-pass Top-1 agreement, live N-Hop-320 accuracy, and 1 to 64 pass teacher-forced KL across Q0, Q2, Q3, and Q2b on Baby 2-64p Multi-Exit Graft, showing zero extra KV drift from MXFP8 Single-KV (0.0681 vs 0.0682 nats at 64p, both 70.9% N-Hop-320) while promoting 12 Core MoE layers to MXFP8 in Q2b keeps 96.7% 64-pass Top-1 agreement (72.2% vs 72.5% N-Hop-320) and 0.0141 nats KL. Panel B plots 4K to 128K context KV-cache memory scaling from 18.97 GB (16p Per-Loop BF16) down to 1.15 GB (1x Single-KV MXFP8 Q3, 16.5x smaller).">
+  <svg viewbox="0 0 980 398" role="img" aria-label="Figure 7: Panel A compares 64-pass Top-1 agreement, live N-Hop-320 accuracy, and 1 to 64 pass teacher-forced KL across Q0, Q2, Q3, and Q2b on Baby 2-64p Multi-Exit Graft, showing zero extra KV drift from MXFP8 Single-KV (0.0681 vs 0.0682 nats at 64p, both 70.9% N-Hop-320) while promoting 12 Core MoE layers to MXFP8 in Q2b keeps 96.7% 64-pass Top-1 agreement (72.2% vs 72.5% N-Hop-320) and 0.0141 nats KL. Panel B plots 4K to 128K context KV-cache memory scaling from 18.97 GB (16p Per-Loop BF16) down to 1.15 GB (1x Single-KV MXFP8 Q3, 16.5x smaller).">
     <defs>
       <marker id="f4-teal" viewbox="0 0 10 10" refx="8.5" refy="5" markerwidth="6" markerheight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--teal)"></path></marker>
     </defs>
@@ -1611,7 +2127,7 @@ body.quarto-dark .bi2-f4 {
     <text x="516" y="203.0" text-anchor="middle" fill="var(--ink)" font-size="10.3" font-weight="700" transform="rotate(-90 516 203.0)">KV-Cache Memory (GB, log scale)</text>
   </svg>
   <div class="bi2-f4-cap">
-    <strong>Figure 4.</strong> Loop-aware weight quantization and Single-KV memory scaling in 3.29B Inkling Baby 2. Eight-bit Single-KV caching adds zero multi-pass KL drift across context lengths, while eight-bit Core experts preserve sixteen-bit live accuracy.
+    <strong>Figure 7.</strong> Weight quantization and Single-KV memory scaling across 1 to 64 passes. Eight-bit Single-KV caching adds zero multi-pass KL drift across context lengths, while eight-bit Core weights preserve sixteen-bit accuracy.
   </div>
 </div>
 
@@ -1662,7 +2178,7 @@ body.quarto-dark .bi2-f4 {
 <td style="text-align: right;">0.0829</td>
 <td style="text-align: right;">0.0682</td>
 <td style="text-align: right;">92.5%</td>
-<td class="grp-left" style="text-align: right;">70.9%</td>
+<td style="text-align: right;">70.9%</td>
 </tr>
 <tr class="even">
 <td>Q3 MXFP8 KV</td>
@@ -1688,17 +2204,15 @@ body.quarto-dark .bi2-f4 {
 </tr>
 </tbody>
 </table>
-<p>Figure 4 and Table 5 expose a clear precision split between the settled KV cache and the looped Core. Because contractive lane mixing and step damping shrink late updates, quantization divergence never explodes across sixty-four passes and slightly contracts past pass thirty-two. Storing settled Single-KV vectors in eight-bit <code>MXFP8</code> adds zero recurrent drift through sixty-four passes while halving long-context cache memory. Conversely, the twelve Core expert layers iterate up to sixty-four times per token, so keeping only those twelve Core layers in eight-bit precision preserves sixteen-bit accuracy. For deployment, block-sparse FlexAttention <span class="citation" data-cites="dong2024flexattention"><a href="#ref-dong2024flexattention" role="doc-biblioref">[33]</a></span> and batched MoE dispatch speed up packed prefill, while CUDAGraph compaction removes straggler waste during decoding <span class="citation" data-cites="yang2026flashloop schwethelm2026cdb"><a href="#ref-yang2026flashloop" role="doc-biblioref">[34]</a>, <a href="#ref-schwethelm2026cdb" role="doc-biblioref">[35]</a></span> (<a href="#appendix-kernels">Appendix B</a>).</p>
+<p>Figure 7 and Table 5 show why settled Single-KV entries and looped Core weights tolerate very different bit-widths. Because settled Single-KV vectors are written once per token after looping finishes, storing the cache in eight-bit <code>MXFP8</code> halves 128K cache memory while adding zero extra KL drift through sixty-four passes. Conversely, the twelve Core expert layers run up to sixty-four times per token. Promoting those twelve looped Core expert layers from four-bit to eight-bit weights recovers nearly all sixteen-bit accuracy. For low-latency serving on NVIDIA L4, block-sparse FlexAttention <span class="citation" data-cites="dong2024flexattention"><a href="#ref-dong2024flexattention" role="doc-biblioref">[32]</a></span> and zero-sync batched MoE dispatch speed up packed prefill. Multi-bucket CUDAGraph compaction also eliminates straggler waste as finished sequences exit a decode batch <span class="citation" data-cites="yang2026flashloop schwethelm2026cdb"><a href="#ref-yang2026flashloop" role="doc-biblioref">[33]</a>, <a href="#ref-schwethelm2026cdb" role="doc-biblioref">[34]</a></span> (<a href="#appendix-kernels">Appendix B</a>).</p>
 </section>
-<section id="related-work" class="level2">
-<h2 class="anchored" data-anchor-id="related-work">Related Work</h2>
-<p><strong>Looped Architectures, Multi-Lane Residuals, and MoE Recurrence.</strong> Looped Transformers scale test-time compute by iterating shared layers in place <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro le2026survey"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-saunshi2025looped" role="doc-biblioref">[36]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[37]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[38]</a></span>. Recent designs emphasize Prelude-Core-Coda separation and first-pass anchoring <span class="citation" data-cites="huang2026loopedright huang2026doneright2 prairie2026parcae"><a href="#ref-huang2026loopedright" role="doc-biblioref">[26]</a>, <a href="#ref-huang2026doneright2" role="doc-biblioref">[39]</a>, <a href="#ref-prairie2026parcae" role="doc-biblioref">[40]</a></span>, loop residuals in LoopRes <span class="citation" data-cites="zhao2026loopres"><a href="#ref-zhao2026loopres" role="doc-biblioref">[41]</a></span> and Sabi-Noema-1.5 <span class="citation" data-cites="sabi2026noema15"><a href="#ref-sabi2026noema15" role="doc-biblioref">[42]</a></span>, and sparse MoE revisitation <span class="citation" data-cites="he2026loom lee2026sparselayers tian2026looptitan"><a href="#ref-tian2026looptitan" role="doc-biblioref">[30]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[43]</a>, <a href="#ref-lee2026sparselayers" role="doc-biblioref">[44]</a></span>. Most closely related, Hyperloop <span class="citation" data-cites="zeitoun2026hyperloop"><a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a></span> combines a Begin-Middle-End looped Transformer with multi-lane Hyper-Connections <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[25]</a></span> at loop boundaries and tests weight quantization. We extend cross-pass multi-lane highways to sparse MoEs by re-pinning <code>Lane 0</code> to the Prelude with log-depth Fourier mixing and step damping. We also separate quantization sensitivity between looped Core experts and the settled Single-KV cache.</p>
-<p><strong>Single-KV Backpropagation and Elastic Deep-Loop Distillation.</strong> Caching only final-pass keys avoids Per-Loop KV bloat, but single-pass KV Replay <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span> starves late-loop writers of cross-token gradients. Concurrent DLSP <span class="citation" data-cites="dlsp2026"><a href="#ref-dlsp2026" role="doc-biblioref">[14]</a></span> and cover-text studies <span class="citation" data-cites="cases2026cover"><a href="#ref-cases2026cover" role="doc-biblioref">[45]</a></span> adapt equilibrium phantom unrolling <span class="citation" data-cites="bai2019deq geng2021phantom"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-geng2021phantom" role="doc-biblioref">[27]</a></span> to dense Single-KV models. Elastic models such as Dory 2.0 <span class="citation" data-cites="nvidia2026dory2 elr2026 fishman2026dory"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-elr2026" role="doc-biblioref">[8]</a>, <a href="#ref-fishman2026dory" role="doc-biblioref">[46]</a></span> and OmegaLoop <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> instead train four-loop checkpoints on Per-Loop KV caches via self-distillation <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[28]</a></span> or stochastic loop sampling. Switching Dory 2.0 to last-loop KV only at inference noticeably hurts four-loop accuracy. Our sixty-four-pass recipe pairs two-sweep Single-KV unrolling with detached multi-exit grafting, outperforming stochastic loop sampling past four passes.</p>
-<p><strong>Adaptive Halting, Self-Speculation, and Looped Compression.</strong> Early-exit gates <span class="citation" data-cites="graves2016act schuster2022calm fu2025tah popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[31]</a>, <a href="#ref-graves2016act" role="doc-biblioref">[47]</a>, <a href="#ref-fu2025tah" role="doc-biblioref">[48]</a></span> save FLOPs on easy words, but skipping late passes corrupts downstream KV features <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>. Self-speculation from pass one appears in two-stage four-pass cascades <span class="citation" data-cites="omegaloop2026 nvidia2026dory2"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> and KV-sharing schemes <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[49]</a></span>. Our multi-rung speculative pyramid scales self-drafting to sixty-four passes on Single-KV with zero false accepts and exact two-sweep KV commits. Finally, pretrained compression spans dense pruning (Minitron <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[3]</a></span>, Accidental-60M <span class="citation" data-cites="rauba2026accidental60m"><a href="#ref-rauba2026accidental60m" role="doc-biblioref">[50]</a></span>), one-shot MoE pruning (REAP <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[4]</a></span>), and sub-two-bit full-expert quantization (Neutrino-2 <span class="citation" data-cites="fermion2026neutrino2"><a href="#ref-fermion2026neutrino2" role="doc-biblioref">[24]</a></span>). We instead pair static expert shedding with low-rank Ridge-SVD recovery to isolate a compact Single-KV reasoning engine.</p>
 </section>
-<section id="limitations-and-future-work" class="level2">
-<h2 class="anchored" data-anchor-id="limitations-and-future-work">Limitations and Future Work</h2>
-<p>Shedding most routed experts with under ten million recovery tokens trades away closed-book trivia and library idioms relative to multi-trillion-token baselines <span class="citation" data-cites="nvidia2026dory2 tinker2026inkling2mini fermion2026neutrino2"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a>, <a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-fermion2026neutrino2" role="doc-biblioref">[24]</a></span>. Furthermore, although Probe 3 rules out Single-KV collapse on fixed scratchpads at sixty-four passes, uniform deep generation still truncates verbal thoughts early. Two direct extensions follow from these findings. First, token-selective schedules can reserve deep passes for high-entropy reasoning tokens while running shallow passes plus late-pass KV write-back on filler words. That selective schedule would focus deep compute on hard deductions without drifting on long verbal scratchpads. Second, applying our four-lane Single-KV multi-exit recipe to unpruned Inkling-2-Mini before eight-bit Core quantization will unite full factual memory with elastic recurrence.</p>
+<section id="related-work-and-next-steps" class="level2">
+<h2 class="anchored" data-anchor-id="related-work-and-next-steps">Related Work and Next Steps</h2>
+<p><strong>Looped Architectures, Multi-Lane Residuals, and MoE Recurrence.</strong> Looped Transformers scale test-time compute by running shared layers repeatedly in place <span class="citation" data-cites="saunshi2025looped geiping2025huginn zhu2025ouro le2026survey"><a href="#ref-zhu2025ouro" role="doc-biblioref">[10]</a>, <a href="#ref-saunshi2025looped" role="doc-biblioref">[35]</a>, <a href="#ref-geiping2025huginn" role="doc-biblioref">[36]</a>, <a href="#ref-le2026survey" role="doc-biblioref">[37]</a></span>. Recent work highlights Prelude-Core-Coda separation and first-pass anchoring <span class="citation" data-cites="huang2026loopedright huang2026doneright2 prairie2026parcae"><a href="#ref-huang2026loopedright" role="doc-biblioref">[25]</a>, <a href="#ref-huang2026doneright2" role="doc-biblioref">[38]</a>, <a href="#ref-prairie2026parcae" role="doc-biblioref">[39]</a></span>, loop residuals in LoopRes <span class="citation" data-cites="zhao2026loopres"><a href="#ref-zhao2026loopres" role="doc-biblioref">[40]</a></span> and Sabi-Noema-1.5 <span class="citation" data-cites="sabi2026noema15"><a href="#ref-sabi2026noema15" role="doc-biblioref">[41]</a></span>, and sparse MoE expert revisitation in Loom, Sparse-Layers, and LoopTitan <span class="citation" data-cites="he2026loom lee2026sparselayers tian2026looptitan"><a href="#ref-tian2026looptitan" role="doc-biblioref">[29]</a>, <a href="#ref-he2026loom" role="doc-biblioref">[42]</a>, <a href="#ref-lee2026sparselayers" role="doc-biblioref">[43]</a></span>. Most closely related, Hyperloop <span class="citation" data-cites="zeitoun2026hyperloop"><a href="#ref-zeitoun2026hyperloop" role="doc-biblioref">[16]</a></span> pairs a Begin-Middle-End looped Transformer with multi-lane Hyper-Connections <span class="citation" data-cites="zhu2025hc deepseek2025mhc"><a href="#ref-zhu2025hc" role="doc-biblioref">[15]</a>, <a href="#ref-deepseek2025mhc" role="doc-biblioref">[26]</a></span> at loop boundaries and evaluates weight quantization. We extend cross-pass multi-lane residuals to sparse MoEs by re-pinning <code>Lane 0</code> to the Prelude every pass with pass-number Fourier mixing and step damping. We also separate precision budgets between eight-bit Core weights and eight-bit Single-KV memory.</p>
+<p><strong>Single-KV Training and Deep-Loop Self-Distillation.</strong> Storing only final-pass keys avoids Per-Loop KV bloat, yet single-run KV Replay <span class="citation" data-cites="kvreplay2026"><a href="#ref-kvreplay2026" role="doc-biblioref">[6]</a></span> leaves late-pass KV writers frozen across tokens. Concurrent DLSP <span class="citation" data-cites="dlsp2026"><a href="#ref-dlsp2026" role="doc-biblioref">[14]</a></span> and cover-text studies <span class="citation" data-cites="cases2026cover"><a href="#ref-cases2026cover" role="doc-biblioref">[44]</a></span> adapt fixed-point phantom unrolling <span class="citation" data-cites="bai2019deq geng2021phantom"><a href="#ref-bai2019deq" role="doc-biblioref">[13]</a>, <a href="#ref-geng2021phantom" role="doc-biblioref">[24]</a></span> to dense Single-KV models. Elastic models such as Dory 2.0 <span class="citation" data-cites="nvidia2026dory2 elr2026 fishman2026dory"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-elr2026" role="doc-biblioref">[8]</a>, <a href="#ref-fishman2026dory" role="doc-biblioref">[45]</a></span> and OmegaLoop <span class="citation" data-cites="omegaloop2026"><a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> instead train four-loop checkpoints on Per-Loop KV caches using self-distillation <span class="citation" data-cites="fan2026loopsd"><a href="#ref-fan2026loopsd" role="doc-biblioref">[27]</a></span> or random-depth sampling, and lose accuracy when switched to last-loop KV at inference. Our sixty-four-pass recipe pairs two outer Single-KV training runs with constant-memory multi-exit self-distillation, outperforming random-depth sampling past four passes.</p>
+<p><strong>Self-Speculation and Pretrained MoE Compression.</strong> Per-token early-exit gates <span class="citation" data-cites="graves2016act schuster2022calm fu2025tah popescu2026halting"><a href="#ref-popescu2026halting" role="doc-biblioref">[11]</a>, <a href="#ref-schuster2022calm" role="doc-biblioref">[30]</a>, <a href="#ref-graves2016act" role="doc-biblioref">[46]</a>, <a href="#ref-fu2025tah" role="doc-biblioref">[47]</a></span> save compute on easy words, yet skipping late passes writes unfinished features into shared KV memory <span class="citation" data-cites="zhu2026lateloopkv"><a href="#ref-zhu2026lateloopkv" role="doc-biblioref">[12]</a></span>. Self-speculation from pass one appears in two-stage four-pass cascades <span class="citation" data-cites="omegaloop2026 nvidia2026dory2"><a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-omegaloop2026" role="doc-biblioref">[9]</a></span> and KV-sharing schemes <span class="citation" data-cites="prairie2026benice"><a href="#ref-prairie2026benice" role="doc-biblioref">[48]</a></span>. Our speculative pass pyramid scales self-drafting to sixty-four passes on Single-KV by filtering bad draft tails at pass two and running two sweeps over survivors for exact KV writes. Finally, pretrained compression spans dense pruning in Minitron <span class="citation" data-cites="muralidharan2024minitron"><a href="#ref-muralidharan2024minitron" role="doc-biblioref">[3]</a></span> and Accidental-60M <span class="citation" data-cites="rauba2026accidental60m"><a href="#ref-rauba2026accidental60m" role="doc-biblioref">[49]</a></span> as well as one-shot MoE pruning in REAP <span class="citation" data-cites="lasby2025reap"><a href="#ref-lasby2025reap" role="doc-biblioref">[4]</a></span>. Sub-two-bit quantization in Neutrino-2 <span class="citation" data-cites="fermion2026neutrino2"><a href="#ref-fermion2026neutrino2" role="doc-biblioref">[50]</a></span> instead retains all routed experts to preserve static factual recall, whereas we shed static experts with Ridge-SVD recovery to isolate a Single-KV reasoning core.</p>
+<p><strong>Limitations and Next Steps.</strong> Pruning most static experts with under ten million recovery tokens intentionally trades away closed-book trivia and library recall relative to full-expert models <span class="citation" data-cites="nvidia2026dory2 tinker2026inkling2mini fermion2026neutrino2"><a href="#ref-tinker2026inkling2mini" role="doc-biblioref">[1]</a>, <a href="#ref-nvidia2026dory2" role="doc-biblioref">[7]</a>, <a href="#ref-fermion2026neutrino2" role="doc-biblioref">[50]</a></span>. Furthermore, while feeding fixed eight-pass <code>&lt;thinking&gt;</code> text proves that Single-KV memory stays intact at sixty-four passes, looping every generated word sixty-four times still cuts free chains of thought short. Two direct next steps follow. First, token-selective looping can reserve deep passes for high-surprisal reasoning tokens while running shallow passes plus a late-pass KV write-back sweep on easy filler words. Second, applying our four-lane Single-KV recipe to unpruned 26.4B Inkling-2-Mini before eight-bit Core quantization will unite full factual recall with deep elastic recurrence.</p>
 </section>
 <section id="appendix-surgery" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-surgery">Appendix A: Surgical Pruning, Topology Sweep, and Post-Hoc Exit Probe</h2>
@@ -1762,7 +2276,7 @@ body.quarto-dark .bi2-f4 {
 </section>
 <section id="appendix-kernels" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-kernels">Appendix B: Kernel Micro-Benchmarks and Full Suite Breakdown</h2>
-<p>Table 7 reports cumulative NVIDIA L4 kernel micro-benchmarks across packed prefill and variable-depth batched decode workloads. Successive columns add block-sparse FlexAttention, zero-sync batched MoE dispatch with static KV buffers, and multi-bucket CUDAGraph straggler compaction. Table 8 lists the unified evaluation matrix of our sixty-four-pass checkpoint across all eight loop depths, including <code>N-Hop-320</code> and <code>MuSiQue-240</code> <span class="citation" data-cites="trivedi2022musique"><a href="#ref-trivedi2022musique" role="doc-biblioref">[52]</a></span>. The rightmost column adds the sixteen-pass post-hoc halting probe (<code>16p Adapt</code>), while <code>Zebra-240 CoT</code> and <code>LiveCodeBench-Lite</code> remain near random chance.</p>
+<p>Table 7 reports cumulative NVIDIA L4 kernel micro-benchmarks across packed prefill and variable-depth batched decode workloads. Successive columns add block-sparse FlexAttention, zero-sync batched MoE dispatch with static KV buffers, and multi-bucket CUDAGraph straggler compaction. Table 8 lists the unified evaluation matrix across all eight loop depths, including <code>N-Hop-320</code> and <code>MuSiQue-240</code> <span class="citation" data-cites="trivedi2022musique"><a href="#ref-trivedi2022musique" role="doc-biblioref">[52]</a></span>. Columns <code>1p</code> through <code>64p</code> evaluate our sixty-four-pass <code>Multi-Exit Distill</code> checkpoint, while <code>16p OPD Adapt</code> evaluates the post-hoc halting probe on our separate sixteen-pass <code>Turn-Closure OPD</code> checkpoint. Across both checkpoints, <code>Zebra-240 CoT</code> and <code>LiveCodeBench-Lite</code> remain near zero.</p>
 <table class="caption-top table">
 <caption><strong>Table 7.</strong> Step-by-step prefill and straggler-decay decode kernel micro-benchmarks on 1x NVIDIA L4.</caption>
 <thead>
@@ -1854,7 +2368,7 @@ body.quarto-dark .bi2-f4 {
 
 
 <table class="caption-top table">
-<caption><strong>Table 8.</strong> Unified 1 to 64 pass evaluation breakdown of 3.29B Inkling Baby 2 across all reasoning and trivia suites.</caption>
+<caption><strong>Table 8.</strong> Full 1 to 64 pass suite breakdown of 64p Multi-Exit Distill alongside the separate 16p Turn-Closure OPD halting branch.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Suite &amp; Mode</th>
@@ -1866,7 +2380,7 @@ body.quarto-dark .bi2-f4 {
 <th style="text-align: right;" data-quarto-table-cell-role="th">16p</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">32p</th>
 <th style="text-align: right;" data-quarto-table-cell-role="th">64p</th>
-<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">16p Adapt</th>
+<th class="grp-left" style="text-align: right;" data-quarto-table-cell-role="th">16p OPD Adapt</th>
 </tr>
 </thead>
 <tbody>
@@ -2007,9 +2521,9 @@ body.quarto-dark .bi2-f4 {
 </section>
 <section id="appendix-hyperparams" class="level2">
 <h2 class="anchored" data-anchor-id="appendix-hyperparams">Appendix C: Reproducibility Hyperparameters</h2>
-<p>Table 9 records the training token budgets, scheduled exits, Single-KV outer unroll counts, peak memory footprints, and learning rates across all stages of the Inkling Baby 2 pipeline. Every stage streams FP32 master AdamW optimizer states from host memory so full-parameter multi-exit updates fit comfortably on a single GPU.</p>
+<p>Table 9 records the training token budgets, scheduled exits, Single-KV outer run counts, peak memory footprints, and learning rates across all stages of the Inkling Baby 2 pipeline. Both <code>16p Multi-Exit SFT</code> and the two <code>64p</code> arms branch directly from <code>3p MoE Healing</code>, whereas <code>Turn-Closure OPD</code> continues from <code>16p Multi-Exit SFT</code>. In Table 2, <code>Code-Math</code> weights peak <code>HumanEval+</code> at forty percent, <code>MBPP+</code> at thirty percent, <code>GSM8K</code> at twenty percent, and <code>N-Hop-320</code> at ten percent. Every training stage streams FP32 master AdamW optimizer states from host memory so full-parameter updates fit comfortably on a single GPU.</p>
 <table class="caption-top table">
-<caption><strong>Table 9.</strong> Reproducibility hyperparameters across surgical pruning, multi-exit distillation, OPD, and 64-pass training.</caption>
+<caption><strong>Table 9.</strong> Reproducibility hyperparameters across surgical pruning, multi-exit distillation, on-policy distillation, and 64-pass training.</caption>
 <thead>
 <tr class="header">
 <th data-quarto-table-cell-role="th">Pipeline Stage</th>
@@ -2059,16 +2573,16 @@ body.quarto-dark .bi2-f4 {
 <td style="text-align: right;">1.0e-5</td>
 </tr>
 <tr class="odd">
-<td>64p Multi-Exit Graft</td>
+<td>64p Multi-Exit Distill</td>
 <td>3.69M / 180 st</td>
-<td>All 1–64p</td>
+<td>Prefix 1–64p</td>
 <td style="text-align: right;">2</td>
-<td>Downward Self-KL</td>
+<td>Parent + Self KL</td>
 <td style="text-align: right;">22.2 GB</td>
 <td style="text-align: right;">4.5e-5</td>
 </tr>
 <tr class="even">
-<td>64p Stochastic Loop</td>
+<td>64p Random-Depth Loop</td>
 <td>3.69M / 180 st</td>
 <td>Sampled 1–64p</td>
 <td style="text-align: right;">2</td>
@@ -2171,86 +2685,86 @@ body.quarto-dark .bi2-f4 {
 <div id="ref-liu2023evalplus" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[23] </div><div class="csl-right-inline">J. Liu, C. S. Xia, Y. Wang, and L. Zhang, <span>“Is your code generated by <span>ChatGPT</span> really correct? Rigorous evaluation of large language models for code generation,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2023. Available: <a href="https://arxiv.org/abs/2305.01210">https://arxiv.org/abs/2305.01210</a></div>
 </div>
-<div id="ref-fermion2026neutrino2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[24] </div><div class="csl-right-inline">Fermion Research, <span>“<span>Neutrino-2</span>: Sub-2-bit compression of <span>Inkling-2-Mini</span> for consumer hardware.”</span> Hugging Face, Dec. 2026. Available: <a href="https://huggingface.co/FermionResearch/Neutrino-2">https://huggingface.co/FermionResearch/Neutrino-2</a></div>
-</div>
-<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[25] </div><div class="csl-right-inline">Z. Xie <em>et al.</em>, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
+<div id="ref-geng2021phantom" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[24] </div><div class="csl-right-inline">Z. Geng, X.-Y. Zhang, S. Bai, Y. Wang, and Z. Lin, <span>“On training implicit models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2021. Available: <a href="https://arxiv.org/abs/2111.05177">https://arxiv.org/abs/2111.05177</a></div>
 </div>
 <div id="ref-huang2026loopedright" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[26] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>I</span>: Topology, input injection, recurrent-state design,”</span> <em>arXiv preprint arXiv:2610.23036</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.23036">https://arxiv.org/abs/2610.23036</a></div>
+<div class="csl-left-margin">[25] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>I</span>: Topology, input injection, recurrent-state design,”</span> <em>arXiv preprint arXiv:2610.23036</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.23036">https://arxiv.org/abs/2610.23036</a></div>
 </div>
-<div id="ref-geng2021phantom" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[27] </div><div class="csl-right-inline">Z. Geng, X.-Y. Zhang, S. Bai, Y. Wang, and Z. Lin, <span>“On training implicit models,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2021. Available: <a href="https://arxiv.org/abs/2111.05177">https://arxiv.org/abs/2111.05177</a></div>
+<div id="ref-deepseek2025mhc" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[26] </div><div class="csl-right-inline">Z. Xie <em>et al.</em>, <span>“<span class="nocase">mHC</span>: Manifold-constrained hyper-connections,”</span> <em>arXiv preprint arXiv:2512.24880</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></div>
 </div>
 <div id="ref-fan2026loopsd" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[28] </div><div class="csl-right-inline">W. Fan <em>et al.</em>, <span>“<span>LoOPSD</span>: On-policy self-distillation with looped teachers,”</span> <em>arXiv preprint arXiv:2610.18162</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.18162">https://arxiv.org/abs/2610.18162</a></div>
+<div class="csl-left-margin">[27] </div><div class="csl-right-inline">W. Fan <em>et al.</em>, <span>“<span>LoOPSD</span>: On-policy self-distillation with looped teachers,”</span> <em>arXiv preprint arXiv:2610.18162</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.18162">https://arxiv.org/abs/2610.18162</a></div>
 </div>
 <div id="ref-agarwal2024gkd" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[29] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
+<div class="csl-left-margin">[28] </div><div class="csl-right-inline">R. Agarwal <em>et al.</em>, <span>“On-policy distillation of language models: Learning from self-generated mistakes,”</span> in <em>International conference on learning representations (ICLR)</em>, 2024. Available: <a href="https://arxiv.org/abs/2306.13649">https://arxiv.org/abs/2306.13649</a></div>
 </div>
 <div id="ref-tian2026looptitan" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[30] </div><div class="csl-right-inline">Z. Tian <em>et al.</em>, <span>“<span>LoopTitan</span>: What does parameter revisit buy a mixture-of-experts?”</span> <em>arXiv preprint arXiv:2611.34821</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.34821">https://arxiv.org/abs/2611.34821</a></div>
+<div class="csl-left-margin">[29] </div><div class="csl-right-inline">Z. Tian <em>et al.</em>, <span>“<span>LoopTitan</span>: What does parameter revisit buy a mixture-of-experts?”</span> <em>arXiv preprint arXiv:2611.34821</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.34821">https://arxiv.org/abs/2611.34821</a></div>
 </div>
 <div id="ref-schuster2022calm" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[31] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
+<div class="csl-left-margin">[30] </div><div class="csl-right-inline">T. Schuster <em>et al.</em>, <span>“Confident adaptive language modeling,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2022. Available: <a href="https://arxiv.org/abs/2207.07061">https://arxiv.org/abs/2207.07061</a></div>
 </div>
 <div id="ref-fouroversix2025" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[32] </div><div class="csl-right-inline">J. Cook <em>et al.</em>, <span>“Four over six: More accurate <span>NVFP4</span> quantization with adaptive block scaling,”</span> <em>arXiv preprint arXiv:2512.02010</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.02010">https://arxiv.org/abs/2512.02010</a></div>
+<div class="csl-left-margin">[31] </div><div class="csl-right-inline">J. Cook <em>et al.</em>, <span>“Four over six: More accurate <span>NVFP4</span> quantization with adaptive block scaling,”</span> <em>arXiv preprint arXiv:2512.02010</em>, 2025, Available: <a href="https://arxiv.org/abs/2512.02010">https://arxiv.org/abs/2512.02010</a></div>
 </div>
 <div id="ref-dong2024flexattention" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[33] </div><div class="csl-right-inline">J. Dong, B. Feng, D. Guessous, Y. Liang, and H. He, <span>“Flex attention: A programming model for generating optimized attention kernels,”</span> <em>arXiv preprint arXiv:2412.05496</em>, 2024, Available: <a href="https://arxiv.org/abs/2412.05496">https://arxiv.org/abs/2412.05496</a></div>
+<div class="csl-left-margin">[32] </div><div class="csl-right-inline">J. Dong, B. Feng, D. Guessous, Y. Liang, and H. He, <span>“Flex attention: A programming model for generating optimized attention kernels,”</span> <em>arXiv preprint arXiv:2412.05496</em>, 2024, Available: <a href="https://arxiv.org/abs/2412.05496">https://arxiv.org/abs/2412.05496</a></div>
 </div>
 <div id="ref-yang2026flashloop" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[34] </div><div class="csl-right-inline">W. Yang and S. Liu, <span>“<span>FlashLoop</span>: Fast and memory-efficient looped transformers via lazy updates,”</span> <em>arXiv preprint arXiv:2609.29812</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.29812">https://arxiv.org/abs/2609.29812</a></div>
+<div class="csl-left-margin">[33] </div><div class="csl-right-inline">W. Yang and S. Liu, <span>“<span>FlashLoop</span>: Fast and memory-efficient looped transformers via lazy updates,”</span> <em>arXiv preprint arXiv:2609.29812</em>, 2026, Available: <a href="https://arxiv.org/abs/2609.29812">https://arxiv.org/abs/2609.29812</a></div>
 </div>
 <div id="ref-schwethelm2026cdb" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[35] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“Depth-adaptive inference of looped language models via continuous depth batching,”</span> <em>arXiv preprint arXiv:2608.09444</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.09444">https://arxiv.org/abs/2608.09444</a></div>
+<div class="csl-left-margin">[34] </div><div class="csl-right-inline">K. Schwethelm, D. Rückert, and G. Kaissis, <span>“Depth-adaptive inference of looped language models via continuous depth batching,”</span> <em>arXiv preprint arXiv:2608.09444</em>, 2026, Available: <a href="https://arxiv.org/abs/2608.09444">https://arxiv.org/abs/2608.09444</a></div>
 </div>
 <div id="ref-saunshi2025looped" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[36] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
+<div class="csl-left-margin">[35] </div><div class="csl-right-inline">N. Saunshi, N. Dikkala, Z. Li, S. Kumar, and S. J. Reddi, <span>“Reasoning with latent thoughts: On the power of looped transformers,”</span> in <em>International conference on learning representations (ICLR)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.17416">https://arxiv.org/abs/2502.17416</a></div>
 </div>
 <div id="ref-geiping2025huginn" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[37] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
+<div class="csl-left-margin">[36] </div><div class="csl-right-inline">J. Geiping <em>et al.</em>, <span>“Scaling up test-time compute with latent reasoning: A recurrent depth approach,”</span> in <em>Advances in neural information processing systems (NeurIPS)</em>, 2025. Available: <a href="https://arxiv.org/abs/2502.05171">https://arxiv.org/abs/2502.05171</a></div>
 </div>
 <div id="ref-le2026survey" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[38] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
+<div class="csl-left-margin">[37] </div><div class="csl-right-inline">M. Le <em>et al.</em>, <span>“Looped transformers: Architecture, training, and inference,”</span> <em>arXiv preprint arXiv:2611.35712</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.35712">https://arxiv.org/abs/2611.35712</a></div>
 </div>
 <div id="ref-huang2026doneright2" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[39] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>II</span>: Rethinking at fixed points,”</span> <em>arXiv preprint arXiv:2610.06833</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06833">https://arxiv.org/abs/2610.06833</a></div>
+<div class="csl-left-margin">[38] </div><div class="csl-right-inline">B. Huang <em>et al.</em>, <span>“Towards looped models done right, part <span>II</span>: Rethinking at fixed points,”</span> <em>arXiv preprint arXiv:2610.06833</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.06833">https://arxiv.org/abs/2610.06833</a></div>
 </div>
 <div id="ref-prairie2026parcae" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[40] </div><div class="csl-right-inline">H. Prairie, Z. Novack, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“Parcae: Scaling laws for stable looped language models,”</span> in <em>Conference on language modeling (COLM)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.12946">https://arxiv.org/abs/2604.12946</a></div>
+<div class="csl-left-margin">[39] </div><div class="csl-right-inline">H. Prairie, Z. Novack, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“Parcae: Scaling laws for stable looped language models,”</span> in <em>Conference on language modeling (COLM)</em>, 2026. Available: <a href="https://arxiv.org/abs/2604.12946">https://arxiv.org/abs/2604.12946</a></div>
 </div>
 <div id="ref-zhao2026loopres" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[41] </div><div class="csl-right-inline">X. Zhao <em>et al.</em>, <span>“Unlocking the power of loops in pretrained <span>LLMs</span> with loop residuals,”</span> <em>arXiv preprint arXiv:2611.31094</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.31094">https://arxiv.org/abs/2611.31094</a></div>
+<div class="csl-left-margin">[40] </div><div class="csl-right-inline">X. Zhao <em>et al.</em>, <span>“Unlocking the power of loops in pretrained <span>LLMs</span> with loop residuals,”</span> <em>arXiv preprint arXiv:2611.31094</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.31094">https://arxiv.org/abs/2611.31094</a></div>
 </div>
 <div id="ref-sabi2026noema15" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[42] </div><div class="csl-right-inline">Sabi AI, <span>“<span>Sabi-Noema-1.5</span>: A 27<span>B</span> <span>LoopRes</span> model for long-horizon agentic coding.”</span> Hugging Face, 2026. Available: <a href="https://huggingface.co/sabicap/sabi-noema-1.5">https://huggingface.co/sabicap/sabi-noema-1.5</a></div>
+<div class="csl-left-margin">[41] </div><div class="csl-right-inline">Sabi AI, <span>“<span>Sabi-Noema-1.5</span>: A 27<span>B</span> <span>LoopRes</span> model for long-horizon agentic coding.”</span> Hugging Face, 2026. Available: <a href="https://huggingface.co/sabicap/sabi-noema-1.5">https://huggingface.co/sabicap/sabi-noema-1.5</a></div>
 </div>
 <div id="ref-he2026loom" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[43] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
+<div class="csl-left-margin">[42] </div><div class="csl-right-inline">D. He, P. Li, D. Chang, Q. Meng, L. Yin, and S. Liu, <span>“Looping beyond twice: A scalable recipe for looped mixture-of-experts,”</span> <em>arXiv preprint arXiv:2610.01153</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.01153">https://arxiv.org/abs/2610.01153</a></div>
 </div>
 <div id="ref-lee2026sparselayers" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[44] </div><div class="csl-right-inline">R. Lee, J. Biloki, E. J. Hu, and J. May, <span>“Sparse layers are critical to scaling looped language models,”</span> <em>arXiv preprint arXiv:2605.09165</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.09165">https://arxiv.org/abs/2605.09165</a></div>
+<div class="csl-left-margin">[43] </div><div class="csl-right-inline">R. Lee, J. Biloki, E. J. Hu, and J. May, <span>“Sparse layers are critical to scaling looped language models,”</span> <em>arXiv preprint arXiv:2605.09165</em>, 2026, Available: <a href="https://arxiv.org/abs/2605.09165">https://arxiv.org/abs/2605.09165</a></div>
 </div>
 <div id="ref-cases2026cover" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[45] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
+<div class="csl-left-margin">[44] </div><div class="csl-right-inline">M. Cases-Thomas, <span>“Reasoning under a cover text: The <span>‘last-loop’</span> memory of a looped transformer can make its chain of thought silent about its computation,”</span> <em>arXiv preprint arXiv:2612.32448</em>, 2026, Available: <a href="https://arxiv.org/abs/2612.32448">https://arxiv.org/abs/2612.32448</a></div>
 </div>
 <div id="ref-fishman2026dory" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[46] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
+<div class="csl-left-margin">[45] </div><div class="csl-right-inline">M. Fishman <em>et al.</em>, <span>“<span>Dory1.0-4B</span>: A looped normalized-<span>GPT</span>,”</span> <em>arXiv preprint arXiv:2611.03998</em>, 2026, Available: <a href="https://arxiv.org/abs/2611.03998">https://arxiv.org/abs/2611.03998</a></div>
 </div>
 <div id="ref-graves2016act" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[47] </div><div class="csl-right-inline">A. Graves, <span>“Adaptive computation time for recurrent neural networks,”</span> <em>arXiv preprint arXiv:1603.08983</em>, 2016, Available: <a href="https://arxiv.org/abs/1603.08983">https://arxiv.org/abs/1603.08983</a></div>
+<div class="csl-left-margin">[46] </div><div class="csl-right-inline">A. Graves, <span>“Adaptive computation time for recurrent neural networks,”</span> <em>arXiv preprint arXiv:1603.08983</em>, 2016, Available: <a href="https://arxiv.org/abs/1603.08983">https://arxiv.org/abs/1603.08983</a></div>
 </div>
 <div id="ref-fu2025tah" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[48] </div><div class="csl-right-inline">T. Fu, Y. You, Z. Chen, G. Dai, H. Yang, and Y. Wang, <span>“Think-at-hard: Dynamic looped transformers for improved reasoning,”</span> <em>arXiv preprint arXiv:2511.08577</em>, 2025, Available: <a href="https://arxiv.org/abs/2511.08577">https://arxiv.org/abs/2511.08577</a></div>
+<div class="csl-left-margin">[47] </div><div class="csl-right-inline">T. Fu, Y. You, Z. Chen, G. Dai, H. Yang, and Y. Wang, <span>“Think-at-hard: Dynamic looped transformers for improved reasoning,”</span> <em>arXiv preprint arXiv:2511.08577</em>, 2025, Available: <a href="https://arxiv.org/abs/2511.08577">https://arxiv.org/abs/2511.08577</a></div>
 </div>
 <div id="ref-prairie2026benice" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[49] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
+<div class="csl-left-margin">[48] </div><div class="csl-right-inline">H. Prairie, J. M. Ryan, T. Berg-Kirkpatrick, and D. Y. Fu, <span>“<span>BeNice!</span> Closing looping’s inference-memory gap via <span>KV</span>-sharing,”</span> <em>arXiv preprint arXiv:2610.31633</em>, 2026, Available: <a href="https://arxiv.org/abs/2610.31633">https://arxiv.org/abs/2610.31633</a></div>
 </div>
 <div id="ref-rauba2026accidental60m" class="csl-entry" role="listitem">
-<div class="csl-left-margin">[50] </div><div class="csl-right-inline">P. Rauba, <span>“<span>Accidental-60M</span>: Distilling an efficient 58<span>M</span>-parameter looped <span>Transformer</span>.”</span> Hugging Face, 2026. Available: <a href="https://huggingface.co/pauliusrauba/Accidental-60M">https://huggingface.co/pauliusrauba/Accidental-60M</a></div>
+<div class="csl-left-margin">[49] </div><div class="csl-right-inline">P. Rauba, <span>“<span>Accidental-60M</span>: Distilling an efficient 58<span>M</span>-parameter looped <span>Transformer</span>.”</span> Hugging Face, 2026. Available: <a href="https://huggingface.co/pauliusrauba/Accidental-60M">https://huggingface.co/pauliusrauba/Accidental-60M</a></div>
+</div>
+<div id="ref-fermion2026neutrino2" class="csl-entry" role="listitem">
+<div class="csl-left-margin">[50] </div><div class="csl-right-inline">Fermion Research, <span>“<span>Neutrino-2</span>: Sub-2-bit compression of <span>Inkling-2-Mini</span> for consumer hardware.”</span> Hugging Face, Dec. 2026. Available: <a href="https://huggingface.co/FermionResearch/Neutrino-2">https://huggingface.co/FermionResearch/Neutrino-2</a></div>
 </div>
 <div id="ref-chijiwa2025vocab" class="csl-entry" role="listitem">
 <div class="csl-left-margin">[51] </div><div class="csl-right-inline">D. Chijiwa <em>et al.</em>, <span>“Lossless vocabulary reduction for auto-regressive language models,”</span> <em>arXiv preprint arXiv:2510.08102</em>, 2025, Available: <a href="https://arxiv.org/abs/2510.08102">https://arxiv.org/abs/2510.08102</a></div>
