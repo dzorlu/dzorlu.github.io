@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trajectory &amp; Evolved Workflow Explorer — Swarm Discovery &amp; Sub-Agent RL</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0d9488;
+    --accent-soft: #f0fdfa;
+    --blue: #1d4ed8;
+    --green: #15803d;
+    --green-bg: #dcfce7;
+    --amber: #b45309;
+    --amber-bg: #fef3c7;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .header-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h1 { font-size: 17px; margin: 0; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  main {
+    max-width: 1360px;
+    margin: 18px auto 48px;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 960px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  select {
+    width: 100%;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: #fff;
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+  .ep-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    background: #fafafa;
+  }
+  .ep-item:hover { border-color: var(--accent); }
+  .ep-item.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .ep-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-weight: 700; font-size: 12.5px; }
+  .ep-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; word-break: break-all; }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge.pass { background: var(--green-bg); color: var(--green); }
+  .badge.part { background: var(--amber-bg); color: var(--amber); }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .kv {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+  }
+  .kv-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kv-val { font-size: 13.5px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 8px 0 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg-box, .turn-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    background: #fcfcfd;
+  }
+  .box-head {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .sec-title { font-size: 14px; font-weight: 700; margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div>
+      <h1>Trajectory &amp; Evolved Workflow Explorer</h1>
+      <div class="sub">
+        <a href="./index.html">&larr; Back to Paper</a> &middot;
+        Sampled held-out multi-turn <code>.jsonl</code> evaluation traces across Inkling 2 Mini, Inkling 2 Small, and Qwen4-35B-A3B
+      </div>
+    </div>
+    <div class="btn-row">
+      <a id="dl-bundle" class="btn primary" href="./trajectories/manifest.json" download>Download Bundle (.jsonl)</a>
+      <a class="btn" href="./trajectories/manifest.json" target="_blank">Full Manifest (.json)</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="card">
+      <div class="sec-title">1. Experiment Bundle</div>
+      <select id="bundle-select"></select>
+      <div id="bundle-desc" style="font-size:12.5px;color:var(--muted);margin-bottom:10px;"></div>
+      <div class="sec-title">2. Sampled Evaluation Episodes</div>
+      <div id="ep-list"></div>
+    </div>
+  </aside>
+
+  <section>
+    <div class="card" id="ep-summary"></div>
+    <div class="card" id="wf-card" style="display:none;">
+      <div class="sec-title">Evolved Executable <code>workflow.py</code> Program</div>
+      <details open>
+        <summary>Show / hide Python orchestration source</summary>
+        <pre id="wf-code"></pre>
+      </details>
+    </div>
+    <div class="card" id="msg-card">
+      <div class="sec-title">Inter-Agent Channel Messages</div>
+      <div id="msg-list"></div>
+    </div>
+    <div class="card">
+      <div class="sec-title">Multi-Turn Agent Execution Trace (Reasoning, Tool Calls &amp; Outputs)</div>
+      <div id="turn-list"></div>
+    </div>
+  </section>
+</main>
+
+<script src="./explorer_data.js"></script>
+<script>
+(function() {
+  const DATA = window.SWARM_TRAJECTORY_DATA || { manifest: {}, bundles: [] };
+  const bSel = document.getElementById("bundle-select");
+  const bDesc = document.getElementById("bundle-desc");
+  const epList = document.getElementById("ep-list");
+  const dlBtn = document.getElementById("dl-bundle");
+
+  DATA.bundles.forEach((b, i) => {
+    const opt = document.createElement("option");
+    opt.value = b.id;
+    opt.textContent = `${b.title} (${b.num_records})`;
+    bSel.appendChild(opt);
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const reqBundle = params.get("bundle");
+  let curBundleIdx = Math.max(0, DATA.bundles.findIndex(b => b.id === reqBundle));
+  let curEpIdx = 0;
+
+  function esc(s) {
+    return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderEpisode(ep) {
+    const pct = (ep.score * 100).toFixed(1) + "%";
+    document.getElementById("ep-summary").innerHTML = `
+      <div class="box-head">
+        <span style="font-size:15px;">${esc(ep.benchmark)} &middot; <code>${esc(ep.arm)}</code></span>
+        <span class="badge ${ep.strict_pass ? 'pass' : 'part'}">Score: ${pct}</span>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;">Task ID: <code>${esc(ep.task_id)}</code> &middot; Source archive: <code>${esc(ep.source_jsonl)}</code></div>
+      <div class="kv-grid">
+        <div class="kv"><div class="kv-label">Split</div><div class="kv-val">${esc(ep.split)}</div></div>
+        <div class="kv"><div class="kv-label">Contexts Opened</div><div class="kv-val">${ep.distinct_contexts}</div></div>
+        <div class="kv"><div class="kv-label">Channel Bits</div><div class="kv-val">${ep.channel_bits.toLocaleString()}</div></div>
+        <div class="kv"><div class="kv-label">Critical Path</div><div class="kv-val">${ep.critical_path_sec}s</div></div>
+        <div class="kv"><div class="kv-label">Agent Turns</div><div class="kv-val">${ep.turns.length}</div></div>
+      </div>
+    `;
+
+    const wfCard = document.getElementById("wf-card");
+    if (ep.workflow_py && ep.workflow_py.trim()) {
+      wfCard.style.display = "block";
+      document.getElementById("wf-code").textContent = ep.workflow_py;
+    } else {
+      wfCard.style.display = "none";
+    }
+
+    const msgList = document.getElementById("msg-list");
+    if (!ep.messages || ep.messages.length === 0) {
+      msgList.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">Zero inter-agent channel messages (single-context or hidden-board execution).</div>`;
+    } else {
+      msgList.innerHTML = ep.messages.map(m => `
+        <div class="msg-box">
+          <div class="box-head">
+            <span><code>${esc(m.sender)}</code> &rarr; <code>${esc(m.receiver)}</code></span>
+            <span style="font-family:var(--mono);font-size:11.5px;color:var(--muted);">${m.bits} bits${m.masked ? ' [MASKED]' : ''}</span>
+          </div>
+          <pre>${esc(m.payload)}</pre>
+        </div>
+      `).join("");
+    }
+
+    const turnList = document.getElementById("turn-list");
+    if (!ep.turns || ep.turns.length === 0) {
+      turnList.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">Download the raw <code>.jsonl</code> bundle above for full turn-level payloads.</div>`;
+    } else {
+      turnList.innerHTML = ep.turns.map(t => `
+        <div class="turn-box">
+          <div class="box-head">
+            <span>Turn ${t.idx} &middot; Role: <code>${esc(t.role)}</code></span>
+            <span style="font-family:var(--mono);font-size:11.5px;color:var(--muted);">${esc(t.model)} &middot; ${t.latency_s}s</span>
+          </div>
+          ${t.thinking ? `<details><summary>Reasoning trace (&lt;think&gt;)</summary><pre>${esc(t.thinking)}</pre></details>` : ''}
+          ${t.response ? `<details open><summary>Assistant response</summary><pre>${esc(t.response)}</pre></details>` : ''}
+          ${t.tools ? `<details><summary>Tool calls &amp; verifier outputs</summary><pre>${esc(t.tools)}</pre></details>` : ''}
+        </div>
+      `).join("");
+    }
+  }
+
+  function renderBundle() {
+    const b = DATA.bundles[curBundleIdx];
+    if (!b) return;
+    bSel.value = b.id;
+    bDesc.textContent = b.description;
+    const rawFile = b.file.split("/").pop();
+    dlBtn.href = b.file;
+    dlBtn.textContent = `Download ${rawFile} (${b.size_kb} KB)`;
+    epList.innerHTML = "";
+    b.episodes.forEach((ep, idx) => {
+      const div = document.createElement("div");
+      div.className = "ep-item" + (idx === curEpIdx ? " active" : "");
+      div.innerHTML = `
+        <div class="ep-top">
+          <span>${esc(ep.arm)}</span>
+          <span class="badge ${ep.strict_pass ? 'pass' : 'part'}">${(ep.score * 100).toFixed(1)}%</span>
+        </div>
+        <div class="ep-meta">${esc(ep.benchmark)} &middot; ${ep.distinct_contexts} ctx &middot; ${ep.channel_bits} bits &middot; ${ep.critical_path_sec}s<br/>${esc(ep.task_id).slice(0, 62)}</div>
+      `;
+      div.onclick = () => {
+        curEpIdx = idx;
+        renderBundle();
+      };
+      epList.appendChild(div);
+    });
+    if (b.episodes[curEpIdx]) renderEpisode(b.episodes[curEpIdx]);
+  }
+
+  bSel.onchange = () => {
+    curBundleIdx = Math.max(0, DATA.bundles.findIndex(b => b.id === bSel.value));
+    curEpIdx = 0;
+    const url = new URL(window.location.href);
+    url.searchParams.set("bundle", DATA.bundles[curBundleIdx].id);
+    window.history.replaceState({}, "", url);
+    renderBundle();
+  };
+
+  renderBundle();
+})();
+</script>
+</body>
+</html>
